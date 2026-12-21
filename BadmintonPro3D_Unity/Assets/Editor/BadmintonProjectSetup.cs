@@ -155,7 +155,14 @@ namespace BadmintonPro.Editor
                     {
                         m.shader = urpLit;
                         m.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/court_albedo.png");
-                        m.SetFloat("_Smoothness", 0.35f);
+                        m.color = new Color(0.64f, 0.85f, 0.78f, 1f);
+                        m.SetFloat("_Smoothness", 0.25f);
+                    }
+                    else if (m.name.Contains("ArenaWall"))
+                    {
+                        m.shader = urpLit;
+                        m.color = new Color(0.06f, 0.05f, 0.14f, 1f);
+                        m.SetFloat("_Smoothness", 0.05f);
                     }
                     else if (m.name.Contains("BadmintonNet"))
                     {
@@ -188,7 +195,8 @@ namespace BadmintonPro.Editor
                         m.shader = urpLit;
                         var crowdTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/stadium_crowd.png");
                         if (crowdTex != null) m.mainTexture = crowdTex;
-                        m.SetFloat("_Smoothness", 0.12f);
+                        m.color = new Color(0.28f, 0.25f, 0.40f, 1f);
+                        m.SetFloat("_Smoothness", 0.08f);
                     }
                     else if (m.name.Contains("FloodlightLamp"))
                     {
@@ -339,40 +347,40 @@ namespace BadmintonPro.Editor
                 arena.transform.position = Vector3.zero;
             }
 
-            // 2. Arena Lighting (Main Sun + Overhead Stadium Fill)
+            // 2. Dark Theater BWF Arena Lighting (Dim ambiance + focused court spotlights so WHITE shuttlecock pops!)
             var sunGo = new GameObject("ArenaMainLight");
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.intensity = 1.65f;
-            sun.color = new Color(1f, 0.97f, 0.92f);
+            sun.intensity = 1.38f;
+            sun.color = new Color(1f, 0.98f, 0.94f);
             sun.shadows = LightShadows.Soft;
-            sunGo.transform.rotation = Quaternion.Euler(52f, -25f, 0f);
+            sunGo.transform.rotation = Quaternion.Euler(54f, -25f, 0f);
 
             var fillGo = new GameObject("ArenaFillLight");
             var fill = fillGo.AddComponent<Light>();
             fill.type = LightType.Directional;
-            fill.intensity = 0.65f;
-            fill.color = new Color(0.75f, 0.88f, 1f);
+            fill.intensity = 0.35f;
+            fill.color = new Color(0.62f, 0.78f, 1f);
             fillGo.transform.rotation = Quaternion.Euler(35f, 155f, 0f);
 
-            // Ambient lighting
+            // Dark theater ambient lighting so the stadium backdrop stays moody & shuttle stays ultra-visible!
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.32f, 0.36f, 0.44f);
+            RenderSettings.ambientLight = new Color(0.14f, 0.16f, 0.23f);
 
-            // 3. Camera
+            // 3. Camera (Full-court BWF Broadcast POV!)
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 46f;
-            cam.backgroundColor = new Color(0.05f, 0.07f, 0.12f);
+            cam.fieldOfView = 45f;
+            cam.backgroundColor = new Color(0.03f, 0.02f, 0.08f);
             cam.clearFlags = CameraClearFlags.SolidColor;
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<UniversalAdditionalCameraData>();
             var camCtrl = camGo.AddComponent<CameraController>();
-            camGo.transform.position = new Vector3(0f, 6.2f, -10.8f);
-            camGo.transform.LookAt(new Vector3(0f, 0.9f, 0.4f));
+            camGo.transform.position = new Vector3(0f, 6.8f, -13.6f);
+            camGo.transform.LookAt(new Vector3(0f, 0.75f, -0.55f));
 
-            // 4. Shuttlecock
+            // 4. High-Visibility Luminous Snow-White Shuttlecock
             var shuttleGo = new GameObject("Shuttlecock");
             var shuttlePhys = shuttleGo.AddComponent<ShuttlePhysics>();
             var shuttleVisualPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/ProShuttlecock.fbx");
@@ -380,7 +388,7 @@ namespace BadmintonPro.Editor
             {
                 var sv = (GameObject)PrefabUtility.InstantiatePrefab(shuttleVisualPrefab);
                 sv.transform.SetParent(shuttleGo.transform, false);
-                sv.transform.localScale = Vector3.one * 1.45f; // Slightly larger for crystal-clear mobile visibility!
+                sv.transform.localScale = Vector3.one * 1.65f;
                 shuttlePhys.ShuttleVisual = sv.transform;
             }
             var trail = shuttleGo.AddComponent<TrailRenderer>();

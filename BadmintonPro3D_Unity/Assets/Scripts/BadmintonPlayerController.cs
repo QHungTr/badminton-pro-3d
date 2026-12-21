@@ -23,8 +23,8 @@ namespace BadmintonPro
 
         [Header("Movement & Reach")]
         public float Acceleration = 15f;
-        public float HitReachRadius = 1.65f;
-        public float HitReachHeight = 2.95f;
+        public float HitReachRadius = 1.85f;
+        public float HitReachHeight = 3.25f;
 
         // Runtime state
         public Vector3 Velocity { get; private set; }
@@ -122,6 +122,16 @@ namespace BadmintonPro
             transform.rotation = Quaternion.LookRotation(TeamSide < 0 ? Vector3.forward : Vector3.back, Vector3.up);
         }
 
+        public void StartJumpAnticipation()
+        {
+            if (!IsJumping && Stamina >= 10f)
+            {
+                IsJumping = true;
+                _verticalVel = 5.0f;
+                if (Anim != null) Anim.SetTrigger("TrigJumpSmash");
+            }
+        }
+
         public void TriggerSplitStep()
         {
             if (Anim != null && !IsSwinging && !IsJumping)
@@ -168,11 +178,11 @@ namespace BadmintonPro
             }
             if (_moveInput.sqrMagnitude > 0.2f) _prevDir = _moveInput;
 
-            // Apply horizontal movement & clamp to team's half of arena
+            // Apply horizontal movement & allow deep backcourt movement behind -6.70m/+6.70m baseline!
             Vector3 pos = transform.position + Velocity * dt;
-            float minZ = TeamSide < 0 ? -7.6f : 0.42f;
-            float maxZ = TeamSide < 0 ? -0.42f : 7.6f;
-            pos.x = Mathf.Clamp(pos.x, -3.75f, 3.75f);
+            float minZ = TeamSide < 0 ? -8.35f : 0.38f;
+            float maxZ = TeamSide < 0 ? -0.38f : 8.35f;
+            pos.x = Mathf.Clamp(pos.x, -3.95f, 3.95f);
             pos.z = Mathf.Clamp(pos.z, minZ, maxZ);
 
             // Vertical Jump Smash arc

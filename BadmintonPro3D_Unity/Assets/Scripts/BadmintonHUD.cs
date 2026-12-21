@@ -345,12 +345,16 @@ namespace BadmintonPro
             CreateText(_settingsPanel.transform, "CÀI ĐẶT GAME", 48, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(800, 70));
             CreateButton(_settingsPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
 
-            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BROADCAST / SAU LƯNG)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 70), new Vector2(680, 85), () =>
+            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BWF FULL / PURE ACTION / CAO)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(720, 82), () =>
             {
                 if (CamCtrl != null)
-                    CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
-            }, 26);
-            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(680, 85), () =>
+                    CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
+            }, 22);
+            CreateButton(_settingsPanel.transform, "ĐỔI SÂN GIẢI ĐẤU (SUPER 100 / 300 / 500 / 1000 / FINALS)", new Color(0.76f, 0.48f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 15), new Vector2(720, 82), () =>
+            {
+                Match?.CycleArenaTheme();
+            }, 21);
+            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(720, 82), () =>
             {
                 if (Match != null)
                 {
@@ -424,7 +428,7 @@ namespace BadmintonPro
             CreateButton(_hudPanel.transform, "CAM", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-180, -42), new Vector2(92, 48), () =>
             {
                 if (CamCtrl != null)
-                    CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
+                    CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
             }, 20);
             _assistHudBtn = CreateButton(_hudPanel.transform, "ASSIST: ON", new Color(0.08f, 0.60f, 0.42f, 0.90f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-315, -42), new Vector2(152, 48), () =>
             {

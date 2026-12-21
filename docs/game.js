@@ -47,14 +47,48 @@ const GRAVITY = 9.81;
 const BASE_VT = 6.85;
 
 const TOURNAMENTS = [
-  { name: 'Giải CLB Hà Nội', opp: 'Minh Anh', diff: 0, coins: 250, pts: 120, model: 'Athlete_Male_Blue' },
-  { name: 'Vietnam Open S100', opp: 'Tuấn Kiệt', diff: 0, coins: 400, pts: 220, model: 'Athlete_Female_Gold' },
-  { name: 'Thailand Masters S300', opp: 'Kunlavut S.', diff: 1, coins: 650, pts: 380, model: 'Athlete_Male_Blue' },
-  { name: 'Malaysia Open S500', opp: 'Lee Zii K.', diff: 1, coins: 900, pts: 550, model: 'Athlete_Female_Teal' },
-  { name: 'Indonesia Open S1000', opp: 'Anthony G.', diff: 2, coins: 1400, pts: 850, model: 'Athlete_Male_Blue' },
-  { name: 'All England Open', opp: 'Viktor A.', diff: 2, coins: 2000, pts: 1200, model: 'Athlete_Female_Gold' },
-  { name: 'BWF World Tour Finals', opp: 'Shi Yu Q.', diff: 3, coins: 3000, pts: 1800, model: 'Athlete_Male_Blue' },
-  { name: 'Vô Địch Thế Giới', opp: 'Lin Dan Prime', diff: 3, coins: 5000, pts: 3000, model: 'Athlete_Female_Teal' }
+  { name: 'Giải CLB Hà Nội', tier: 'SUPER 100', arenaIdx: 0, opp: 'Minh Anh', diff: 0, coins: 250, pts: 120, model: 'Athlete_Male_Blue' },
+  { name: 'Vietnam Open S100', tier: 'SUPER 100', arenaIdx: 0, opp: 'Tuấn Kiệt', diff: 0, coins: 400, pts: 220, model: 'Athlete_Female_Gold' },
+  { name: 'Thailand Masters S300', tier: 'SUPER 300', arenaIdx: 1, opp: 'Kunlavut S.', diff: 1, coins: 650, pts: 380, model: 'Athlete_Male_Blue' },
+  { name: 'Malaysia Open S500', tier: 'SUPER 500', arenaIdx: 2, opp: 'Lee Zii K.', diff: 1, coins: 900, pts: 550, model: 'Athlete_Female_Teal' },
+  { name: 'Denmark Open S750', tier: 'SUPER 750', arenaIdx: 3, opp: 'Anthony G.', diff: 2, coins: 1400, pts: 850, model: 'Athlete_Male_Blue' },
+  { name: 'All England S1000', tier: 'SUPER 1000', arenaIdx: 4, opp: 'Viktor A.', diff: 2, coins: 2000, pts: 1200, model: 'Athlete_Female_Gold' },
+  { name: 'BWF World Tour Finals', tier: 'WT FINALS', arenaIdx: 5, opp: 'Shi Yu Q.', diff: 3, coins: 3000, pts: 1800, model: 'Athlete_Male_Blue' },
+  { name: 'Vô Địch Thế Giới', tier: 'WT FINALS', arenaIdx: 5, opp: 'Lin Dan Prime', diff: 3, coins: 5000, pts: 3000, model: 'Athlete_Female_Teal' }
+];
+
+// AUTHENTIC DARK-THEATER BWF TOURNAMENT ARENAS (High contrast so the snow-white shuttlecock ALWAYS pops!)
+const ARENA_THEMES = [
+  {
+    id: 's100', label: 'SUPER 100 • VIETNAM OPEN', banner: 'BWF TOUR SUPER 100  •  VIETNAM OPEN  •  BADMINTON PRO',
+    bgHex: 0x050a14, wallHex: 0x0b1526, courtTint: 0x9bd6be, crowdTint: 0x3b4860,
+    ledBg: '#09182e', ledAccent: '#25e6a8', ledText: '#ffffff', keyInt: 1.55
+  },
+  {
+    id: 's300', label: 'SUPER 300 • THAILAND MASTERS', banner: 'BWF WORLD TOUR SUPER 300  •  THAILAND MASTERS  •  HSBC',
+    bgHex: 0x050918, wallHex: 0x0a1129, courtTint: 0x8fd2c8, crowdTint: 0x384266,
+    ledBg: '#0c1230', ledAccent: '#38bdf8', ledText: '#ffd65a', keyInt: 1.55
+  },
+  {
+    id: 's500', label: 'SUPER 500 • MALAYSIA MASTERS', banner: 'BWF WORLD TOUR SUPER 500  •  MALAYSIA OPEN  •  PRO TOUR',
+    bgHex: 0x060812, wallHex: 0x0d1222, courtTint: 0x8cccae, crowdTint: 0x3d3f58,
+    ledBg: '#1a0c18', ledAccent: '#f97316', ledText: '#ffffff', keyInt: 1.52
+  },
+  {
+    id: 's750', label: 'SUPER 750 • DENMARK OPEN', banner: 'BWF WORLD TOUR SUPER 750  •  DENMARK OPEN  •  VICTOR',
+    bgHex: 0x040711, wallHex: 0x081020, courtTint: 0x86c0d4, crowdTint: 0x323d59,
+    ledBg: '#08182e', ledAccent: '#00d4ff', ledText: '#e6f9ff', keyInt: 1.50
+  },
+  {
+    id: 's1000', label: 'SUPER 1000 • ALL ENGLAND', banner: 'YONEX ALL ENGLAND OPEN  •  BWF SUPER 1000  •  ARENA',
+    bgHex: 0x070514, wallHex: 0x110c26, courtTint: 0x8dc9bc, crowdTint: 0x41385e,
+    ledBg: '#190f36', ledAccent: '#ffd65a', ledText: '#ffffff', keyInt: 1.50
+  },
+  {
+    id: 'finals', label: 'BWF WORLD TOUR FINALS', banner: 'HSBC BWF WORLD TOUR FINALS  •  CHAMPIONSHIP COURT',
+    bgHex: 0x100409, wallHex: 0x1d0912, courtTint: 0x8ec6b2, crowdTint: 0x4d2f3c,
+    ledBg: '#2b0914', ledAccent: '#ff3b4d', ledText: '#ffd65a', keyInt: 1.52
+  }
 ];
 
 const RACKET_TIERS = [
@@ -384,7 +418,7 @@ class AthleteActor {
 
   canReach(sPos, bonus = 0) {
     const dist = Math.hypot(sPos.x - this.root.position.x, sPos.z - this.root.position.z);
-    return dist <= (1.72 + bonus) && sPos.y <= 3.15 && sPos.y >= 0.08;
+    return dist <= (1.85 + bonus) && sPos.y <= 3.35 && sPos.y >= 0.06;
   }
 
   update(dt, soundBank, isMenuDemo = false) {
@@ -418,8 +452,9 @@ class AthleteActor {
 
     let nx = this.root.position.x + this.vel.x * dt;
     let nz = this.root.position.z + this.vel.z * dt;
-    nx = THREE.MathUtils.clamp(nx, -3.75, 3.75);
-    nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -7.5, -0.42) : THREE.MathUtils.clamp(nz, 0.42, 7.5);
+    // Allow full pro rear-court movement deep behind the -6.70m/+6.70m baseline!
+    nx = THREE.MathUtils.clamp(nx, -3.95, 3.95);
+    nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
 
     if (this.isJumping) {
       this.verticalVel -= 20.5 * dt;
@@ -502,11 +537,14 @@ class BadmintonGame {
     this.keys = {};
     this.joystickVec = new THREE.Vector2();
     this.dragAimBias = new THREE.Vector2();
-    this.camPreset = +(localStorage.getItem('bp_cam') ?? 0);
+    this.camPreset = +(localStorage.getItem('bp_cam') ?? 0) % 3;
+    this.arenaThemeIdx = +(localStorage.getItem('bp_arena') ?? 4) % ARENA_THEMES.length; // Default Super 1000 All England dark theater!
     // Smart Move Assist (default ON at 0.68 like Badminton 27 / Pure Badminton assist — toggleable 1-tap in HUD!)
     this.footworkAssist = +(localStorage.getItem('bp_assist_v2') ?? 0.68);
     this.hawkEyeActive = false;
     this.shakeTimer = 0;
+    this.hitStopTimer = 0;
+    this.queuedShot = null; // 0.38s Pure Badminton / Badminton 27 tactile input buffer!
     this.viewAspect = 16 / 9;
 
     this.trainHits = 0;
@@ -554,32 +592,40 @@ class BadmintonGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.24;
+    this.renderer.toneMappingExposure = 1.04;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene = new THREE.Scene();
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.background = new THREE.Color(0x0b1427);
-    this.scene.fog = new THREE.FogExp2(0x0b1427, 0.010);
+    if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.28;
+    this.scene.background = new THREE.Color(0x060914);
+    this.scene.fog = new THREE.FogExp2(0x060914, 0.015);
 
     this.camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 120);
     this.updateViewportAndCamera();
-    this.camera.position.set(0, 6.1, -10.9);
-    this.camera.lookAt(0, 0.9, 0.5);
+    this.camera.position.set(0, 6.8, -13.6);
+    this.camera.lookAt(0, 0.75, -0.55);
 
-    this.scene.add(new THREE.HemisphereLight(0xf6faff, 0x283a56, 1.38));
+    // Authentic BWF Theater Lighting: Dim stadium ambiance + dramatic court spotlights so the WHITE shuttlecock pops!
+    this.hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x0b1222, 0.58);
+    this.scene.add(this.hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 2.25);
-    keyLight.position.set(4.5, 13.5, -6.5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.camera.left = -8.5; keyLight.shadow.camera.right = 8.5;
-    keyLight.shadow.camera.top = 10.5; keyLight.shadow.camera.bottom = -10.5;
-    this.scene.add(keyLight);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf2, 1.52);
+    this.keyLight.position.set(3.5, 14.5, -5.5);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.camera.left = -8.5; this.keyLight.shadow.camera.right = 8.5;
+    this.keyLight.shadow.camera.top = 10.5; this.keyLight.shadow.camera.bottom = -10.5;
+    this.scene.add(this.keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x88ccff, 0.95);
-    rimLight.position.set(-6, 9, 8);
+    this.courtSpot = new THREE.SpotLight(0xffffff, 2.4, 34, Math.PI / 3.2, 0.55, 1.1);
+    this.courtSpot.position.set(0, 12.5, 0);
+    this.courtSpot.target.position.set(0, 0, 0);
+    this.scene.add(this.courtSpot, this.courtSpot.target);
+
+    const rimLight = new THREE.DirectionalLight(0x6fb8ff, 0.55);
+    rimLight.position.set(-5, 8, 9);
     this.scene.add(rimLight);
 
     this.shadowBlob = new THREE.Mesh(
@@ -656,11 +702,28 @@ class BadmintonGame {
     this.dropLine.visible = false;
     this.scene.add(this.dropLine);
 
+    // Tactile 3D Contact Starburst Flash at exact racket-cork impact point (Pure Badminton / Badminton 27 crunch!)
+    this.hitFlashMat = new THREE.MeshBasicMaterial({ color: 0xfff0b3, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    this.hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.34, 16), this.hitFlashMat);
+    this.hitFlash.visible = false;
+    this.hitFlashTimer = 0;
+    this.scene.add(this.hitFlash);
+
     this.trailPoints = [];
-    this.trailLine = new THREE.Line(
-      new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 })
-    );
+    // Thick high-visibility glowing ribbon trail for shuttlecock flight!
+    this.trailMaxPts = 22;
+    this.trailRibbonGeo = new THREE.BufferGeometry();
+    const initPos = new Float32Array(this.trailMaxPts * 2 * 3);
+    const idx = [];
+    for (let i = 0; i < this.trailMaxPts - 1; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+    this.trailRibbonGeo.setAttribute('position', new THREE.BufferAttribute(initPos, 3));
+    this.trailRibbonGeo.setIndex(idx);
+    this.trailRibbonMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+    this.trailLine = new THREE.Mesh(this.trailRibbonGeo, this.trailRibbonMat);
+    this.trailLine.frustumCulled = false;
     this.scene.add(this.trailLine);
 
     const onResize = () => {
@@ -722,18 +785,95 @@ class BadmintonGame {
     })));
 
     const arena = this.assets.arena.scene;
+    this.arenaScene = arena;
     arena.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     this.scene.add(arena);
 
+    // High-visibility luminous snow-white feather shuttlecock (pops cleanly against dark BWF arenas!)
     this.shuttleObj = this.assets.shuttle.scene;
-    this.shuttleObj.scale.setScalar(1.55);
+    this.shuttleObj.scale.setScalar(1.68);
+    this.shuttleObj.traverse(o => {
+      if (o.isMesh && o.material) {
+        o.material = o.material.clone();
+        o.material.emissive = new THREE.Color(0x64748b);
+        o.material.emissiveIntensity = 0.65;
+        o.material.roughness = 0.45;
+      }
+    });
     this.scene.add(this.shuttleObj);
+
+    this.applyArenaTheme(this.arenaThemeIdx);
 
     this.sound.loadAll();
     document.getElementById('loading-screen').classList.remove('active');
     this.showMenu();
     this.lastTime = performance.now();
     requestAnimationFrame(t => this.loop(t));
+  }
+
+  buildLedBannerTexture(theme) {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = theme.ledBg;
+    ctx.fillRect(0, 0, 1024, 128);
+    ctx.fillStyle = theme.ledAccent;
+    ctx.fillRect(0, 0, 1024, 10);
+    ctx.fillRect(0, 118, 1024, 10);
+    ctx.fillStyle = theme.ledText;
+    ctx.font = '900 40px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(theme.banner, 512, 66);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  applyArenaTheme(idx) {
+    this.arenaThemeIdx = ((idx % ARENA_THEMES.length) + ARENA_THEMES.length) % ARENA_THEMES.length;
+    const theme = ARENA_THEMES[this.arenaThemeIdx];
+    this.scene.background = new THREE.Color(theme.bgHex);
+    this.scene.fog = new THREE.FogExp2(theme.bgHex, 0.015);
+    if (this.keyLight) this.keyLight.intensity = theme.keyInt;
+
+    const ledTex = this.buildLedBannerTexture(theme);
+    if (this.arenaScene) {
+      this.arenaScene.traverse(o => {
+        if (!o.isMesh || !o.material) return;
+        const m = o.material;
+        const name = (m.name || o.name || '').toLowerCase();
+        if (name.includes('arenawall') || o.name === 'Arena_OuterFloor') {
+          m.color = new THREE.Color(theme.wallHex);
+          m.roughness = 0.96;
+          m.metalness = 0.0;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.08;
+        } else if (name.includes('stadiumcrowd') || o.name.startsWith('Crowd_')) {
+          m.color = new THREE.Color(theme.crowdTint);
+          m.roughness = 0.95;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.12;
+        } else if (name.includes('courtsurface') || o.name === 'Court_Floor') {
+          m.color = new THREE.Color(theme.courtTint);
+          m.roughness = 0.74;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.22;
+        } else if (name.includes('adboardled') || o.name.startsWith('AdBoard_')) {
+          m.map = ledTex;
+          m.color = new THREE.Color(0xffffff);
+          m.emissiveMap = ledTex;
+          m.emissive = new THREE.Color(0xffffff);
+          m.emissiveIntensity = 0.65;
+          m.needsUpdate = true;
+        } else if (name.includes('rooftruss')) {
+          m.color = new THREE.Color(0x0b101d);
+          m.roughness = 0.9;
+        }
+      });
+    }
+    const liveTag = document.querySelector('.live-tag');
+    if (liveTag) liveTag.textContent = `LIVE ARENA • ${theme.label}`;
+    this.refreshSettingsUI();
   }
 
   async toggleFullscreen() {
@@ -821,10 +961,22 @@ class BadmintonGame {
 
     $('btn-hud-menu').onclick = () => { this.sound.play('click'); this.showMenu(); };
     $('btn-hud-cam').onclick = () => {
-      this.camPreset = (this.camPreset + 1) % 2;
+      this.camPreset = (this.camPreset + 1) % 3;
       localStorage.setItem('bp_cam', this.camPreset);
       this.sound.play('click');
+      const camNames = ['BWF BROADCAST (FULL SÂN)', 'PURE ACTION (SAU LƯNG)', 'HIGH TACTICAL (GÓC CAO)'];
+      this.showToast(`Góc Cam: ${camNames[this.camPreset]}`);
+      this.refreshSettingsUI();
     };
+    const cycleArena = () => {
+      this.sound.play('click');
+      const next = (this.arenaThemeIdx + 1) % ARENA_THEMES.length;
+      localStorage.setItem('bp_arena', next);
+      this.applyArenaTheme(next);
+      this.showToast(`Sân đấu: ${ARENA_THEMES[next].label}`);
+    };
+    $('btn-diff-arena').onclick = cycleArena;
+    $('btn-toggle-arena').onclick = cycleArena;
     $('btn-change-shuttle').onclick = () => {
       if (this.isRallyActive) return;
       this.shuttleWear = 100;
@@ -852,8 +1004,9 @@ class BadmintonGame {
     };
 
     $('btn-toggle-cam').onclick = () => {
-      this.camPreset = (this.camPreset + 1) % 2;
+      this.camPreset = (this.camPreset + 1) % 3;
       localStorage.setItem('bp_cam', this.camPreset);
+      this.sound.play('click');
       this.refreshSettingsUI();
     };
     $('btn-toggle-assist').onclick = () => {
@@ -953,9 +1106,15 @@ class BadmintonGame {
   }
 
   refreshSettingsUI() {
-    document.getElementById('btn-toggle-cam').textContent = 'CAMERA: ' + (this.camPreset === 0 ? 'TV BROADCAST' : 'SAU LƯNG VĐV');
+    const camNames = ['BWF BROADCAST', 'PURE ACTION', 'HIGH TACTICAL'];
+    document.getElementById('btn-toggle-cam').textContent = 'CAMERA: ' + camNames[this.camPreset % 3];
+    const aLabel = ARENA_THEMES[this.arenaThemeIdx].label;
+    const bArena = document.getElementById('btn-toggle-arena');
+    if (bArena) bArena.textContent = `SÂN: ${aLabel}`;
+    const dArena = document.getElementById('btn-diff-arena');
+    if (dArena) dArena.textContent = aLabel;
     const assistText = this.footworkAssist <= 0.05 ? 'TẮT (0%)' : (this.footworkAssist > 0.85 ? 'MẠNH (95%)' : 'VỪA (68%)');
-    document.getElementById('btn-toggle-assist').textContent = `HỖ TRỢ DI CHUYỂN (MOVE ASSIST): ${assistText}`;
+    document.getElementById('btn-toggle-assist').textContent = `HỖ TRỢ DI CHUYỂN: ${assistText}`;
     document.getElementById('btn-toggle-sfx').textContent = 'ÂM THANH PURE BADMINTON: ' + (this.sound.enabled ? 'BẬT' : 'TẮT');
     const hudAssist = document.getElementById('btn-hud-assist');
     if (hudAssist) {
@@ -1089,6 +1248,17 @@ class BadmintonGame {
     this.mode = mode;
     this.difficulty = diff;
     this.tourIdx = tourIdx;
+    this.queuedShot = null;
+    this.hitStopTimer = 0;
+
+    // Auto-match authentic BWF Super 100/300/500/750/1000/Finals stadium per tournament!
+    if (mode === 'Career' && TOURNAMENTS[tourIdx]) {
+      this.applyArenaTheme(TOURNAMENTS[tourIdx].arenaIdx);
+    } else if (mode === 'Knockout') {
+      this.applyArenaTheme(Math.min(5, 3 + tourIdx)); // QF=S750, SF=S1000, Final=World Tour Finals!
+    } else {
+      this.applyArenaTheme(this.arenaThemeIdx);
+    }
 
     this.athletes.forEach(a => this.scene.remove(a.root));
     this.athletes = [];
@@ -1240,9 +1410,20 @@ class BadmintonGame {
     this.shuttleLastShot = shotType;
     this.touchedNet = false;
     this.trailPoints = [startPos.clone()];
-    this.trailLine.material.color.setHex(shotType === 'JumpSmash' ? 0xff5e1a : (shotType === 'Smash' ? 0xffaa2b : 0xffffff));
+    this.trailRibbonMat.color.setHex(shotType === 'JumpSmash' ? 0xff6224 : (shotType === 'Smash' ? 0xffb830 : 0xeef6ff));
+    this.trailRibbonMat.opacity = (shotType === 'JumpSmash' || shotType === 'Smash') ? 0.88 : 0.62;
     if (!this.isMenuDemo) {
       this.shuttleWear = Math.max(10, this.shuttleWear - (shotType === 'JumpSmash' ? 2.6 : (shotType === 'Smash' ? 1.9 : 0.85)));
+      // Tactile 3D contact starburst flash & micro hit-stop!
+      this.hitFlash.position.copy(startPos);
+      this.hitFlash.lookAt(this.camera.position);
+      this.hitFlash.scale.setScalar(shotType === 'JumpSmash' ? 1.55 : (shotType === 'Smash' ? 1.25 : 0.78));
+      this.hitFlashMat.color.setHex(shotType === 'JumpSmash' ? 0xffae33 : 0xffffff);
+      this.hitFlashMat.opacity = 0.95;
+      this.hitFlash.visible = true;
+      this.hitFlashTimer = 0.14;
+      if (shotType === 'JumpSmash') this.hitStopTimer = 0.036;
+      else if (shotType === 'Smash') this.hitStopTimer = 0.020;
     }
     this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo);
 
@@ -1284,13 +1465,29 @@ class BadmintonGame {
 
     if (!this.isRallyActive || !this.shuttleInFlight) return;
     if (this.shuttleLastTeam === -1) return; // BWF No Double-Hit
-    if (this.shuttlePos.z > 0.28) return;
+
+    // Try hitting immediately; if slightly early (0.38s), QUEUE the shot so controls feel razor-crisp like Badminton 27 / Pure Badminton!
+    if (!this.tryExecuteHumanShot(baseBtn, isDragUp)) {
+      this.queuedShot = { baseBtn, isDragUp, ttl: 0.40, aimX: this.dragAimBias.x };
+      // Early Jump Smash anticipation leap when dragging UP while shuttle is descending toward you!
+      if (baseBtn === 'Smash' && isDragUp && !this.human.isJumping && this.shuttlePos.z < 2.2 && this.shuttlePos.y > 1.7) {
+        this.human.isJumping = true;
+        this.human.verticalVel = 5.0;
+        this.human.playAnim('JumpSmash', 0.05, 1.15);
+      }
+    }
+  }
+
+  tryExecuteHumanShot(baseBtn, isDragUp) {
+    if (!this.isRallyActive || !this.shuttleInFlight || this.shuttleLastTeam === -1) return false;
+    if (this.shuttlePos.z > 0.35) return false;
 
     const isDiveRescue = (baseBtn === 'Drive' && isDragUp);
-    const reachBonus = isDiveRescue ? 0.85 : 0.48;
-    if (!this.human.canReach(this.shuttlePos, reachBonus)) return;
+    const reachBonus = isDiveRescue ? 0.95 : (baseBtn === 'Smash' && isDragUp ? 0.65 : 0.55);
+    if (!this.human.canReach(this.shuttlePos, reachBonus)) return false;
 
     this.isServeShotInFlight = false;
+    this.queuedShot = null;
 
     let shotType = baseBtn;
     if (baseBtn === 'Smash') shotType = isDragUp ? 'JumpSmash' : 'Smash';
@@ -1300,6 +1497,7 @@ class BadmintonGame {
 
     const target = this.computePlayerTarget(shotType);
     this.executeStroke(this.human, shotType, target);
+    return true;
   }
 
   computePlayerTarget(shotType) {
@@ -1549,8 +1747,32 @@ class BadmintonGame {
       this.shuttleObj.lookAt(this.shuttlePos.clone().add(this.shuttleVel));
     }
     this.trailPoints.push(this.shuttlePos.clone());
-    if (this.trailPoints.length > 24) this.trailPoints.shift();
-    this.trailLine.geometry.setFromPoints(this.trailPoints);
+    if (this.trailPoints.length > this.trailMaxPts) this.trailPoints.shift();
+    this.updateTrailRibbon();
+  }
+
+  updateTrailRibbon() {
+    const posAttr = this.trailRibbonGeo.attributes.position;
+    const arr = posAttr.array;
+    const pts = this.trailPoints;
+    const n = pts.length;
+    if (n < 2) {
+      this.trailLine.visible = false;
+      return;
+    }
+    this.trailLine.visible = true;
+    const isPower = (this.shuttleLastShot === 'JumpSmash' || this.shuttleLastShot === 'Smash');
+    const maxW = isPower ? 0.075 : 0.042;
+    for (let i = 0; i < this.trailMaxPts; i++) {
+      const pIdx = Math.min(n - 1, Math.floor((i / (this.trailMaxPts - 1)) * (n - 1)));
+      const p = pts[pIdx];
+      const u = i / (this.trailMaxPts - 1);
+      const halfW = maxW * u * u; // Smooth tapered comet tail!
+      const base = i * 6;
+      arr[base]     = p.x - halfW; arr[base + 1] = p.y; arr[base + 2] = p.z;
+      arr[base + 3] = p.x + halfW; arr[base + 4] = p.y; arr[base + 5] = p.z;
+    }
+    posAttr.needsUpdate = true;
   }
 
   handleLanding(pos) {
@@ -1744,8 +1966,20 @@ class BadmintonGame {
   }
 
   loop(now) {
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    let dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
+
+    // Tactile micro hit-stop freeze on heavy Smash / Jump Smash contact!
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= dt;
+      dt *= 0.08;
+    }
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer -= Math.max(0.016, dt);
+      this.hitFlashMat.opacity = Math.max(0, (this.hitFlashTimer / 0.14) * 0.95);
+      this.hitFlash.scale.multiplyScalar(1.06);
+      if (this.hitFlashTimer <= 0) this.hitFlash.visible = false;
+    }
 
     if (this.isMenuDemo) {
       this.landingGroup.visible = false;
@@ -1853,6 +2087,16 @@ class BadmintonGame {
         }
       }
 
+      // Process 0.40s Pure Badminton / Badminton 27 Shot Input Buffer so early presses snap cleanly on arrival!
+      if (this.queuedShot) {
+        this.queuedShot.ttl -= dt;
+        const prevBiasX = this.dragAimBias.x;
+        this.dragAimBias.x = this.queuedShot.aimX;
+        const fired = this.tryExecuteHumanShot(this.queuedShot.baseBtn, this.queuedShot.isDragUp);
+        this.dragAimBias.x = prevBiasX;
+        if (fired || this.queuedShot.ttl <= 0) this.queuedShot = null;
+      }
+
       if (this.waitingPlayerServe) { mx = 0; mz = 0; }
       this.human.moveInput.set(mx, 0, mz);
 
@@ -1906,20 +2150,29 @@ class BadmintonGame {
         ring.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
       }
 
-      const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.8 : 0;
+      const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.6 : 0;
       if (this.hawkEyeActive) {
         const sx = this.lastImpactPos.x >= 0 ? 1.35 : -1.35;
         const sz = this.lastImpactPos.z >= 0 ? 1.35 : -1.35;
         this.camera.position.lerp(new THREE.Vector3(this.lastImpactPos.x + sx, 0.88, this.lastImpactPos.z + sz), 6 * dt);
         this.camera.lookAt(this.lastImpactPos);
       } else if (this.camPreset === 0) {
-        const tx = this.human.root.position.x * 0.20 + (this.shuttleInFlight ? this.shuttlePos.x * 0.12 : 0);
-        this.camera.position.lerp(new THREE.Vector3(tx, 6.1 + portraitPull * 0.45, -10.9 - portraitPull), 7 * dt);
-        this.camera.lookAt(tx * 0.45, 0.95, 0.45);
-      } else {
+        // BWF BROADCAST FULL-COURT POV: frames 100% of near baseline (-6.70m), deep rear apron (-7.5m+) & far court!
+        const tx = this.human.root.position.x * 0.18 + (this.shuttleInFlight ? this.shuttlePos.x * 0.10 : 0);
+        const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.55);
+        this.camera.position.lerp(new THREE.Vector3(tx, 6.8 + portraitPull * 0.45, -13.6 - portraitPull - deepBackPull), 7 * dt);
+        this.camera.lookAt(tx * 0.40, 0.75, -0.55 - deepBackPull * 0.25);
+      } else if (this.camPreset === 1) {
+        // PURE ACTION (Pure Badminton behind-player dynamic view — never cuts off rear baseline!)
         const p = this.human.root.position;
-        this.camera.position.lerp(new THREE.Vector3(p.x * 0.65, 3.6 + portraitPull * 0.35, p.z - 4.8 - portraitPull * 0.7), 7 * dt);
-        this.camera.lookAt(p.x * 0.4, 1.25, 1.8);
+        const cz = Math.min(-10.8, p.z - 5.6) - portraitPull * 0.8;
+        this.camera.position.lerp(new THREE.Vector3(p.x * 0.52, 4.35 + portraitPull * 0.35, cz), 7 * dt);
+        this.camera.lookAt(p.x * 0.30, 1.25, 1.15);
+      } else {
+        // HIGH TACTICAL (Badminton 27 crisp elevated full-court view!)
+        const tx = this.human.root.position.x * 0.15;
+        this.camera.position.lerp(new THREE.Vector3(tx, 8.7 + portraitPull * 0.5, -12.6 - portraitPull), 7 * dt);
+        this.camera.lookAt(tx * 0.3, 0.35, -0.35);
       }
 
       if (this.shakeTimer > 0) {

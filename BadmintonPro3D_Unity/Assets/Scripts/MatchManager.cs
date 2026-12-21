@@ -53,6 +53,13 @@ namespace BadmintonPro
         public float FootworkAssist => _footworkAssist;
         private Renderer _landingOuterRend;
         private Renderer _landingInnerRend;
+        // Pure Badminton / Badminton 27 0.40s Shot Input Buffer!
+        private bool _hasQueuedShot;
+        private ShotType _queuedShot;
+        private bool _queuedJumpSmash;
+        private bool _queuedDive;
+        private float _queuedTTL;
+        public int ArenaThemeIndex { get; private set; } = 4; // Default Super 1000 All England dark theater!
         private Vector3 _lastImpactPos;
         private bool _lastImpactWasIn;
         private int _lastPointWinner;
@@ -96,6 +103,53 @@ namespace BadmintonPro
             if (ShuttleDropLine != null) ShuttleDropLine.enabled = false;
 
             _footworkAssist = PlayerPrefs.GetFloat("FootworkAssistV2", 0.68f);
+            ArenaThemeIndex = PlayerPrefs.GetInt("ArenaTheme", 4);
+            ApplyArenaTheme(ArenaThemeIndex);
+        }
+
+        public void CycleArenaTheme()
+        {
+            ArenaThemeIndex = (ArenaThemeIndex + 1) % 6;
+            PlayerPrefs.SetInt("ArenaTheme", ArenaThemeIndex);
+            ApplyArenaTheme(ArenaThemeIndex);
+        }
+
+        public string GetArenaThemeName() => ArenaThemeIndex switch
+        {
+            0 => "SUPER 100 • VIETNAM OPEN",
+            1 => "SUPER 300 • THAILAND MASTERS",
+            2 => "SUPER 500 • MALAYSIA OPEN",
+            3 => "SUPER 750 • DENMARK OPEN",
+            4 => "SUPER 1000 • ALL ENGLAND",
+            _ => "BWF WORLD TOUR FINALS"
+        };
+
+        public void ApplyArenaTheme(int idx)
+        {
+            ArenaThemeIndex = ((idx % 6) + 6) % 6;
+            Color bg, wall, crowd, court;
+            switch (ArenaThemeIndex)
+            {
+                case 0: bg = new Color(0.02f, 0.04f, 0.08f); wall = new Color(0.05f, 0.09f, 0.15f); crowd = new Color(0.24f, 0.30f, 0.38f); court = new Color(0.68f, 0.88f, 0.80f); break;
+                case 1: bg = new Color(0.02f, 0.03f, 0.09f); wall = new Color(0.04f, 0.07f, 0.16f); crowd = new Color(0.22f, 0.26f, 0.40f); court = new Color(0.62f, 0.86f, 0.84f); break;
+                case 2: bg = new Color(0.02f, 0.03f, 0.07f); wall = new Color(0.06f, 0.08f, 0.14f); crowd = new Color(0.26f, 0.26f, 0.36f); court = new Color(0.62f, 0.85f, 0.74f); break;
+                case 3: bg = new Color(0.015f, 0.025f, 0.07f); wall = new Color(0.03f, 0.06f, 0.13f); crowd = new Color(0.20f, 0.25f, 0.36f); court = new Color(0.58f, 0.78f, 0.88f); break;
+                case 4: bg = new Color(0.03f, 0.02f, 0.08f); wall = new Color(0.07f, 0.05f, 0.15f); crowd = new Color(0.26f, 0.22f, 0.38f); court = new Color(0.62f, 0.84f, 0.78f); break;
+                default: bg = new Color(0.06f, 0.015f, 0.035f); wall = new Color(0.11f, 0.035f, 0.07f); crowd = new Color(0.32f, 0.19f, 0.24f); court = new Color(0.62f, 0.82f, 0.74f); break;
+            }
+            if (Camera.main != null) Camera.main.backgroundColor = bg;
+            var arena = GameObject.Find("BadmintonArena");
+            if (arena != null)
+            {
+                foreach (var r in arena.GetComponentsInChildren<Renderer>())
+                {
+                    if (r.sharedMaterial == null) continue;
+                    string mn = r.sharedMaterial.name;
+                    if (mn.Contains("ArenaWall")) r.material.color = wall;
+                    else if (mn.Contains("StadiumCrowd")) r.material.color = crowd;
+                    else if (mn.Contains("CourtSurface")) r.material.color = court;
+                }
+            }
         }
 
         public void SetMoveJoystick(Vector2 dir) => _joystickMove = dir;
@@ -480,6 +534,14 @@ namespace BadmintonPro
             if (IsWaitingForPlayerServe)
                 moveDir = Vector3.zero;
 
+            // Process 0.40s Shot Input Buffer so early presses snap cleanly at sweet-spot contact!
+            if (_hasQueuedShot)
+            {
+                _queuedTTL -= Time.deltaTime;
+                if (TryExecuteHumanShot(_queuedShot, _queuedJumpSmash, _queuedDive) || _queuedTTL <= 0f)
+                    _hasQueuedShot = false;
+            }
+
             HumanPlayer.SetMoveInput(moveDir);
 
             // Update Aim Reticle on opponent court
@@ -564,14 +626,30 @@ namespace BadmintonPro
 
             if (!IsRallyActive) return;
 
+            if (!TryExecuteHumanShot(shot, isJumpSmash, isDive))
+            {
+                _hasQueuedShot = true;
+                _queuedShot = shot;
+                _queuedJumpSmash = isJumpSmash;
+                _queuedDive = isDive;
+                _queuedTTL = 0.40f;
+                if (shot == ShotType.Smash && isJumpSmash && Shuttle != null && Shuttle.transform.position.z < 2.2f && Shuttle.transform.position.y > 1.7f)
+                    HumanPlayer.StartJumpAnticipation();
+            }
+        }
+
+        private bool TryExecuteHumanShot(ShotType shot, bool isJumpSmash, bool isDive)
+        {
+            if (HumanPlayer == null || !IsRallyActive || Shuttle == null || !Shuttle.IsInFlight) return false;
             Vector3 target = ComputePlayerTarget(shot, _joystickMove);
-            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.45f, isJumpSmash, forceBackhand, isDive);
+            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.55f, isJumpSmash, false, isDive);
             if (hit)
             {
+                _hasQueuedShot = false;
                 _isCurrentStrokeServe = false;
                 if (HumanPlayer.LastStrokeWasJumpSmash)
                 {
-                    CamCtrl?.TriggerShake(0.08f, 0.16f);
+                    CamCtrl?.TriggerShake(0.09f, 0.18f);
                     OnBannerMessage?.Invoke("NHẢY ĐẬP SẤM SÉT! (JUMP SMASH)", new Color(1f, 0.42f, 0.15f));
                     OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
                 }
@@ -589,6 +667,7 @@ namespace BadmintonPro
                     OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
                 }
             }
+            return hit;
         }
 
         public void RequestShuttleChange()

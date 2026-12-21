@@ -5,7 +5,8 @@ namespace BadmintonPro
     public enum CameraPreset
     {
         ProBroadcast = 0,
-        BehindPlayer = 1
+        PureAction = 1,
+        HighTactical = 2
     }
 
     public class CameraController : MonoBehaviour
@@ -73,9 +74,9 @@ namespace BadmintonPro
             {
                 float t = Time.time * 0.24f;
                 float pull = aspect < 1.0f ? 2.2f : 0f;
-                Vector3 desiredMenu = new Vector3(Mathf.Sin(t) * 6.2f + 1.2f, 4.7f + Mathf.Sin(t * 1.3f) * 0.6f, -9.6f - pull + Mathf.Cos(t) * 1.5f);
+                Vector3 desiredMenu = new Vector3(Mathf.Sin(t) * 6.2f + 1.2f, 4.9f + Mathf.Sin(t * 1.3f) * 0.6f, -10.8f - pull + Mathf.Cos(t) * 1.5f);
                 transform.position = Vector3.Lerp(transform.position, desiredMenu, 3.5f * dt);
-                transform.LookAt(new Vector3(-0.3f, 1.15f, 0.3f));
+                transform.LookAt(new Vector3(-0.3f, 1.05f, 0.2f));
                 return;
             }
 
@@ -88,22 +89,33 @@ namespace BadmintonPro
                 return;
             }
 
-            float portraitPull = aspect < 1.1f ? (1.1f - aspect) * 2.8f : 0f;
+            float portraitPull = aspect < 1.1f ? (1.1f - aspect) * 2.6f : 0f;
             Vector3 desiredPos;
             Vector3 lookTarget;
 
             if (Preset == CameraPreset.ProBroadcast)
             {
-                float px = FollowTarget != null ? FollowTarget.position.x * 0.22f : 0f;
-                float sx = Shuttle != null && Shuttle.IsInFlight ? Shuttle.transform.position.x * 0.14f : 0f;
-                desiredPos = new Vector3(px + sx, 6.1f + portraitPull * 0.45f, -10.8f - portraitPull);
-                lookTarget = new Vector3((px + sx) * 0.45f, 0.9f, 0.45f);
+                // Full-court BWF Broadcast POV: frames 100% of near baseline (-6.70m), deep rear apron & far court!
+                float px = FollowTarget != null ? FollowTarget.position.x * 0.18f : 0f;
+                float sx = Shuttle != null && Shuttle.IsInFlight ? Shuttle.transform.position.x * 0.10f : 0f;
+                float deepBackPull = FollowTarget != null ? Mathf.Max(0f, (-FollowTarget.position.z - 5.5f) * 0.55f) : 0f;
+                desiredPos = new Vector3(px + sx, 6.8f + portraitPull * 0.45f, -13.6f - portraitPull - deepBackPull);
+                lookTarget = new Vector3((px + sx) * 0.40f, 0.75f, -0.55f - deepBackPull * 0.25f);
+            }
+            else if (Preset == CameraPreset.PureAction)
+            {
+                // Pure Badminton behind-player dynamic view — never cuts off rear baseline!
+                Vector3 p = FollowTarget != null ? FollowTarget.position : new Vector3(0f, 0f, -4f);
+                float cz = Mathf.Min(-10.8f, p.z - 5.6f) - portraitPull * 0.8f;
+                desiredPos = new Vector3(p.x * 0.52f, 4.35f + portraitPull * 0.35f, cz);
+                lookTarget = new Vector3(p.x * 0.30f, 1.25f, 1.15f);
             }
             else
             {
-                Vector3 p = FollowTarget != null ? FollowTarget.position : new Vector3(0f, 0f, -4f);
-                desiredPos = new Vector3(p.x * 0.65f, 3.65f + portraitPull * 0.35f, p.z - 4.8f - portraitPull * 0.7f);
-                lookTarget = new Vector3(p.x * 0.4f, 1.25f, 1.8f);
+                // High Tactical (Badminton 27 steep full-court view!)
+                float px = FollowTarget != null ? FollowTarget.position.x * 0.15f : 0f;
+                desiredPos = new Vector3(px, 8.7f + portraitPull * 0.5f, -12.6f - portraitPull);
+                lookTarget = new Vector3(px * 0.30f, 0.35f, -0.35f);
             }
 
             transform.position = Vector3.Lerp(transform.position, desiredPos, 7.5f * dt);

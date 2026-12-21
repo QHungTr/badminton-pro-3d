@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#08101f" />
   <link rel="manifest" href="manifest.json" />
   <title>Badminton Pro 3D • BWF World Tour</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <script type="importmap">
     {
       "imports": {
@@ -91,6 +91,10 @@
         <h2 id="diff-title">CHỌN TRÌNH ĐỘ AI</h2>
         <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
+      <div class="arena-picker-row">
+        <span class="arena-picker-lbl">SÂN THI ĐẤU BWF:</span>
+        <button class="btn-sm arena-cycle-btn" id="btn-diff-arena">SUPER 1000 • ALL ENGLAND</button>
+      </div>
       <div class="list-grid">
         <button class="mode-card emerald" data-diff="0"><span class="mc-title">CÂU LẠC BỘ</span><span class="mc-sub">Tốc độ vừa phải • Làm quen nhịp cầu</span></button>
         <button class="mode-card sky" data-diff="1"><span class="mc-title">QUỐC GIA</span><span class="mc-sub">Phản xạ nhanh • Ép trái & điều cầu</span></button>
@@ -166,9 +170,10 @@
         <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
       <div class="list-grid">
-        <button class="btn blue" id="btn-toggle-cam">CAMERA: TV BROADCAST</button>
-        <button class="btn primary" id="btn-toggle-assist">TỰ HỖ TRỢ CHÂN: TẮT (0%)</button>
-        <button class="btn dark full-span" id="btn-toggle-sfx">ÂM THANH PURE BADMINTON: BẬT</button>
+        <button class="btn blue" id="btn-toggle-cam">CAMERA: BWF BROADCAST</button>
+        <button class="btn gold-btn" id="btn-toggle-arena">SÂN: SUPER 1000 • ALL ENGLAND</button>
+        <button class="btn primary" id="btn-toggle-assist">HỖ TRỢ DI CHUYỂN: VỪA (68%)</button>
+        <button class="btn dark" id="btn-toggle-sfx">ÂM THANH PURE BADMINTON: BẬT</button>
       </div>
       <p class="controls-help">
         <b>Cơ chế Pure Badminton:</b><br/>
@@ -279,6 +284,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=8"></script>
+  <script type="module" src="game.js?v=9"></script>
 </body>
 </html>

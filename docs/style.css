@@ -193,6 +193,14 @@ html, body {
 }
 .modal-head h2 { font-size: clamp(15px, 2vw, 20px); color: #35f5c6; letter-spacing: 0.4px; }
 
+.arena-picker-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 12px; margin-bottom: 12px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 214, 90, 0.28);
+}
+.arena-picker-lbl { font-size: 12px; font-weight: 800; color: #ffd65a; letter-spacing: 0.5px; }
+.arena-cycle-btn { background: linear-gradient(135deg, #1d3557, #112038); border-color: rgba(255, 214, 90, 0.5); color: #fff; }
+
 .bwf-badge {
   display: inline-block; padding: 4px 12px; border-radius: 99px;
   font-size: 11px; font-weight: 900; letter-spacing: 1.4px;
