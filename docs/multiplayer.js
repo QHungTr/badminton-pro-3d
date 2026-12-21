@@ -20,12 +20,15 @@ const STATE_CHANNEL_LABEL = 'state';
 const EVENT_CHANNEL_LABEL = 'events';
 const LEGACY_STATE_CHANNEL_LABEL = 'bp3d_udp';
 const RTC_STATE_INTERVAL_MS = 28;
-const WSS_STATE_INTERVAL_MS = 45;
-const RTC_INPUT_INTERVAL_MS = 25;
-const WSS_INPUT_INTERVAL_MS = 45;
-const INPUT_KEEPALIVE_MS = 100;
+const RTC_HIGH_PING_INTERVAL_MS = 40;
+const WSS_STATE_INTERVAL_MS = 50;
+const WSS_HIGH_PING_INTERVAL_MS = 66;
+const RTC_INPUT_INTERVAL_MS = 28;
+const WSS_INPUT_INTERVAL_MS = 50;
+const INPUT_KEEPALIVE_MS = 140;
 const INPUT_CHANGE_EPS = 0.03;
 const PING_PROBE_INTERVAL_MS = 1000;
+const RTC_MAX_STATE_BUFFER = 8192;
 const WSS_MAX_NONCRIT_BUFFER = 2048;
 const WSS_MAX_PUB_BUFFER = 4096;
 const WSS_MAX_CRIT_BUFFER = 65536;
@@ -484,6 +487,21 @@ export class SocialMultiManager {
     return this._inputSeqOut;
   }
 
+  nextShotId() {
+    this._shotSeqOut += 1;
+    return `${this.myId}_${this._shotSeqOut}`;
+  }
+
+  _getAdaptiveIntervalMs(hasRtc) {
+    const rtt = this.pingMs != null ? this.pingMs : 60;
+    if (hasRtc) {
+      if (rtt > 180) return WSS_STATE_INTERVAL_MS;
+      if (rtt > 95) return RTC_HIGH_PING_INTERVAL_MS;
+      return RTC_STATE_INTERVAL_MS;
+    }
+    return rtt >= 160 ? WSS_HIGH_PING_INTERVAL_MS : WSS_STATE_INTERVAL_MS;
+  }
+
   _getRemoteRoomPeerIds() {
     if (!this.room || !Array.isArray(this.room.slots)) return [];
     const seen = new Set();
@@ -553,6 +571,14 @@ export class SocialMultiManager {
     };
   }
 
+  async _flushPendingIce(entry) {
+    if (!entry || !entry.pc || !entry.pc.remoteDescription || !entry.pendingIce || entry.pendingIce.length === 0) return;
+    const queued = entry.pendingIce.splice(0, entry.pendingIce.length);
+    for (const cand of queued) {
+      try { await entry.pc.addIceCandidate(cand); } catch {}
+    }
+  }
+
   async _initiateRTC(remoteId) {
     if (typeof RTCPeerConnection === 'undefined' || !remoteId || remoteId === this.myId) return;
     if (this.rtcPeers.has(remoteId)) return;
@@ -562,7 +588,8 @@ export class SocialMultiManager {
       const stateDc = pc.createDataChannel(STATE_CHANNEL_LABEL, { ordered: false, maxRetransmits: 0 });
       // Reliable ordered channel for critical match events and backup shot commands
       const eventDc = pc.createDataChannel(EVENT_CHANNEL_LABEL, { ordered: true });
-      this.rtcPeers.set(remoteId, { pc, stateDc, eventDc });
+      const entry = { pc, stateDc, eventDc, pendingIce: [] };
+      this.rtcPeers.set(remoteId, entry);
       this._wireRTCChannel(remoteId, stateDc, 'state');
       this._wireRTCChannel(remoteId, eventDc, 'events');
       pc.onicecandidate = (e) => {
@@ -578,9 +605,10 @@ export class SocialMultiManager {
     if (typeof RTCPeerConnection === 'undefined') return;
     try {
       const prev = this.rtcPeers.get(fromId);
-      if (prev) { try { prev.pc.close(); } catch {} }
+      const earlyIce = prev && prev.pendingIce ? prev.pendingIce.slice() : [];
+      if (prev && prev.pc) { try { prev.pc.close(); } catch {} }
       const pc = new RTCPeerConnection({ iceServers: RTC_ICE });
-      const entry = { pc, stateDc: null, eventDc: null };
+      const entry = { pc, stateDc: null, eventDc: null, pendingIce: earlyIce };
       this.rtcPeers.set(fromId, entry);
       pc.ondatachannel = (ev) => {
         const ch = ev.channel;
@@ -596,6 +624,7 @@ export class SocialMultiManager {
         if (e.candidate) this._sendToUser(fromId, { type: 'RTC_ICE', cand: e.candidate.toJSON() });
       };
       await pc.setRemoteDescription({ type: 'offer', sdp });
+      await this._flushPendingIce(entry);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       this._sendToUser(fromId, { type: 'RTC_ANSWER', sdp: answer.sdp });
@@ -605,21 +634,38 @@ export class SocialMultiManager {
   async _handleRTCAnswer(fromId, sdp) {
     const entry = this.rtcPeers.get(fromId);
     if (!entry || !entry.pc) return;
-    try { await entry.pc.setRemoteDescription({ type: 'answer', sdp }); } catch {}
+    try {
+      await entry.pc.setRemoteDescription({ type: 'answer', sdp });
+      await this._flushPendingIce(entry);
+    } catch {}
   }
 
   async _handleRTCIce(fromId, cand) {
-    const entry = this.rtcPeers.get(fromId);
-    if (!entry || !entry.pc || !cand) return;
+    if (!cand) return;
+    let entry = this.rtcPeers.get(fromId);
+    if (!entry) {
+      entry = { pc: null, stateDc: null, eventDc: null, pendingIce: [cand] };
+      this.rtcPeers.set(fromId, entry);
+      return;
+    }
+    if (!entry.pc || !entry.pc.remoteDescription) {
+      if (!entry.pendingIce) entry.pendingIce = [];
+      if (entry.pendingIce.length < 40) entry.pendingIce.push(cand);
+      return;
+    }
     try { await entry.pc.addIceCandidate(cand); } catch {}
   }
 
   _sendOnChannelSet(targetId, msg, channelKey) {
     const raw = JSON.stringify(msg);
+    const isState = channelKey === 'stateDc';
     if (targetId && targetId !== '*') {
       const e = this.rtcPeers.get(targetId);
       const dc = e ? e[channelKey] : null;
       if (this._isChannelOpen(dc)) {
+        if (isState && dc.bufferedAmount > RTC_MAX_STATE_BUFFER) {
+          return { anySent: false, allCovered: true };
+        }
         try {
           dc.send(raw);
           return { anySent: true, allCovered: true };
@@ -635,6 +681,10 @@ export class SocialMultiManager {
     this.rtcPeers.forEach((e, remoteId) => {
       const dc = e ? e[channelKey] : null;
       if (!this._isChannelOpen(dc)) return;
+      if (isState && dc.bufferedAmount > RTC_MAX_STATE_BUFFER) {
+        sentSet.add(remoteId);
+        return;
+      }
       try {
         dc.send(raw);
         sentSet.add(remoteId);
@@ -943,26 +993,33 @@ export class SocialMultiManager {
     return true;
   }
 
-  // ---- REAL-TIME SYNC WITH RELIABLE SHOT & MATCH EVENTS ----
-  sendGuestInput(mx, mz, shotCmd = null, seqOverride = null) {
+  // ---- REAL-TIME SYNC WITH LOCAL POSITION STATE & RELIABLE SHOT EVENTS ----
+  sendGuestInput(mx, mz, shotCmd = null, seqOverride = null, posState = null) {
     if (this.netRole !== 'GUEST' || !this.room) return null;
     const now = performance.now();
-    const minInterval = this._hasOpenRTC(this.room.hostId) ? RTC_INPUT_INTERVAL_MS : WSS_INPUT_INTERVAL_MS;
+    const hasRtc = this._hasOpenRTC(this.room.hostId);
+    const minInterval = this._getAdaptiveIntervalMs(hasRtc);
     const isMoving = Math.abs(mx) > 0.01 || Math.abs(mz) > 0.01;
     const wasMoving = Math.abs(this._lastGuestVec.mx) > 0.01 || Math.abs(this._lastGuestVec.mz) > 0.01;
     const stopTransition = wasMoving && !isMoving;
     const startTransition = !wasMoving && isMoving;
     const changed = Math.abs(mx - this._lastGuestVec.mx) > INPUT_CHANGE_EPS || Math.abs(mz - this._lastGuestVec.mz) > INPUT_CHANGE_EPS;
+    const posMoved = !!(posState && this._lastGuestVec.x != null && (Math.abs(posState.x - this._lastGuestVec.x) > 0.04 || Math.abs(posState.z - this._lastGuestVec.z) > 0.04));
     const keepAliveDue = (now - this._lastGuestVec.ts) > INPUT_KEEPALIVE_MS;
 
     if (!shotCmd && !stopTransition && !startTransition) {
-      // Stream continuously at minInterval while moving so Host ack stays tight
-      if (!isMoving && !changed && !keepAliveDue) return null;
+      if (!isMoving && !changed && !posMoved && !keepAliveDue) return null;
       if ((now - this.lastSendTime) < minInterval) return null;
     }
 
     this.lastSendTime = now;
-    this._lastGuestVec = { mx, mz, ts: now };
+    this._lastGuestVec = {
+      mx,
+      mz,
+      ts: now,
+      x: posState ? posState.x : this._lastGuestVec.x,
+      z: posState ? posState.z : this._lastGuestVec.z
+    };
     const seq = seqOverride != null ? seqOverride : this.nextInputSeq();
     const topic = TOPIC_ROOM + this.room.code + '/i';
     const msg = {
@@ -974,16 +1031,22 @@ export class SocialMultiManager {
       mx: +mx.toFixed(2),
       mz: +mz.toFixed(2)
     };
+    if (posState) {
+      msg.x = +posState.x.toFixed(2);
+      msg.z = +posState.z.toFixed(2);
+      msg.vx = +posState.vx.toFixed(2);
+      msg.vz = +posState.vz.toFixed(2);
+      msg.rY = +posState.rotY.toFixed(2);
+      if (posState.rid != null) msg.rid = posState.rid;
+    }
     if (shotCmd) {
       const enrichedShot = {
         ...shotCmd,
-        shotId: `${this.myId}_${++this._shotSeqOut}`,
+        shotId: shotCmd.shotId || this.nextShotId(),
         hostTime: this.isClockSynced() ? this.getHostTimeNow() : null
       };
       msg.shotCmd = enrichedShot;
-      // Fast path over unreliable state channel for lowest latency
       this._sendFast(this.room.hostId, topic, msg);
-      // Redundant reliable copy over ordered events channel and WSS fallback
       this._sendReliable(this.room.hostId, topic, {
         type: 'NET_SHOT',
         fromId: this.myId,
@@ -1001,15 +1064,15 @@ export class SocialMultiManager {
   sendHostSnapshot(snap, forceNow = false) {
     if (this.netRole !== 'HOST' || !this.room) return;
     const now = performance.now();
-    const minInterval = this._hasOpenRTC() ? RTC_STATE_INTERVAL_MS : WSS_STATE_INTERVAL_MS;
+    const minInterval = this._getAdaptiveIntervalMs(this._hasOpenRTC());
     if (!forceNow && !snap.ev && (now - this.lastSendTime) < minInterval) return;
     this.lastSendTime = now;
     snap.q = ++this._stateSeqOut;
     snap.t = now;
     const msg = { type: 'NET_STATE', fromId: this.myId, toId: '*', snap };
     this._sendFast('*', TOPIC_ROOM + this.room.code + '/s', msg);
-    if (snap.ev) {
-      this.sendReliableMatchEvent({ kind: 'HIT', rid: snap.rid, ev: snap.ev, sc: snap.sc });
+    if (snap.ev && snap.ev.kind !== 'serve') {
+      this.sendReliableMatchEvent({ kind: 'HIT', rid: snap.rid, svId: snap.svId, sp: snap.sp, sv: snap.sv, vt: snap.vt, ev: snap.ev, sc: snap.sc });
     }
   }
 
@@ -1113,6 +1176,12 @@ export class SocialMultiManager {
         this.guestInputs[slot] = {
           mx: msg.mx,
           mz: msg.mz,
+          x: typeof msg.x === 'number' ? msg.x : null,
+          z: typeof msg.z === 'number' ? msg.z : null,
+          vx: typeof msg.vx === 'number' ? msg.vx : 0,
+          vz: typeof msg.vz === 'number' ? msg.vz : 0,
+          rY: typeof msg.rY === 'number' ? msg.rY : null,
+          rid: typeof msg.rid === 'number' ? msg.rid : null,
           seq: incomingSeq,
           ts: performance.now()
         };
