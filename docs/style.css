@@ -25,12 +25,15 @@ html, body {
   touch-action: none;
   -webkit-touch-callout: none;
   background: #08101f;
-  font-family: 'Be Vietnam Pro', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Be Vietnam Pro', 'Segoe UI', 'Roboto', 'Noto Sans', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
   font-variant-numeric: tabular-nums;
   color: #f4f8ff;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
 }
 
 #game-canvas {

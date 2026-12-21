@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=38';
-import { getLang, setLang, t } from './i18n.js?v=38';
+import { SocialMultiManager } from './multiplayer.js?v=39';
+import { getLang, setLang, t } from './i18n.js?v=39';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -432,7 +432,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=38';
+    const V = '?v=39';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -751,61 +751,25 @@ class FeatherBurstFX {
 class SmashShockwaveEffect {
   constructor(scene) {
     this.scene = scene;
-    this.sharedGeo = new THREE.RingGeometry(0.11, 0.22, 28);
     this.waves = [];
-    this._dir = new THREE.Vector3();
-    this._look = new THREE.Vector3();
   }
-  spawn(impactPos, shotDir, isJumpSmash = false, customMaxScale = null) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: isJumpSmash ? 0xff4800 : 0x00f0ff,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    const mesh = new THREE.Mesh(this.sharedGeo, mat);
-    mesh.position.copy(impactPos);
-    this._dir.copy(shotDir).normalize();
-    this._look.copy(impactPos).add(this._dir);
-    mesh.lookAt(this._look);
-    mesh.scale.setScalar(0.2);
-    this.scene.add(mesh);
-    this.waves.push({
-      mesh, mat, elapsed: 0,
-      duration: isJumpSmash ? 0.26 : 0.20,
-      maxScale: customMaxScale || (isJumpSmash ? 4.2 : 3.0)
-    });
+  spawn() {
+    // Removed colored arcade rings — pure realistic shuttle motion blur only!
   }
-  update(rawDt) {
-    for (let i = this.waves.length - 1; i >= 0; i--) {
-      const w = this.waves[i];
-      w.elapsed += rawDt;
-      const t = Math.min(1, w.elapsed / w.duration);
-      const easeOut = 1 - Math.pow(1 - t, 3);
-      w.mesh.scale.setScalar(0.2 + (w.maxScale - 0.2) * easeOut);
-      w.mat.opacity = 0.92 * (1 - t * t);
-      if (t >= 1) {
-        this.scene.remove(w.mesh);
-        w.mat.dispose();
-        this.waves.splice(i, 1);
-      }
-    }
-  }
+  update() {}
 }
 
 class ShuttleTrailRenderer {
   constructor(scene) {
-    this.maxBuf = 30;
-    this.maxPoints = 20;
-    this.baseWidth = 0.055;
+    this.maxBuf = 24;
+    this.maxPoints = 0;
+    this.baseWidth = 0.028;
     this.points = [];
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(this.maxBuf * 6 * 3);
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.material = new THREE.MeshBasicMaterial({
-      color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.65, depthWrite: false
+      color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.34, depthWrite: false
     });
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false;
@@ -818,30 +782,29 @@ class ShuttleTrailRenderer {
     this._nL = new THREE.Vector3(); this._nR = new THREE.Vector3();
   }
   setShotStyle(shotType) {
+    // Pure realistic colorless white air-whoosh ONLY (no red/yellow/orange/cyan arcade outlines!)
+    this.material.color.setHex(0xffffff);
     if (shotType === 'JumpSmash' || shotType === 'Smash') {
-      this.material.color.setHex(shotType === 'JumpSmash' ? 0xff3b1f : 0xff6b1a);
-      this.material.opacity = 0.88;
-      this.baseWidth = shotType === 'JumpSmash' ? 0.095 : 0.082;
-      this.maxPoints = 28;
+      this.material.opacity = shotType === 'JumpSmash' ? 0.38 : 0.30;
+      this.baseWidth = shotType === 'JumpSmash' ? 0.036 : 0.030;
+      this.maxPoints = shotType === 'JumpSmash' ? 18 : 15;
     } else if (shotType === 'Drive' || shotType === 'AttackClear') {
-      this.material.color.setHex(0x00e5ff);
-      this.material.opacity = 0.74;
-      this.baseWidth = 0.068;
-      this.maxPoints = 22;
-    } else if (shotType === 'Clear' || shotType === 'Lift' || shotType === 'ServeHigh' || shotType === 'ServeFlick') {
-      this.material.color.setHex(0xffe600);
-      this.material.opacity = 0.58;
-      this.baseWidth = 0.055;
-      this.maxPoints = 20;
-    } else {
-      this.material.color.setHex(0xffffff);
-      this.material.opacity = 0.38;
-      this.baseWidth = 0.036;
+      this.material.opacity = 0.22;
+      this.baseWidth = 0.024;
       this.maxPoints = 12;
+    } else if (shotType === 'Clear' || shotType === 'Lift' || shotType === 'ServeHigh' || shotType === 'ServeFlick') {
+      this.material.opacity = 0.14;
+      this.baseWidth = 0.018;
+      this.maxPoints = 9;
+    } else {
+      // Soft drops / net shots / short serves: zero trail, pure shuttlecock flight!
+      this.material.opacity = 0.0;
+      this.baseWidth = 0.0;
+      this.maxPoints = 0;
     }
   }
   update(shuttlePos, cameraPos, isMoving) {
-    if (!isMoving) { this.clear(); return; }
+    if (!isMoving || this.maxPoints < 2) { this.clear(); return; }
     this.points.unshift(shuttlePos.clone());
     if (this.points.length > this.maxPoints) this.points.pop();
     const n = this.points.length;
@@ -856,8 +819,9 @@ class ShuttleTrailRenderer {
       this._toCam.subVectors(cameraPos, curr).normalize();
       this._side.crossVectors(this._dir, this._toCam).normalize();
       if (this._side.lengthSq() < 0.01) this._side.set(1, 0, 0);
-      const wC = this.baseWidth * (1 - i / n);
-      const wN = this.baseWidth * (1 - (i + 1) / n);
+      // Razor-sharp quadratic needle taper for sleek pure-white air-whoosh feel
+      const wC = this.baseWidth * Math.pow(1 - i / n, 1.75);
+      const wN = this.baseWidth * Math.pow(1 - (i + 1) / n, 1.75);
       this._cL.copy(curr).addScaledVector(this._side, wC);
       this._cR.copy(curr).addScaledVector(this._side, -wC);
       this._nL.copy(next).addScaledVector(this._side, wN);
@@ -2165,7 +2129,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=38';
+    const V = '?v=39';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
