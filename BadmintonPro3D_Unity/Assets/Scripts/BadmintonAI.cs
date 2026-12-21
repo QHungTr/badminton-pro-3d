@@ -18,6 +18,10 @@ namespace BadmintonPro
 
         private float _reactionTimer;
         private Vector3 _plannedMoveTarget;
+        private Vector3 _lockedMoveTarget;
+        private float _aiHitRadius = 0.85f;
+        private float _shotHitRadius = 0.85f;
+        private float _predictionError = 0.45f;
         private bool _hasReactedToCurrentShot;
         private int _lastSeenHitterTeam = 0;
 
@@ -33,16 +37,28 @@ namespace BadmintonPro
             switch (diff)
             {
                 case AIDifficulty.Club:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.55f, smashPower = 0.88f, netPrecision = 0.94f, maxStamina = 95f, staminaRecovery = 0.95f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.45f, smashPower = 0.88f, netPrecision = 0.94f, maxStamina = 95f, staminaRecovery = 0.95f };
+                    Player.GripFactor = 3.5f;
+                    _aiHitRadius = 0.65f;
+                    _predictionError = 0.85f;
                     break;
                 case AIDifficulty.National:
                     Player.Attributes = new PlayerAttributes { moveSpeed = 4.25f, smashPower = 1.00f, netPrecision = 1.04f, maxStamina = 110f, staminaRecovery = 1.05f };
+                    Player.GripFactor = 6.5f;
+                    _aiHitRadius = 0.85f;
+                    _predictionError = 0.45f;
                     break;
                 case AIDifficulty.WorldTop10:
                     Player.Attributes = new PlayerAttributes { moveSpeed = 4.78f, smashPower = 1.11f, netPrecision = 1.16f, maxStamina = 122f, staminaRecovery = 1.15f };
+                    Player.GripFactor = 10.5f;
+                    _aiHitRadius = 1.05f;
+                    _predictionError = 0.18f;
                     break;
                 case AIDifficulty.Legend:
                     Player.Attributes = new PlayerAttributes { moveSpeed = 5.18f, smashPower = 1.21f, netPrecision = 1.26f, maxStamina = 135f, staminaRecovery = 1.22f };
+                    Player.GripFactor = 14.0f;
+                    _aiHitRadius = 1.20f;
+                    _predictionError = 0.05f;
                     break;
             }
             Player.Stamina = Player.Attributes.maxStamina;
@@ -121,17 +137,41 @@ namespace BadmintonPro
                 {
                     _hasReactedToCurrentShot = true;
                     _lastSeenHitterTeam = Shuttle.LastHitterTeam;
+
+                    // 1. Lock destination ONCE per incoming shot with difficulty predictionError!
+                    Vector3 landInit = Shuttle.PredictLanding(out float ttl);
+                    Vector3 rawTarget = landInit;
+                    if (ttl > 0.35f)
+                    {
+                        Vector3 earlier = Shuttle.SamplePositionAfterTime(ttl * 0.78f);
+                        if (Mathf.Sign(earlier.z) == Player.TeamSide && earlier.y < 2.5f)
+                            rawTarget = earlier;
+                    }
+                    float errAng = Random.Range(0f, Mathf.PI * 2f);
+                    float errOff = Random.Range(0f, _predictionError);
+                    _lockedMoveTarget = new Vector3(
+                        Mathf.Clamp(rawTarget.x + Mathf.Cos(errAng) * errOff, -3.75f, 3.75f),
+                        0f,
+                        Player.TeamSide > 0
+                            ? Mathf.Clamp(rawTarget.z + Mathf.Sin(errAng) * errOff, 0.48f, 7.35f)
+                            : Mathf.Clamp(rawTarget.z + Mathf.Sin(errAng) * errOff, -7.35f, -0.48f)
+                    );
+
+                    // 2. Human reaction delay + Fatigue + Easy-mode Smash/JumpSmash freeze (65% chance)!
                     bool isFastSmash = Shuttle.Velocity.magnitude > 52f;
                     float fatigueDelay = Player.StaminaRatio < 0.30f ? 0.06f : 0f;
                     float jsReward = (Player.TeamSide > 0 && MatchManager.Instance != null && MatchManager.Instance.LastPlayerWasSweetJumpSmash) ? 0.12f : 0f;
+                    bool isIncomingSmash = Shuttle.LastShotType == ShotType.Smash;
+                    bool easyFreeze = (Difficulty == AIDifficulty.Club && Player.TeamSide > 0 && isIncomingSmash && Random.value < 0.65f);
+                    _shotHitRadius = easyFreeze ? 0.45f : _aiHitRadius;
                     float baseReact = Difficulty switch
                     {
-                        AIDifficulty.Club => 0.30f,
+                        AIDifficulty.Club => 0.32f,
                         AIDifficulty.National => 0.20f,
                         AIDifficulty.WorldTop10 => 0.13f,
                         _ => isFastSmash ? 0.095f : 0.080f
                     };
-                    _reactionTimer = baseReact + fatigueDelay + jsReward;
+                    _reactionTimer = easyFreeze ? 0.55f : (baseReact + fatigueDelay + jsReward);
                     Player.TriggerSplitStep();
                 }
 
@@ -142,15 +182,7 @@ namespace BadmintonPro
                     return;
                 }
 
-                // Predict where shuttle lands or hits optimal reach height (~1.6m)
-                Vector3 land = Shuttle.PredictLanding(out float timeToLand);
-                Vector3 intercept = land;
-                if (timeToLand > 0.35f)
-                {
-                    Vector3 earlier = Shuttle.SamplePositionAfterTime(timeToLand * 0.78f);
-                    if (Mathf.Sign(earlier.z) == Player.TeamSide && earlier.y < 2.5f)
-                        intercept = earlier;
-                }
+                Vector3 intercept = _lockedMoveTarget;
 
                 // In doubles, let the closer/assigned partner take the shuttle while the other covers opposite zone
                 if (IsDoubles && PartnerAI != null)
@@ -165,12 +197,11 @@ namespace BadmintonPro
                 }
 
                 // Offset slightly behind & left of shuttle so right-hand forehand strikes cleanly!
-                Vector3 idealHitStand = new Vector3(intercept.x - 0.15f * -Player.TeamSide, 0f, intercept.z + 0.28f * Player.TeamSide);
+                Vector3 idealHitStand = new Vector3(intercept.x - 0.12f * -Player.TeamSide, 0f, intercept.z + 0.20f * Player.TeamSide);
                 MoveToward(idealHitStand);
 
-                // Realistic reach so Legend AI doesn't teleport-save sharp sideline smashes!
-                float aiReach = Difficulty == AIDifficulty.Legend ? 0.19f : 0.22f;
-                if (Player.CanReachShuttle(Shuttle.transform.position, aiReach))
+                // Difficulty-scoped AI hit radius (0.65m Easy .. 1.20m Legend, or 0.45m when frozen by Easy Smash!)
+                if (Player.CanReachShuttleRadius(Shuttle.transform.position, _shotHitRadius))
                 {
                     ChooseAndExecuteTacticalShot(Shuttle.transform.position);
                 }

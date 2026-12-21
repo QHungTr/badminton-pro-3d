@@ -36,6 +36,23 @@ def export_animated_athlete(model_fbx, glb_name):
     bpy.ops.import_scene.fbx(filepath=os.path.join(UNITY_MODELS, model_fbx))
     for act in list(bpy.data.actions):
         bpy.data.actions.remove(act)
+
+    # Smooth-shade all athlete meshes + natural matte skin/fabric Principled BSDF (Roughness 0.68, Specular 0.25)
+    for obj in bpy.data.objects:
+        if obj.type == 'MESH' and obj.data:
+            for poly in obj.data.polygons:
+                poly.use_smooth = True
+            for mat in obj.data.materials:
+                if mat and mat.use_nodes:
+                    for node in mat.node_tree.nodes:
+                        if node.type == 'BSDF_PRINCIPLED':
+                            if 'Roughness' in node.inputs and not node.inputs['Roughness'].is_linked:
+                                node.inputs['Roughness'].default_value = 0.72
+                            if 'Specular IOR Level' in node.inputs:
+                                node.inputs['Specular IOR Level'].default_value = 0.25
+                            elif 'Specular' in node.inputs:
+                                node.inputs['Specular'].default_value = 0.25
+
     main_arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
     main_arm.animation_data_clear()
     main_arm.animation_data_create()

@@ -786,12 +786,12 @@ const SWING_TIMING = {
   DiveRescue:  { clipImpactRatio: 0.30, desiredImpactTime: 0.13, followThrough: 1.15 }
 };
 
-// 4-Tier Human-Like BWF AI Profiles (No unfair robot saves; stamina fatigue & Jump-Smash reward!)
+// 4-Tier Human-Like BWF AI Profiles (aiHitRadius, predictionError, gripFactor inertia, & Smash freeze on Easy!)
 const AI_PROFILES = [
-  { name: 'CÂU LẠC BỘ',   moveSpeed: 4.10, reaction: 0.30, recovery: 0.38, iq: 0.25, margin: 0.52, unforcedErr: 0.10, jumpSmash: 0.15, smashPower: 0.88, netPrec: 0.94, stamRec: 0.95, maxStam: 95 },
-  { name: 'QUỐC GIA',     moveSpeed: 4.95, reaction: 0.20, recovery: 0.68, iq: 0.58, margin: 0.32, unforcedErr: 0.05, jumpSmash: 0.45, smashPower: 1.00, netPrec: 1.04, stamRec: 1.05, maxStam: 110 },
-  { name: 'TOP 10 TG',    moveSpeed: 5.65, reaction: 0.13, recovery: 0.90, iq: 0.85, margin: 0.18, unforcedErr: 0.025, jumpSmash: 0.72, smashPower: 1.12, netPrec: 1.16, stamRec: 1.15, maxStam: 122 },
-  { name: 'HUYỀN THOẠI',  moveSpeed: 6.20, reaction: 0.085, recovery: 1.00, iq: 0.96, margin: 0.11, unforcedErr: 0.01, jumpSmash: 0.90, smashPower: 1.21, netPrec: 1.26, stamRec: 1.22, maxStam: 135 }
+  { name: 'CÂU LẠC BỘ',   moveSpeed: 3.90, reaction: 0.32, aiHitRadius: 0.65, predictionError: 0.85, gripFactor: 3.5,  recovery: 0.38, iq: 0.25, margin: 0.52, unforcedErr: 0.12, jumpSmash: 0.15, smashPower: 0.88, netPrec: 0.94, stamRec: 0.95, maxStam: 95 },
+  { name: 'QUỐC GIA',     moveSpeed: 4.95, reaction: 0.20, aiHitRadius: 0.85, predictionError: 0.45, gripFactor: 6.5,  recovery: 0.68, iq: 0.58, margin: 0.32, unforcedErr: 0.05, jumpSmash: 0.45, smashPower: 1.00, netPrec: 1.04, stamRec: 1.05, maxStam: 110 },
+  { name: 'TOP 10 TG',    moveSpeed: 5.65, reaction: 0.13, aiHitRadius: 1.05, predictionError: 0.18, gripFactor: 10.5, recovery: 0.90, iq: 0.85, margin: 0.18, unforcedErr: 0.025, jumpSmash: 0.72, smashPower: 1.12, netPrec: 1.16, stamRec: 1.15, maxStam: 122 },
+  { name: 'HUYỀN THOẠI',  moveSpeed: 6.20, reaction: 0.085, aiHitRadius: 1.20, predictionError: 0.05, gripFactor: 14.0, recovery: 1.00, iq: 0.96, margin: 0.11, unforcedErr: 0.01, jumpSmash: 0.90, smashPower: 1.21, netPrec: 1.26, stamRec: 1.22, maxStam: 135 }
 ];
 
 // ============================================================================
@@ -1123,6 +1123,9 @@ class AthleteActor {
     this.aiReactionTimer = 0;
     this.aiReacted = false;
     this.aiLastHitter = 0;
+    this.aiLockedTarget = new THREE.Vector3();
+    this.aiShotHitRadius = 0.85;
+    this.gripFactor = isHuman ? 14.0 : (attrs.gripFactor || 6.5);
     this.isFrontDoubles = false;
     this.partner = null;
     this.primaryOpp = null;
@@ -1193,15 +1196,29 @@ class AthleteActor {
     return impactDelay;
   }
 
-  // Curl all 12 right-hand finger bones + thumb tightly around the racket handle (post-mixer!)
+  // Graduated Pistol/Cupping Badminton Finger Grip (Index extended-brace 25/35/20 -> Pinky tight wrap 65/80/48 + Thumb V-press!)
   closeRightHandFingers() {
-    const curlRad = THREE.MathUtils.degToRad(56);
     for (let i = 0; i < this.fingerBones.length; i++) {
-      this.fingerBones[i].rotation.x += curlRad;
+      const b = this.fingerBones[i];
+      const n = b.name;
+      let deg = 56;
+      if (n.includes('Index1')) deg = 25;
+      else if (n.includes('Index2')) deg = 35;
+      else if (n.includes('Index3')) deg = 20;
+      else if (n.includes('Middle1')) deg = 50;
+      else if (n.includes('Middle2')) deg = 68;
+      else if (n.includes('Middle3')) deg = 42;
+      else if (n.includes('Ring1')) deg = 58;
+      else if (n.includes('Ring2')) deg = 74;
+      else if (n.includes('Ring3')) deg = 45;
+      else if (n.includes('Pinky1')) deg = 65;
+      else if (n.includes('Pinky2')) deg = 80;
+      else if (n.includes('Pinky3')) deg = 48;
+      b.rotation.x += THREE.MathUtils.degToRad(deg);
     }
     for (let i = 0; i < this.thumbBones.length; i++) {
-      this.thumbBones[i].rotation.x += THREE.MathUtils.degToRad(32);
-      this.thumbBones[i].rotation.z += THREE.MathUtils.degToRad(18);
+      this.thumbBones[i].rotation.x += THREE.MathUtils.degToRad(34);
+      this.thumbBones[i].rotation.z += THREE.MathUtils.degToRad(22);
     }
   }
 
@@ -1392,6 +1409,14 @@ class AthleteActor {
     return normDist <= 1.0 && sPos.y <= 3.45 && sPos.y >= 0.05;
   }
 
+  // Tight difficulty-scoped reach for AI (0.65m Easy .. 1.20m Legend; prevents Easy AI from reaching sideline/net winners!)
+  canReachRadius(sPos, maxRadius = 0.85) {
+    const dx = sPos.x - this.root.position.x;
+    const dz = sPos.z - this.root.position.z;
+    const dist2D = Math.hypot(dx, dz);
+    return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.05;
+  }
+
   update(dt, soundBank, isMenuDemo = false) {
     if (this.swingCooldown > 0) this.swingCooldown -= dt;
     if (this.ikTimer > 0) this.ikTimer -= dt;
@@ -1436,7 +1461,8 @@ class AthleteActor {
       targetVz = this.lungeVel.z;
     }
 
-    const accel = (this.moveInput.lengthSq() > 0.01) ? 12 : 20;
+    // Momentum / Wrong-Foot Inertia: Easy AI uses low gripFactor (3.5 -> slides/takes ~0.4s to reverse!)
+    const accel = (this.moveInput.lengthSq() > 0.01) ? (this.isHuman ? 14.0 : this.gripFactor) : (this.isHuman ? 20.0 : Math.max(5.5, this.gripFactor * 1.35));
     this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, Math.min(1, accel * dt));
     this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, Math.min(1, accel * dt));
 
@@ -3277,16 +3303,32 @@ class BadmintonGame {
     }
 
     const prof = AI_PROFILES[THREE.MathUtils.clamp(this.difficulty, 0, 3)];
+    actor.gripFactor = prof.gripFactor;
     const headingToMe = (actor.teamSide > 0 && this.shuttleVel.z > 0.1) || (actor.teamSide < 0 && this.shuttleVel.z < -0.1);
     if (headingToMe && this.shuttleLastTeam !== actor.teamSide) {
       if (!actor.aiReacted || actor.aiLastHitter !== this.shuttleLastTeam) {
         actor.aiReacted = true;
         actor.aiLastHitter = this.shuttleLastTeam;
-        // Human-like AI Reaction: Base profile + Stamina fatigue (<30% adds +0.06s) + Sweet JumpSmash reward (+0.12s)!
+        // 1. Compute actual landing ONCE per incoming shot & lock destination with difficulty predictionError!
+        const simInit = simulateLanding(this.shuttlePos, this.shuttleVel, this.effectiveVt);
+        const errRad = this.isMenuDemo ? 0.12 : prof.predictionError;
+        const ang = Math.random() * Math.PI * 2;
+        const off = Math.random() * errRad;
+        actor.aiLockedTarget.set(
+          THREE.MathUtils.clamp(simInit.pos.x + Math.cos(ang) * off, -3.75, 3.75),
+          0,
+          actor.teamSide > 0
+            ? THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, 0.48, 7.35)
+            : THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, -7.35, -0.48)
+        );
+        // 2. Human-like AI Reaction + Fatigue + Easy-mode Smash/JumpSmash Freeze (65% chance chôn chân!)
         const aiStamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
         const fatigueDelay = aiStamRatio < 0.30 ? 0.06 : 0;
         const jsReward = (actor.teamSide > 0 && this.lastPlayerWasSweetJumpSmash) ? 0.12 : 0;
-        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (prof.reaction + fatigueDelay + jsReward);
+        const isIncomingSmash = (this.lastShotType === 'JumpSmash' || this.lastShotType === 'Smash');
+        const easyFreeze = (!this.isMenuDemo && this.difficulty === 0 && actor.teamSide > 0 && isIncomingSmash && Math.random() < 0.65);
+        actor.aiShotHitRadius = this.isMenuDemo ? 1.35 : (easyFreeze ? 0.45 : prof.aiHitRadius);
+        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (easyFreeze ? 0.55 : (prof.reaction + fatigueDelay + jsReward));
         actor.playAnim('SplitStep', 0.06, 1.3);
       }
       if (actor.aiReactionTimer > 0) {
@@ -3295,8 +3337,7 @@ class BadmintonGame {
         return;
       }
 
-      const sim = simulateLanding(this.shuttlePos, this.shuttleVel, this.effectiveVt);
-      const intercept = sim.pos;
+      const intercept = actor.aiLockedTarget;
 
       if (actor.partner) {
         const dMe = Math.hypot(actor.root.position.x - intercept.x, actor.root.position.z - intercept.z);
@@ -3307,11 +3348,10 @@ class BadmintonGame {
         }
       }
 
-      this.steerActor(actor, intercept.x + 0.14 * actor.teamSide, intercept.z + 0.22 * actor.teamSide);
+      this.steerActor(actor, intercept.x + 0.12 * actor.teamSide, intercept.z + 0.18 * actor.teamSide);
 
-      // Realistic reach for AI (prevents Legend from teleport-saving sharp sideline smashes!)
-      const reach = this.isMenuDemo ? 0.55 : (this.difficulty >= 3 ? 0.19 : 0.23);
-      if (actor.canReach(this.shuttlePos, reach) && ((actor.teamSide > 0 && this.shuttlePos.z > -0.15) || (actor.teamSide < 0 && this.shuttlePos.z < 0.15))) {
+      // Difficulty-scoped AI reach (0.65m Easy .. 1.20m Legend, or 0.45m when frozen by Easy Smash!)
+      if (actor.canReachRadius(this.shuttlePos, actor.aiShotHitRadius) && ((actor.teamSide > 0 && this.shuttlePos.z > -0.15) || (actor.teamSide < 0 && this.shuttlePos.z < 0.15))) {
         this.isServeShotInFlight = false;
         const oppSide = -actor.teamSide;
         const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.30;

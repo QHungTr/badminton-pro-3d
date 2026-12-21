@@ -23,6 +23,7 @@ namespace BadmintonPro
 
         [Header("Movement & Reach")]
         public float Acceleration = 15f;
+        public float GripFactor = 14f;
         public float HitReachRadius = 1.85f;
         public float HitReachHeight = 3.25f;
 
@@ -391,7 +392,10 @@ namespace BadmintonPro
                 targetVel = _lungeVel;
             }
 
-            Velocity = Vector3.MoveTowards(Velocity, targetVel, Acceleration * dt);
+            float lerpGrip = _moveInput.sqrMagnitude > 0.01f
+                ? (IsHumanControlled ? 14f : GripFactor)
+                : (IsHumanControlled ? 20f : Mathf.Max(5.5f, GripFactor * 1.35f));
+            Velocity = Vector3.Lerp(Velocity, targetVel, Mathf.Min(1f, dt * lerpGrip));
 
             // Detect sharp cut for realistic court shoe squeak
             if (_moveInput.sqrMagnitude > 0.4f && _prevDir.sqrMagnitude > 0.4f)
@@ -558,11 +562,27 @@ namespace BadmintonPro
                 }
             }
 
-            // Curl all 12 right-hand fingers + thumb tightly around the racket handle (eliminates open-palm glue look!)
+            // Graduated Pistol/Cupping Badminton Finger Grip (Index brace 25/35/20 -> Pinky wrap 65/80/48 + Thumb V-press!)
             for (int i = 0; i < _fingerBones.Count; i++)
-                _fingerBones[i].localRotation *= Quaternion.Euler(0f, 0f, 52f);
+            {
+                string bn = _fingerBones[i].name;
+                float deg = 56f;
+                if (bn.Contains("Index1")) deg = 25f;
+                else if (bn.Contains("Index2")) deg = 35f;
+                else if (bn.Contains("Index3")) deg = 20f;
+                else if (bn.Contains("Middle1")) deg = 50f;
+                else if (bn.Contains("Middle2")) deg = 68f;
+                else if (bn.Contains("Middle3")) deg = 42f;
+                else if (bn.Contains("Ring1")) deg = 58f;
+                else if (bn.Contains("Ring2")) deg = 74f;
+                else if (bn.Contains("Ring3")) deg = 45f;
+                else if (bn.Contains("Pinky1")) deg = 65f;
+                else if (bn.Contains("Pinky2")) deg = 80f;
+                else if (bn.Contains("Pinky3")) deg = 48f;
+                _fingerBones[i].localRotation *= Quaternion.Euler(0f, 0f, deg);
+            }
             if (_thumbBone != null)
-                _thumbBone.localRotation *= Quaternion.Euler(32f, 0f, 16f);
+                _thumbBone.localRotation *= Quaternion.Euler(34f, 0f, 22f);
 
             // Subtle Spine/Chest twist toward shot target (±18 deg)
             if (_spineBone != null && Mathf.Abs(_targetSpineTwistY) > 0.5f)
@@ -602,6 +622,14 @@ namespace BadmintonPro
             float rz = (localDz >= 0f ? HitReachRadius + 0.25f : HitReachRadius - 0.45f) + assistBonus;
             float normDist = Mathf.Sqrt((localDx * localDx) / (rx * rx) + (localDz * localDz) / (rz * rz));
             return normDist <= 1f && shuttlePos.y <= HitReachHeight + 0.2f && shuttlePos.y >= 0.05f;
+        }
+
+        // Tight difficulty-scoped reach for AI (0.65m Easy .. 1.20m Legend; prevents Easy AI from reaching sideline winners!)
+        public bool CanReachShuttleRadius(Vector3 shuttlePos, float maxRadius)
+        {
+            float dx = shuttlePos.x - transform.position.x;
+            float dz = shuttlePos.z - transform.position.z;
+            return Mathf.Sqrt(dx * dx + dz * dz) <= maxRadius && shuttlePos.y <= 3.10f && shuttlePos.y >= 0.05f;
         }
 
         /// <summary>

@@ -44,21 +44,29 @@ def set_bone_world(arm, bone_name, y_dir, hint_dir, hint_axis='Z', roll_deg=0.0)
     bpy.context.view_layer.update()
 
 def set_finger_grip(arm):
-    """Curl right hand fingers naturally around a badminton racket handle."""
-    for finger in ["Index", "Middle", "Ring", "Pinky"]:
-        for seg, ang in [(1, 68), (2, 82), (3, 55)]:
+    """Graduated Pistol/Cupping badminton racket grip (Index brace -> Pinky tight wrap + Thumb V-press)."""
+    finger_angles = {
+        "Index":  [(1, 25), (2, 35), (3, 20)],
+        "Middle": [(1, 50), (2, 68), (3, 42)],
+        "Ring":   [(1, 58), (2, 74), (3, 45)],
+        "Pinky":  [(1, 65), (2, 80), (3, 48)],
+    }
+    for finger, segs in finger_angles.items():
+        for seg, ang in segs:
             bname = f"RightHand{finger}{seg}"
             if bname in arm.pose.bones:
                 pb = arm.pose.bones[bname]
                 pb.rotation_mode = 'QUATERNION'
-                # Curl inward around local X/Z
                 pb.rotation_quaternion = Quaternion(Vector((1, 0, 0)), math.radians(ang))
-    for seg, ang in [(1, 32), (2, 35), (3, 25)]:
+    for seg, ang_x, ang_z in [(1, 28, -32), (2, 34, -22), (3, 22, -16)]:
         bname = f"RightHandThumb{seg}"
         if bname in arm.pose.bones:
             pb = arm.pose.bones[bname]
             pb.rotation_mode = 'QUATERNION'
-            pb.rotation_quaternion = Quaternion(Vector((0, 0, 1)), math.radians(-ang))
+            pb.rotation_quaternion = (
+                Quaternion(Vector((1, 0, 0)), math.radians(ang_x)) @
+                Quaternion(Vector((0, 0, 1)), math.radians(ang_z))
+            )
 
 def reset_pose(arm):
     for pb in arm.pose.bones:
@@ -123,7 +131,8 @@ def apply_pose(arm, p):
     if "r_arm" in p:
         set_bone_world(arm, "RightArm",     p["r_arm"],     p.get("r_arm_hint", (0, 1, 0)), 'Z', roll_deg=p.get("r_arm_roll", 0.0))
         set_bone_world(arm, "RightForeArm", p["r_forearm"], p.get("r_fa_hint", (0, 1, 0)), 'Z', roll_deg=p.get("r_fa_roll", 0.0))
-        set_bone_world(arm, "RightHand",    p.get("r_hand", p["r_forearm"]), p.get("r_hand_hint", (0, 1, 0)), 'Z', roll_deg=p.get("r_hand_roll", 0.0))
+        hand_roll = p.get("r_hand_roll", 0.0) + 16.0  # 16 deg natural ulnar deviation for badminton racket angle
+        set_bone_world(arm, "RightHand",    p.get("r_hand", p["r_forearm"]), p.get("r_hand_hint", (0, 1, 0)), 'Z', roll_deg=hand_roll)
 
     set_finger_grip(arm)
 
