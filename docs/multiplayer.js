@@ -23,7 +23,7 @@ const RTC_STATE_INTERVAL_MS = 28;
 const WSS_STATE_INTERVAL_MS = 45;
 const RTC_INPUT_INTERVAL_MS = 25;
 const WSS_INPUT_INTERVAL_MS = 45;
-const INPUT_KEEPALIVE_MS = 80;
+const INPUT_KEEPALIVE_MS = 100;
 const INPUT_CHANGE_EPS = 0.03;
 const PING_PROBE_INTERVAL_MS = 1000;
 const WSS_MAX_NONCRIT_BUFFER = 2048;
@@ -454,6 +454,10 @@ export class SocialMultiManager {
       setObj.delete(oldest);
     }
     return false;
+  }
+
+  isClockSynced() {
+    return this._clockSynced;
   }
 
   getHostTimeNow() {
@@ -934,19 +938,28 @@ export class SocialMultiManager {
     this._sendToRoomControl(this.room.code, { type: 'MATCH_START', room: this.room });
     this.game.startOnlineMatch(this.room, this.mySlot, true);
     this._updatePingHUD();
-    setTimeout(() => this._sendPingProbe(), 250);
+    setTimeout(() => this._sendPingProbe(), 50);
+    setTimeout(() => this._sendPingProbe(), 260);
     return true;
   }
 
   // ---- REAL-TIME SYNC WITH RELIABLE SHOT & MATCH EVENTS ----
   sendGuestInput(mx, mz, shotCmd = null, seqOverride = null) {
-    if (this.netRole !== 'GUEST' || !this.room) return;
+    if (this.netRole !== 'GUEST' || !this.room) return null;
     const now = performance.now();
     const minInterval = this._hasOpenRTC(this.room.hostId) ? RTC_INPUT_INTERVAL_MS : WSS_INPUT_INTERVAL_MS;
+    const isMoving = Math.abs(mx) > 0.01 || Math.abs(mz) > 0.01;
+    const wasMoving = Math.abs(this._lastGuestVec.mx) > 0.01 || Math.abs(this._lastGuestVec.mz) > 0.01;
+    const stopTransition = wasMoving && !isMoving;
+    const startTransition = !wasMoving && isMoving;
     const changed = Math.abs(mx - this._lastGuestVec.mx) > INPUT_CHANGE_EPS || Math.abs(mz - this._lastGuestVec.mz) > INPUT_CHANGE_EPS;
     const keepAliveDue = (now - this._lastGuestVec.ts) > INPUT_KEEPALIVE_MS;
-    if (!shotCmd && !changed && !keepAliveDue) return;
-    if (!shotCmd && (now - this.lastSendTime) < minInterval) return;
+
+    if (!shotCmd && !stopTransition && !startTransition) {
+      // Stream continuously at minInterval while moving so Host ack stays tight
+      if (!isMoving && !changed && !keepAliveDue) return null;
+      if ((now - this.lastSendTime) < minInterval) return null;
+    }
 
     this.lastSendTime = now;
     this._lastGuestVec = { mx, mz, ts: now };
@@ -965,7 +978,7 @@ export class SocialMultiManager {
       const enrichedShot = {
         ...shotCmd,
         shotId: `${this.myId}_${++this._shotSeqOut}`,
-        hostTime: this.getHostTimeNow()
+        hostTime: this.isClockSynced() ? this.getHostTimeNow() : null
       };
       msg.shotCmd = enrichedShot;
       // Fast path over unreliable state channel for lowest latency
@@ -979,9 +992,10 @@ export class SocialMultiManager {
         seq,
         shotCmd: enrichedShot
       });
-      return;
+      return seq;
     }
     this._sendFast(this.room.hostId, topic, msg);
+    return seq;
   }
 
   sendHostSnapshot(snap, forceNow = false) {
@@ -1034,13 +1048,19 @@ export class SocialMultiManager {
   _updateClockOffset(hostTs, t0, rtt) {
     if (hostTs == null || !Number.isFinite(hostTs)) return;
     const sampleOffset = hostTs - (t0 + rtt * 0.5);
-    if (!this._clockSynced || rtt <= this._bestPingForClock * 1.15) {
+    if (!this._clockSynced) {
       this._clockSynced = true;
-      this._bestPingForClock = Math.min(this._bestPingForClock, rtt);
+      this._bestPingForClock = rtt;
       this.clockOffsetMs = sampleOffset;
+      return;
+    }
+    // Smooth clock offset with EMA so ping jitter never causes frame jumps
+    if (rtt <= this._bestPingForClock * 1.25) {
+      this._bestPingForClock = Math.min(this._bestPingForClock, rtt);
+      this.clockOffsetMs = this.clockOffsetMs * 0.80 + sampleOffset * 0.20;
     } else if (rtt < 250) {
-      this.clockOffsetMs = this.clockOffsetMs * 0.88 + sampleOffset * 0.12;
-      this._bestPingForClock = this._bestPingForClock * 0.995 + rtt * 0.005;
+      this.clockOffsetMs = this.clockOffsetMs * 0.92 + sampleOffset * 0.08;
+      this._bestPingForClock = this._bestPingForClock * 0.99 + rtt * 0.01;
     }
   }
 
@@ -1269,7 +1289,8 @@ export class SocialMultiManager {
       this._subscribeRoomRole(this.room.code, 'GUEST');
       this.game.startOnlineMatch(this.room, this.mySlot, false);
       this._updatePingHUD();
-      setTimeout(() => this._sendPingProbe(), 250);
+      setTimeout(() => this._sendPingProbe(), 50);
+      setTimeout(() => this._sendPingProbe(), 260);
       return;
     }
   }
