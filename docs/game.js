@@ -989,7 +989,15 @@ class AthleteActor {
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
       else if (b.name === 'LeftHand') this.leftHandBone = b;
       else if (b.name === 'Spine1') this.spine1Bone = b;
-      else if (b.name === 'Head') { headBone = b; this.headBone = b; }
+      else if (b.name === 'Head') {
+        headBone = b;
+        this.headBone = b;
+        this.headRestQ = b.quaternion.clone();
+        this.headYaw = 0;
+        this.headPitch = 0;
+        this._qHead = new THREE.Quaternion();
+        this._eHead = new THREE.Euler(0, 0, 0, 'YXZ');
+      }
       else if (FINGER_RE.test(b.name)) {
         const m = b.name.match(FINGER_RE);
         const seg = +b.name.slice(-1) - 1;
@@ -1487,15 +1495,20 @@ class AthleteActor {
     return { canHit: true, resolvedShot: finalShot, localOffset: lp };
   }
 
-  // Smooth athlete Head/Gaze tracking toward live 3D shuttlecock (Pure Badminton / SoloShuttlePose style!)
+  // Safe clamped Head/Gaze tracking (NEVER accumulates += so head can NEVER spin!)
   updateHeadTracking(shuttleWorldPos) {
-    if (!this.headBone || !shuttleWorldPos) return;
+    if (!this.headBone || !this.headRestQ || !shuttleWorldPos) return;
     const lp = this.root.worldToLocal(shuttleWorldPos.clone());
-    const horiz = Math.max(0.25, Math.hypot(lp.x, lp.z));
-    const yaw = THREE.MathUtils.clamp(Math.atan2(lp.x, Math.max(0.15, lp.z)), -0.65, 0.65);
-    const pitch = THREE.MathUtils.clamp(-Math.atan2(lp.y - 1.55, horiz), -0.62, 0.35);
-    this.headBone.rotation.y += yaw * 0.45;
-    this.headBone.rotation.x += pitch * 0.45;
+    const horiz = Math.max(0.45, Math.hypot(lp.x, lp.z));
+    // Clamp gently within natural human neck range (±25° yaw, -20°/+11° pitch)
+    const targetYaw = THREE.MathUtils.clamp(Math.atan2(lp.x, Math.max(0.35, lp.z)), -0.44, 0.44);
+    const targetPitch = THREE.MathUtils.clamp(-Math.atan2(lp.y - 1.55, horiz), -0.35, 0.20);
+    this.headYaw = THREE.MathUtils.lerp(this.headYaw || 0, targetYaw, 0.14);
+    this.headPitch = THREE.MathUtils.lerp(this.headPitch || 0, targetPitch, 0.14);
+    this._eHead.set(this.headPitch, this.headYaw, 0, 'YXZ');
+    this._qHead.setFromEuler(this._eHead);
+    // Reset to bind rest quaternion BEFORE multiplying clamped neck angle -> ZERO spin accumulation!
+    this.headBone.quaternion.copy(this.headRestQ).multiply(this._qHead);
   }
 
   update(dt, soundBank, isMenuDemo = false) {
@@ -2043,6 +2056,8 @@ class BadmintonGame {
           else if (b.isBone && b.name === 'RightArm') rArm = b;
         });
         this.umpireRightArm = rArm;
+        this.umpireRightArmRestQ = rArm ? rArm.quaternion.clone() : null;
+        this.umpireHeadRestQ = head ? head.quaternion.clone() : null;
         return head;
       }
       return null;
@@ -3979,17 +3994,18 @@ class BadmintonGame {
     if (this.officialMixers && this.officialMixers.length > 0) {
       for (let i = 0; i < this.officialMixers.length; i++) this.officialMixers[i].update(rawDt);
     }
-    if (this.umpireHead) {
-      const yaw = THREE.MathUtils.clamp(Math.atan2(this.shuttlePos.z, 3.85 + this.shuttlePos.x), -0.65, 0.65);
-      this.umpireHead.rotation.y = THREE.MathUtils.lerp(this.umpireHead.rotation.y, -yaw, 6 * rawDt);
+    if (this.umpireHead && this.umpireHeadRestQ) {
+      const yaw = THREE.MathUtils.clamp(Math.atan2(this.shuttlePos.z, 3.85 + this.shuttlePos.x), -0.55, 0.55);
+      this._uYaw = THREE.MathUtils.lerp(this._uYaw || 0, -yaw, Math.min(1, 6 * rawDt));
+      this.umpireHead.quaternion.copy(this.umpireHeadRestQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this._uYaw));
     }
-    // Animate Chair Umpire arm raise + fresh shuttlecock toss arc when swapping shuttle!
+    // Animate Chair Umpire arm raise + fresh shuttlecock toss arc when swapping shuttle (no += accumulation!)
     if (this.umpireToss) {
       this.umpireToss.elapsed += rawDt;
       const t = Math.min(1, this.umpireToss.elapsed / this.umpireToss.dur);
-      if (this.umpireRightArm) {
-        const lift = Math.sin(Math.min(1, t * 2.2) * Math.PI) * 1.15;
-        this.umpireRightArm.rotation.x -= lift;
+      if (this.umpireRightArm && this.umpireRightArmRestQ) {
+        const lift = Math.sin(Math.min(1, t * 2.2) * Math.PI) * 1.05;
+        this.umpireRightArm.quaternion.copy(this.umpireRightArmRestQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -lift));
       }
       if (this.tossShuttleObj) {
         this.tossShuttleObj.position.lerpVectors(this.umpireToss.start, this.umpireToss.end, t);
