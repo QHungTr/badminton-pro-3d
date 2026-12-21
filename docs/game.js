@@ -936,7 +936,19 @@ class AthleteActor {
     this.spine1Bone = null;
     this.fingerBones = [];
     this.thumbBones = [];
-    const FINGER_RE = /^RightHand(Index|Middle|Ring|Pinky)[123]$/;
+    this.leftFingerBones = [];
+    // Wolf3D rig: 4 phalanx bones per finger (1..4), palm faces local +Z, so +X rotation curls fingers INTO the palm.
+    const FINGER_RE = /^RightHand(Index|Middle|Ring|Pinky)[1234]$/;
+    const LFINGER_RE = /^LeftHand(Index|Middle|Ring|Pinky)[1234]$/;
+    const THUMB_RE = /^RightHandThumb[123]$/;
+    // Curl angles (deg) per finger & segment: Index braces the handle (looser), Pinky wraps tightest.
+    const CURL = {
+      Index:  [30, 42, 26, 16],
+      Middle: [55, 70, 45, 26],
+      Ring:   [62, 75, 48, 28],
+      Pinky:  [68, 80, 50, 30]
+    };
+    const curlQ = (deg) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(deg));
     this.root.traverse(b => {
       if (!b.isBone) return;
       if (b.name === 'RightArm') this.rightArmBone = b;
@@ -944,8 +956,23 @@ class AthleteActor {
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
       else if (b.name === 'Spine1') this.spine1Bone = b;
       else if (b.name === 'Head') headBone = b;
-      else if (FINGER_RE.test(b.name)) this.fingerBones.push(b);
-      else if (b.name === 'RightHandThumb1' || b.name === 'RightHandThumb2') this.thumbBones.push(b);
+      else if (FINGER_RE.test(b.name)) {
+        const m = b.name.match(FINGER_RE);
+        const seg = +b.name.slice(-1) - 1;
+        b.userData.restQ = b.quaternion.clone();
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ(CURL[m[1]][seg]));
+        this.fingerBones.push(b);
+      } else if (THUMB_RE.test(b.name)) {
+        const seg = +b.name.slice(-1);
+        b.userData.restQ = b.quaternion.clone();
+        // Thumb wraps over the handle onto the middle finger (forms the shakehand V with the index).
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ(seg === 1 ? 18 : (seg === 2 ? 28 : 22)));
+        this.thumbBones.push(b);
+      } else if (LFINGER_RE.test(b.name)) {
+        const seg = +b.name.slice(-1) - 1;
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ([22, 32, 22, 12][seg]));
+        this.leftFingerBones.push(b);
+      }
     });
 
     // Pro BWF Athlete Headband + Sport Visor/Eyewear on Head bone (eliminates stiff free-model forehead/eye look!)
@@ -1002,13 +1029,20 @@ class AthleteActor {
     };
     this.targetGripQuat = this.gripQuats.ready.clone();
     if (rightHand && racketTemplate) {
-      // 1. Palm Socket: exact palm crease center (0.4, 7.2, 1.5) cm in RightHand space!
-      // Butt cap sits at pinky heel (-4.5, +0.2, -1.0), shaft exits cleanly through Thumb/Index V-notch (+5.3, +14.2, +4.0)!
+      // 1. Palm Socket (RightHand space, cm; fingers = +Y, thumb side = +X, palm faces +Z):
+      // Handle lies DIAGONALLY across the palm (NOT as an extension of the fingers!):
+      // butt cap just below the pinky heel (-4.5, 2.5, 1.8), shaft exits past the index knuckle on the PALM side,
+      // string face parallel to the palm (shakehand forehand grip) so curled fingers wrap around the handle.
       this.racketSocket = new THREE.Group();
       this.racketSocket.name = 'RacketSocket';
-      this.racketSocket.position.set(0.4, 7.2, 1.5);
-      this.racketSocket.rotation.order = 'YXZ';
-      this.racketSocket.rotation.set(THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(-117), 0);
+      const shaftDir = new THREE.Vector3(0.73, 0.68, 0.08).normalize();   // racket local -Z
+      const faceN = new THREE.Vector3(0, 0, 1);
+      faceN.addScaledVector(shaftDir, -faceN.dot(shaftDir)).normalize(); // racket local +Y (string normal)
+      const buttDir = shaftDir.clone().negate();                          // racket local +Z
+      const sideX = new THREE.Vector3().crossVectors(faceN, buttDir);     // racket local +X
+      this.racketSocket.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(sideX, faceN, buttDir));
+      // Handle centre = butt + 9cm along shaft
+      this.racketSocket.position.set(-4.5, 2.5, 1.8).addScaledVector(shaftDir, 9.0);
       rightHand.add(this.racketSocket);
 
       // 2. Inner Grip Pivot (rolls cleanly around the handle's exact Z axis for Forehand <-> Backhand!)
@@ -1199,29 +1233,11 @@ class AthleteActor {
 
   // Graduated Pistol/Cupping Badminton Finger Grip (SET post-mixer so baked animations NEVER double-curl!)
   closeRightHandFingers() {
-    for (let i = 0; i < this.fingerBones.length; i++) {
-      const b = this.fingerBones[i];
-      const n = b.name;
-      let deg = 56;
-      if (n.includes('Index1')) deg = 25;
-      else if (n.includes('Index2')) deg = 35;
-      else if (n.includes('Index3')) deg = 20;
-      else if (n.includes('Middle1')) deg = 50;
-      else if (n.includes('Middle2')) deg = 68;
-      else if (n.includes('Middle3')) deg = 42;
-      else if (n.includes('Ring1')) deg = 58;
-      else if (n.includes('Ring2')) deg = 74;
-      else if (n.includes('Ring3')) deg = 45;
-      else if (n.includes('Pinky1')) deg = 65;
-      else if (n.includes('Pinky2')) deg = 80;
-      else if (n.includes('Pinky3')) deg = 48;
-      b.rotation.set(THREE.MathUtils.degToRad(deg), 0, 0);
-    }
-    for (let i = 0; i < this.thumbBones.length; i++) {
-      const tb = this.thumbBones[i];
-      if (tb.name.endsWith('1')) tb.rotation.set(THREE.MathUtils.degToRad(28), 0, THREE.MathUtils.degToRad(-32));
-      else tb.rotation.set(THREE.MathUtils.degToRad(34), 0, THREE.MathUtils.degToRad(-22));
-    }
+    // Absolute pose (bind rotation * curl) applied post-mixer: overrides any open-hand keys in the clips.
+    for (let i = 0; i < this.fingerBones.length; i++) this.fingerBones[i].quaternion.copy(this.fingerBones[i].userData.gripQ);
+    for (let i = 0; i < this.thumbBones.length; i++) this.thumbBones[i].quaternion.copy(this.thumbBones[i].userData.gripQ);
+    // Non-racket hand: relaxed half-closed fist instead of stiff open palm pointing at the sky.
+    for (let i = 0; i < this.leftFingerBones.length; i++) this.leftFingerBones[i].quaternion.copy(this.leftFingerBones[i].userData.gripQ);
   }
 
   // Continuous Pre-Swing Grip anticipation (locks once isSwinging == true so face never flips mid-swing!)
