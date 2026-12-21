@@ -231,13 +231,13 @@ namespace BadmintonPro
             Transform hand = Anim.isHuman ? Anim.GetBoneTransform(HumanBodyBones.RightHand) : RacketMount;
             if (hand == null) hand = transform;
 
-            // 1. Palm Socket: offset 9.0cm from wrist joint into exact center of closed palm!
+            // 1. Palm Socket: exact palm crease center (0.4, 7.2, 1.5) cm in RightHand space!
             float invScale = 1f / Mathf.Max(0.001f, hand.lossyScale.x);
             GameObject socket = new GameObject("RacketSocket");
             socket.transform.SetParent(hand, false);
             socket.transform.localScale = Vector3.one * invScale;
-            socket.transform.localPosition = new Vector3(0.003f * invScale, 0.090f * invScale, 0.023f * invScale);
-            socket.transform.localRotation = Quaternion.Euler(-72f, 0f, 14f);
+            socket.transform.localPosition = new Vector3(0.004f * invScale, 0.072f * invScale, 0.015f * invScale);
+            socket.transform.localRotation = Quaternion.Euler(-38f, -117f, 0f);
             _racketSocket = socket.transform;
 
             // 2. Inner Grip Pivot (rolls cleanly around shaft axis between Forehand V-Grip & Backhand Thumb Grip!)

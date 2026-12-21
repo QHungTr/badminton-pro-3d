@@ -1002,12 +1002,13 @@ class AthleteActor {
     };
     this.targetGripQuat = this.gripQuats.ready.clone();
     if (rightHand && racketTemplate) {
-      // 1. Palm Socket: offset 9.0cm from wrist joint right into the center of the palm!
+      // 1. Palm Socket: exact palm crease center (0.4, 7.2, 1.5) cm in RightHand space!
+      // Butt cap sits at pinky heel (-4.5, +0.2, -1.0), shaft exits cleanly through Thumb/Index V-notch (+5.3, +14.2, +4.0)!
       this.racketSocket = new THREE.Group();
       this.racketSocket.name = 'RacketSocket';
-      this.racketSocket.position.set(0.3, 9.0, 2.3);
-      // Natural Shakehand V-Grip angle: shaft (-Z) extends out past thumb/index V-notch, string face (+Y) faces inner palm (+Z)!
-      this.racketSocket.rotation.set(THREE.MathUtils.degToRad(72), 0, THREE.MathUtils.degToRad(-14));
+      this.racketSocket.position.set(0.4, 7.2, 1.5);
+      this.racketSocket.rotation.order = 'YXZ';
+      this.racketSocket.rotation.set(THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(-117), 0);
       rightHand.add(this.racketSocket);
 
       // 2. Inner Grip Pivot (rolls cleanly around the handle's exact Z axis for Forehand <-> Backhand!)
@@ -1196,7 +1197,7 @@ class AthleteActor {
     return impactDelay;
   }
 
-  // Graduated Pistol/Cupping Badminton Finger Grip (Index extended-brace 25/35/20 -> Pinky tight wrap 65/80/48 + Thumb V-press!)
+  // Graduated Pistol/Cupping Badminton Finger Grip (SET post-mixer so baked animations NEVER double-curl!)
   closeRightHandFingers() {
     for (let i = 0; i < this.fingerBones.length; i++) {
       const b = this.fingerBones[i];
@@ -1214,11 +1215,12 @@ class AthleteActor {
       else if (n.includes('Pinky1')) deg = 65;
       else if (n.includes('Pinky2')) deg = 80;
       else if (n.includes('Pinky3')) deg = 48;
-      b.rotation.x += THREE.MathUtils.degToRad(deg);
+      b.rotation.set(THREE.MathUtils.degToRad(deg), 0, 0);
     }
     for (let i = 0; i < this.thumbBones.length; i++) {
-      this.thumbBones[i].rotation.x += THREE.MathUtils.degToRad(34);
-      this.thumbBones[i].rotation.z += THREE.MathUtils.degToRad(22);
+      const tb = this.thumbBones[i];
+      if (tb.name.endsWith('1')) tb.rotation.set(THREE.MathUtils.degToRad(28), 0, THREE.MathUtils.degToRad(-32));
+      else tb.rotation.set(THREE.MathUtils.degToRad(34), 0, THREE.MathUtils.degToRad(-22));
     }
   }
 
