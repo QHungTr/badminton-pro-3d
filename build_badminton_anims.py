@@ -1,0 +1,448 @@
+import math
+import os
+import bpy
+from mathutils import Vector, Matrix, Quaternion
+
+EXT_DIR = r"d:\Linh tinh\BadmintonPro3D\ExternalAssets"
+MODELS_DIR = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Models"
+OUT_ANIMS = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Animations"
+os.makedirs(OUT_ANIMS, exist_ok=True)
+
+FPS = 30
+
+def basis_from_y_and_hint(y_dir, hint_dir, hint_axis='Z'):
+    """Build right-handed 3x3 rotation matrix whose col[1] = normalized y_dir."""
+    y = Vector(y_dir).normalized()
+    h = Vector(hint_dir).normalized()
+    if abs(y.dot(h)) > 0.98:
+        h = Vector((1, 0, 0)) if abs(y.x) < 0.9 else Vector((0, 0, 1))
+    if hint_axis == 'Z':
+        x = y.cross(h).normalized()
+        z = x.cross(y).normalized()
+    else:  # hint_axis == 'X'
+        z = h.cross(y).normalized()
+        x = y.cross(z).normalized()
+    return Matrix((x, y, z)).transposed()
+
+def set_bone_world(arm, bone_name, y_dir, hint_dir, hint_axis='Z', roll_deg=0.0):
+    """Orient pose bone so its local Y axis points along y_dir in Armature space."""
+    pb = arm.pose.bones[bone_name]
+    desired = basis_from_y_and_hint(y_dir, hint_dir, hint_axis)
+    if abs(roll_deg) > 1e-4:
+        desired = desired @ Matrix.Rotation(math.radians(roll_deg), 3, 'Y')
+    rest_rot = pb.bone.matrix_local.to_3x3()
+    if pb.parent:
+        parent_pose_rot = pb.parent.matrix.to_3x3()
+        parent_rest_rot = pb.parent.bone.matrix_local.to_3x3()
+        rest_rel = parent_rest_rot.inverted() @ rest_rot
+        base_rot = parent_pose_rot @ rest_rel
+    else:
+        base_rot = rest_rot
+    q = (base_rot.inverted() @ desired).to_quaternion()
+    pb.rotation_mode = 'QUATERNION'
+    pb.rotation_quaternion = q
+    bpy.context.view_layer.update()
+
+def set_finger_grip(arm):
+    """Curl right hand fingers naturally around a badminton racket handle."""
+    for finger in ["Index", "Middle", "Ring", "Pinky"]:
+        for seg, ang in [(1, 68), (2, 82), (3, 55)]:
+            bname = f"RightHand{finger}{seg}"
+            if bname in arm.pose.bones:
+                pb = arm.pose.bones[bname]
+                pb.rotation_mode = 'QUATERNION'
+                # Curl inward around local X/Z
+                pb.rotation_quaternion = Quaternion(Vector((1, 0, 0)), math.radians(ang))
+    for seg, ang in [(1, 32), (2, 35), (3, 25)]:
+        bname = f"RightHandThumb{seg}"
+        if bname in arm.pose.bones:
+            pb = arm.pose.bones[bname]
+            pb.rotation_mode = 'QUATERNION'
+            pb.rotation_quaternion = Quaternion(Vector((0, 0, 1)), math.radians(-ang))
+
+def reset_pose(arm):
+    for pb in arm.pose.bones:
+        pb.location = (0, 0, 0)
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+    bpy.context.view_layer.update()
+
+def apply_pose(arm, p):
+    """
+    Apply a high-level biomechanical pose dict p in character Armature space:
+    +Z = facing net, +Y = up, -X = player's right (racket side), +X = player's left.
+    """
+    reset_pose(arm)
+
+    # Hips offset (in Armature local cm; 100cm = 1m)
+    hips = arm.pose.bones["Hips"]
+    hips.location = Vector(p.get("hips_offset", (0, 0, 0))) * 100.0
+    yaw = math.radians(p.get("hips_yaw", 0.0))
+    pitch = math.radians(p.get("hips_pitch", 0.0))
+    roll = math.radians(p.get("hips_roll", 0.0))
+    hips_q = Quaternion(Vector((0, 1, 0)), yaw) @ Quaternion(Vector((1, 0, 0)), pitch) @ Quaternion(Vector((0, 0, 1)), roll)
+    hips.rotation_quaternion = hips_q
+    bpy.context.view_layer.update()
+
+    # Spine chain (pitch forward + twist yaw)
+    sp_pitch = math.radians(p.get("spine_pitch", 12.0)) / 3.0
+    sp_yaw = math.radians(p.get("spine_yaw", 0.0)) / 3.0
+    sp_roll = math.radians(p.get("spine_roll", 0.0)) / 3.0
+    for sname in ["Spine", "Spine1", "Spine2"]:
+        pb = arm.pose.bones[sname]
+        pb.rotation_quaternion = (
+            Quaternion(Vector((0, 1, 0)), sp_yaw) @
+            Quaternion(Vector((1, 0, 0)), sp_pitch) @
+            Quaternion(Vector((0, 0, 1)), sp_roll)
+        )
+    bpy.context.view_layer.update()
+
+    # Head counter-rotates to keep eyes locked on shuttle/net!
+    head = arm.pose.bones["Head"]
+    head_pitch = math.radians(p.get("head_pitch", -8.0))
+    head_yaw = math.radians(p.get("head_yaw", -p.get("hips_yaw", 0.0) - p.get("spine_yaw", 0.0)))
+    head.rotation_quaternion = Quaternion(Vector((0, 1, 0)), head_yaw) @ Quaternion(Vector((1, 0, 0)), head_pitch)
+    bpy.context.view_layer.update()
+
+    # Legs (Note: in bone space, down is -Y, forward is +Z)
+    if "lu_leg" in p:
+        set_bone_world(arm, "LeftUpLeg",  p["lu_leg"],  p.get("l_leg_hint", (0, 0, 1)), 'Z')
+        set_bone_world(arm, "LeftLeg",    p["ll_leg"],  p.get("l_leg_hint", (0, 0, 1)), 'Z')
+        set_bone_world(arm, "LeftFoot",   p.get("l_foot", (0.08, -0.35, 0.93)), (0, 1, 0), 'Z')
+    if "ru_leg" in p:
+        set_bone_world(arm, "RightUpLeg", p["ru_leg"],  p.get("r_leg_hint", (0, 0, 1)), 'Z')
+        set_bone_world(arm, "RightLeg",   p["rl_leg"],  p.get("r_leg_hint", (0, 0, 1)), 'Z')
+        set_bone_world(arm, "RightFoot",  p.get("r_foot", (-0.08, -0.35, 0.93)), (0, 1, 0), 'Z')
+
+    # Left (non-racket) arm
+    if "l_arm" in p:
+        set_bone_world(arm, "LeftArm",     p["l_arm"],     p.get("l_arm_hint", (0, 1, 0)), 'Z')
+        set_bone_world(arm, "LeftForeArm", p["l_forearm"], p.get("l_fa_hint", (0, 1, 0)), 'Z')
+
+    # Right (racket) arm + pronation/supination roll
+    if "r_arm" in p:
+        set_bone_world(arm, "RightArm",     p["r_arm"],     p.get("r_arm_hint", (0, 1, 0)), 'Z', roll_deg=p.get("r_arm_roll", 0.0))
+        set_bone_world(arm, "RightForeArm", p["r_forearm"], p.get("r_fa_hint", (0, 1, 0)), 'Z', roll_deg=p.get("r_fa_roll", 0.0))
+        set_bone_world(arm, "RightHand",    p.get("r_hand", p["r_forearm"]), p.get("r_hand_hint", (0, 1, 0)), 'Z', roll_deg=p.get("r_hand_roll", 0.0))
+
+    set_finger_grip(arm)
+
+# --- BIOMECHANICAL KEYFRAME DEFINITIONS ---
+
+POSE_READY = {
+    "hips_offset": (0.0, -0.06, 0.0), "hips_yaw": -12, "spine_pitch": 16, "spine_yaw": 5, "head_pitch": -12,
+    "lu_leg": (0.20, -0.92, 0.34),  "ll_leg": (0.14, -0.95, -0.26),
+    "ru_leg": (-0.22, -0.91, 0.34), "rl_leg": (-0.16, -0.95, -0.26),
+    "l_arm": (0.35, -0.55, 0.75),   "l_forearm": (-0.15, 0.25, 0.95),
+    "r_arm": (-0.36, -0.45, 0.82),  "r_forearm": (0.08, 0.55, 0.82), "r_fa_roll": 15,
+    "r_hand": (0.05, 0.65, 0.75),   "r_hand_hint": (0, 1, 0), "r_hand_roll": -15,
+}
+
+POSE_READY_BOB = {
+    **POSE_READY,
+    "hips_offset": (0.0, -0.085, 0.0),
+    "lu_leg": (0.22, -0.89, 0.40), "ll_leg": (0.14, -0.94, -0.32),
+    "ru_leg": (-0.24, -0.88, 0.40), "rl_leg": (-0.16, -0.94, -0.32),
+    "r_forearm": (0.12, 0.60, 0.78),
+}
+
+POSE_SPLIT_STEP = {
+    **POSE_READY,
+    "hips_offset": (0.0, -0.11, 0.0), "hips_yaw": 0, "spine_pitch": 20,
+    "lu_leg": (0.38, -0.84, 0.38), "ll_leg": (0.24, -0.92, -0.30),
+    "ru_leg": (-0.38, -0.84, 0.38), "rl_leg": (-0.24, -0.92, -0.30),
+    "r_arm": (-0.48, -0.40, 0.78), "r_forearm": (0.05, 0.68, 0.73),
+}
+
+# Overhead Forehand Clear / Lob
+POSE_FH_PREP = {
+    "hips_offset": (0.0, -0.04, -0.04), "hips_yaw": -62, "spine_pitch": -4, "spine_yaw": -28, "head_pitch": -22,
+    "lu_leg": (0.18, -0.90, 0.38), "ll_leg": (0.12, -0.97, -0.18),
+    "ru_leg": (-0.28, -0.91, -0.28), "rl_leg": (-0.22, -0.90, -0.38),
+    "l_arm": (0.15, 0.78, 0.60), "l_forearm": (-0.10, 0.85, 0.52),
+    "r_arm": (-0.75, 0.55, -0.35), "r_forearm": (-0.18, -0.55, -0.82), "r_fa_roll": 55,
+    "r_hand": (-0.10, -0.60, -0.78), "r_hand_hint": (0, 1, 0),
+}
+
+POSE_FH_IMPACT = {
+    "hips_offset": (0.0, 0.03, 0.02), "hips_yaw": 12, "spine_pitch": 10, "spine_yaw": 15, "head_pitch": -26,
+    "lu_leg": (0.15, -0.95, 0.25), "ll_leg": (0.12, -0.98, -0.12),
+    "ru_leg": (-0.22, -0.95, -0.22), "rl_leg": (-0.18, -0.94, -0.28),
+    "l_arm": (0.35, -0.65, -0.25), "l_forearm": (0.20, -0.55, 0.45),
+    "r_arm": (-0.25, 0.92, 0.28), "r_forearm": (-0.10, 0.95, 0.25), "r_fa_roll": -45,
+    "r_hand": (-0.05, 0.92, 0.38), "r_hand_hint": (1, 0, 0),
+}
+
+POSE_FH_FOLLOW = {
+    "hips_offset": (0.0, -0.05, 0.06), "hips_yaw": 35, "spine_pitch": 20, "spine_yaw": 22, "head_pitch": -14,
+    "lu_leg": (0.18, -0.92, -0.25), "ll_leg": (0.14, -0.95, -0.28),
+    "ru_leg": (-0.18, -0.90, 0.40), "rl_leg": (-0.14, -0.96, -0.20),
+    "l_arm": (0.45, -0.60, -0.35), "l_forearm": (0.35, -0.35, 0.40),
+    "r_arm": (0.35, -0.15, 0.92), "r_forearm": (0.68, -0.45, 0.58), "r_fa_roll": -75,
+    "r_hand": (0.65, -0.55, 0.52), "r_hand_hint": (0, 1, 0),
+}
+
+# Jump Smash (explosive air scissor kick + steep downward smash)
+POSE_JS_CROUCH = {
+    "hips_offset": (0.0, -0.16, -0.03), "hips_yaw": -45, "spine_pitch": 24, "spine_yaw": -20, "head_pitch": -28,
+    "lu_leg": (0.20, -0.78, 0.58), "ll_leg": (0.14, -0.82, -0.55),
+    "ru_leg": (-0.22, -0.78, 0.58), "rl_leg": (-0.16, -0.82, -0.55),
+    "l_arm": (0.25, 0.45, 0.85), "l_forearm": (0.10, 0.72, 0.68),
+    "r_arm": (-0.65, 0.35, -0.45), "r_forearm": (-0.25, -0.45, -0.85), "r_fa_roll": 50,
+    "r_hand": (-0.20, -0.50, -0.84),
+}
+
+POSE_JS_APEX_PREP = {
+    "hips_offset": (0.0, 0.42, 0.0), "hips_yaw": -55, "spine_pitch": -14, "spine_yaw": -26, "head_pitch": -20,
+    "lu_leg": (0.18, -0.75, 0.62), "ll_leg": (0.12, -0.80, -0.58),
+    "ru_leg": (-0.22, -0.72, -0.65), "rl_leg": (-0.16, -0.78, -0.60),
+    "l_arm": (0.20, 0.70, 0.68), "l_forearm": (0.15, 0.35, 0.92),
+    "r_arm": (-0.55, 0.78, -0.28), "r_forearm": (-0.20, -0.42, -0.88), "r_fa_roll": 75,
+    "r_hand": (-0.10, -0.55, -0.82),
+}
+
+POSE_JS_APEX_STRIKE = {
+    "hips_offset": (0.0, 0.45, 0.05), "hips_yaw": 18, "spine_pitch": 18, "spine_yaw": 18, "head_pitch": -22,
+    "lu_leg": (0.16, -0.78, -0.55), "ll_leg": (0.12, -0.84, -0.52),
+    "ru_leg": (-0.18, -0.72, 0.66), "rl_leg": (-0.14, -0.92, 0.34),
+    "l_arm": (0.45, -0.75, -0.35), "l_forearm": (0.35, -0.78, 0.15),
+    "r_arm": (-0.20, 0.90, 0.38), "r_forearm": (-0.08, 0.85, 0.52), "r_fa_roll": -65,
+    "r_hand": (0.05, 0.68, 0.73), "r_hand_hint": (1, 0, 0),
+}
+
+POSE_JS_LAND = {
+    "hips_offset": (0.0, -0.10, 0.10), "hips_yaw": 28, "spine_pitch": 22, "spine_yaw": 18, "head_pitch": -15,
+    "lu_leg": (0.18, -0.82, -0.54), "ll_leg": (0.14, -0.90, -0.40),
+    "ru_leg": (-0.18, -0.78, 0.58), "rl_leg": (-0.12, -0.96, -0.22),
+    "l_arm": (0.48, -0.65, -0.35), "l_forearm": (0.40, -0.45, 0.35),
+    "r_arm": (0.28, -0.25, 0.92), "r_forearm": (0.58, -0.50, 0.64), "r_fa_roll": -75,
+    "r_hand": (0.55, -0.62, 0.55),
+}
+
+# Forehand Drive (mid-court flat fast exchange)
+POSE_FH_DRIVE_PREP = {
+    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": -35, "spine_pitch": 16, "spine_yaw": -15, "head_pitch": -14,
+    "lu_leg": (0.22, -0.88, 0.42), "ll_leg": (0.16, -0.94, -0.30),
+    "ru_leg": (-0.28, -0.88, 0.36), "rl_leg": (-0.20, -0.94, -0.30),
+    "l_arm": (0.35, -0.45, 0.82), "l_forearm": (-0.10, 0.25, 0.96),
+    "r_arm": (-0.82, 0.08, -0.56), "r_forearm": (-0.42, 0.48, 0.77), "r_fa_roll": 35,
+    "r_hand": (-0.20, 0.55, 0.81),
+}
+
+POSE_FH_DRIVE_HIT = {
+    "hips_offset": (0.0, -0.08, 0.03), "hips_yaw": 10, "spine_pitch": 18, "spine_yaw": 14, "head_pitch": -16,
+    "lu_leg": (0.22, -0.88, 0.42), "ll_leg": (0.16, -0.94, -0.30),
+    "ru_leg": (-0.28, -0.86, 0.40), "rl_leg": (-0.20, -0.94, -0.28),
+    "l_arm": (0.45, -0.55, 0.55), "l_forearm": (0.20, -0.25, 0.85),
+    "r_arm": (-0.55, 0.05, 0.83), "r_forearm": (0.15, 0.22, 0.96), "r_fa_roll": -40,
+    "r_hand": (0.38, 0.28, 0.88),
+}
+
+# Backhand Drive & Backhand Clear
+POSE_BH_PREP = {
+    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": 48, "spine_pitch": 18, "spine_yaw": 24, "head_pitch": -16,
+    "lu_leg": (0.22, -0.88, -0.36), "ll_leg": (0.16, -0.94, -0.32),
+    "ru_leg": (-0.20, -0.86, 0.46), "rl_leg": (-0.14, -0.95, -0.26),
+    "l_arm": (0.42, -0.58, -0.52), "l_forearm": (0.35, -0.40, 0.55),
+    "r_arm": (0.65, -0.20, 0.73), "r_forearm": (0.35, 0.52, -0.78), "r_fa_roll": -45,
+    "r_hand": (0.25, 0.65, -0.72),
+}
+
+POSE_BH_HIT = {
+    "hips_offset": (0.0, -0.07, 0.04), "hips_yaw": 12, "spine_pitch": 16, "spine_yaw": -12, "head_pitch": -14,
+    "lu_leg": (0.22, -0.88, -0.36), "ll_leg": (0.16, -0.94, -0.32),
+    "ru_leg": (-0.25, -0.85, 0.48), "rl_leg": (-0.18, -0.96, -0.22),
+    "l_arm": (0.45, -0.75, -0.35), "l_forearm": (0.38, -0.45, 0.45),
+    "r_arm": (-0.52, 0.12, 0.84), "r_forearm": (-0.68, 0.25, 0.68), "r_fa_roll": 55,
+    "r_hand": (-0.65, 0.35, 0.67),
+}
+
+POSE_BH_CLEAR_HIT = {
+    **POSE_BH_HIT,
+    "hips_offset": (0.0, -0.03, 0.0), "hips_yaw": 55, "spine_pitch": 8, "spine_yaw": 18, "head_pitch": -24,
+    "r_arm": (-0.42, 0.72, 0.55), "r_forearm": (-0.28, 0.88, 0.38), "r_fa_roll": 65,
+    "r_hand": (-0.22, 0.90, 0.36),
+}
+
+# Deep Front-Right Lunge Net Drop (Signature Badminton Footwork!)
+POSE_NET_LUNGE_FH = {
+    "hips_offset": (0.0, -0.24, 0.18), "hips_yaw": -18, "spine_pitch": 28, "spine_yaw": 8, "head_pitch": -22,
+    "lu_leg": (0.15, -0.68, -0.71), "ll_leg": (0.12, -0.72, -0.68),
+    "ru_leg": (-0.16, -0.34, 0.93), "rl_leg": (-0.10, -0.98, 0.12),
+    "r_foot": (-0.12, -0.20, 0.97),
+    "l_arm": (0.45, -0.25, -0.85), "l_forearm": (0.55, -0.15, -0.82),
+    "r_arm": (-0.32, -0.18, 0.93), "r_forearm": (-0.12, 0.15, 0.98), "r_fa_roll": -15,
+    "r_hand": (-0.08, 0.25, 0.96),
+}
+
+POSE_NET_LUNGE_BH = {
+    **POSE_NET_LUNGE_FH,
+    "hips_yaw": 24, "spine_yaw": 16,
+    "r_arm": (0.10, -0.15, 0.98), "r_forearm": (-0.28, 0.18, 0.94), "r_fa_roll": 45,
+    "r_hand": (-0.32, 0.28, 0.90),
+}
+
+# Underhand Defensive Lift (low crouch scoop upward)
+POSE_LIFT_LOW = {
+    "hips_offset": (0.0, -0.22, 0.08), "hips_yaw": -22, "spine_pitch": 30, "spine_yaw": 10, "head_pitch": -24,
+    "lu_leg": (0.22, -0.68, -0.69), "ll_leg": (0.16, -0.78, -0.60),
+    "ru_leg": (-0.24, -0.45, 0.86), "rl_leg": (-0.16, -0.96, -0.20),
+    "l_arm": (0.42, -0.30, -0.85), "l_forearm": (0.48, -0.10, -0.87),
+    "r_arm": (-0.38, -0.68, 0.62), "r_forearm": (-0.15, -0.35, 0.92), "r_fa_roll": -10,
+    "r_hand": (-0.05, 0.15, 0.98),
+}
+
+POSE_LIFT_HIGH = {
+    **POSE_LIFT_LOW,
+    "hips_offset": (0.0, -0.10, 0.04), "spine_pitch": 16,
+    "r_arm": (-0.30, 0.15, 0.94), "r_forearm": (-0.10, 0.62, 0.78), "r_fa_roll": -25,
+    "r_hand": (-0.05, 0.72, 0.69),
+}
+
+# Low Serve (BWF backhand flick/short serve posture)
+POSE_SERVE_SHORT_PREP = {
+    "hips_offset": (0.0, -0.05, 0.0), "hips_yaw": 18, "spine_pitch": 14, "spine_yaw": 8, "head_pitch": -14,
+    "lu_leg": (0.16, -0.92, -0.36), "ll_leg": (0.12, -0.96, -0.24),
+    "ru_leg": (-0.16, -0.90, 0.40), "rl_leg": (-0.12, -0.96, -0.22),
+    "l_arm": (0.12, -0.58, 0.80), "l_forearm": (-0.28, 0.05, 0.96),
+    "r_arm": (-0.18, -0.62, 0.76), "r_forearm": (0.38, -0.25, 0.89), "r_fa_roll": 35,
+    "r_hand": (0.28, -0.15, 0.94),
+}
+
+POSE_SERVE_SHORT_PUSH = {
+    **POSE_SERVE_SHORT_PREP,
+    "l_arm": (0.22, -0.68, 0.70), "l_forearm": (0.15, -0.45, 0.88),
+    "r_arm": (-0.15, -0.55, 0.82), "r_forearm": (0.12, -0.05, 0.99), "r_fa_roll": 20,
+    "r_hand": (-0.05, 0.15, 0.98),
+}
+
+# High Forehand Singles Serve
+POSE_SERVE_HIGH_PREP = {
+    "hips_offset": (0.0, -0.04, 0.0), "hips_yaw": -48, "spine_pitch": 10, "spine_yaw": -20, "head_pitch": -12,
+    "lu_leg": (0.16, -0.92, 0.36), "ll_leg": (0.12, -0.96, -0.22),
+    "ru_leg": (-0.20, -0.92, -0.34), "rl_leg": (-0.14, -0.95, -0.28),
+    "l_arm": (0.18, -0.45, 0.87), "l_forearm": (-0.15, 0.18, 0.97),
+    "r_arm": (-0.55, -0.72, -0.42), "r_forearm": (-0.35, -0.82, -0.45), "r_fa_roll": 20,
+    "r_hand": (-0.25, -0.85, -0.46),
+}
+
+POSE_SERVE_HIGH_FOLLOW = {
+    **POSE_SERVE_HIGH_PREP,
+    "hips_yaw": 22, "spine_yaw": 18,
+    "r_arm": (0.18, 0.10, 0.98), "r_forearm": (0.45, 0.65, 0.61), "r_fa_roll": -45,
+    "r_hand": (0.48, 0.72, 0.50),
+}
+
+def key_all_bones(arm, frame):
+    arm.keyframe_insert(data_path='pose.bones["Hips"].location', frame=frame)
+    for pb in arm.pose.bones:
+        pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
+
+def make_action(arm, name, keyframes):
+    """keyframes = list of (frame_num, pose_dict)."""
+    act = bpy.data.actions.new(name=name)
+    if not arm.animation_data:
+        arm.animation_data_create()
+    arm.animation_data.action = act
+    bpy.context.scene.render.fps = FPS
+    for fr, pdict in keyframes:
+        bpy.context.scene.frame_set(fr)
+        apply_pose(arm, pdict)
+        key_all_bones(arm, fr)
+    # Set smooth Bezier interpolation
+    for fc in act.fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'BEZIER'
+    return act
+
+def build_and_export_anims():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=os.path.join(EXT_DIR, "Anims", "Masculine_TPose.fbx"))
+    for act in list(bpy.data.actions):
+        bpy.data.actions.remove(act)
+    arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
+
+    clips = {
+        "Anim_ReadyIdle": [(0, POSE_READY), (1, POSE_READY), (16, POSE_READY_BOB), (31, POSE_READY)],
+        "Anim_SplitStep": [(0, POSE_READY), (6, POSE_SPLIT_STEP), (14, POSE_READY)],
+        "Anim_ForehandOverhead": [(0, POSE_READY), (8, POSE_FH_PREP), (14, POSE_FH_IMPACT), (21, POSE_FH_FOLLOW), (30, POSE_READY)],
+        "Anim_JumpSmash": [(0, POSE_READY), (7, POSE_JS_CROUCH), (14, POSE_JS_APEX_PREP), (18, POSE_JS_APEX_STRIKE), (25, POSE_JS_LAND), (34, POSE_READY)],
+        "Anim_ForehandDrive": [(0, POSE_READY), (6, POSE_FH_DRIVE_PREP), (11, POSE_FH_DRIVE_HIT), (19, POSE_READY)],
+        "Anim_BackhandDrive": [(0, POSE_READY), (6, POSE_BH_PREP), (11, POSE_BH_HIT), (19, POSE_READY)],
+        "Anim_BackhandClear": [(0, POSE_READY), (8, POSE_BH_PREP), (14, POSE_BH_CLEAR_HIT), (24, POSE_READY)],
+        "Anim_ForehandNetDrop": [(0, POSE_READY), (9, POSE_NET_LUNGE_FH), (15, POSE_NET_LUNGE_FH), (26, POSE_READY)],
+        "Anim_BackhandNetDrop": [(0, POSE_READY), (9, POSE_NET_LUNGE_BH), (15, POSE_NET_LUNGE_BH), (26, POSE_READY)],
+        "Anim_UnderhandLift": [(0, POSE_READY), (8, POSE_LIFT_LOW), (13, POSE_LIFT_HIGH), (23, POSE_READY)],
+        "Anim_ServeShort": [(0, POSE_SERVE_SHORT_PREP), (12, POSE_SERVE_SHORT_PREP), (18, POSE_SERVE_SHORT_PUSH), (28, POSE_READY)],
+        "Anim_ServeHigh": [(0, POSE_SERVE_HIGH_PREP), (10, POSE_SERVE_HIGH_PREP), (17, POSE_SERVE_HIGH_FOLLOW), (28, POSE_READY)],
+    }
+
+    # Export each animation clip as a clean armature-only FBX with simplify_factor=0 so every pose is preserved!
+    for clip_name, kfs in clips.items():
+        act = make_action(arm, clip_name, kfs)
+        bpy.context.scene.frame_start = kfs[0][0]
+        bpy.context.scene.frame_end = kfs[-1][0]
+        bpy.ops.object.select_all(action='DESELECT')
+        arm.select_set(True)
+        bpy.context.view_layer.objects.active = arm
+        out_fbx = os.path.join(OUT_ANIMS, f"{clip_name}.fbx")
+        bpy.ops.export_scene.fbx(
+            filepath=out_fbx,
+            use_selection=True,
+            object_types={'ARMATURE'},
+            bake_anim=True,
+            bake_anim_use_all_actions=False,
+            bake_anim_use_nla_strips=False,
+            bake_anim_step=1.0,
+            bake_anim_simplify_factor=0.0,
+            add_leaf_bones=False,
+            apply_scale_options='FBX_SCALE_ALL',
+        )
+        print("Exported", out_fbx)
+
+    # Clear active action so manual pose evaluation renders each distinct pose cleanly
+    if arm.animation_data:
+        arm.animation_data_clear()
+
+    # Now attach ProRacket.fbx to RightHand via ChildOf constraint and render 6 poses!
+    bpy.ops.import_scene.fbx(filepath=os.path.join(MODELS_DIR, "ProRacket.fbx"))
+    racket = bpy.data.objects["ProRacket"]
+    con = racket.constraints.new('CHILD_OF')
+    con.target = arm
+    con.subtarget = "RightHand"
+    con.inverse_matrix = Matrix.Identity(4)
+    # In RightHand bone space (arm scale=0.01): +Y goes along palm/fingers, +Z is palm normal
+    racket.location = (0.0, 4.5, 2.5)
+    racket.rotation_euler = (math.radians(82), math.radians(0), math.radians(0))
+    racket.scale = (100.0, 100.0, 100.0)
+
+    # Bright studio lighting
+    bpy.ops.object.light_add(type='SUN', location=(3, -4, 6))
+    bpy.data.objects["Sun"].data.energy = 3.5
+    bpy.ops.object.light_add(type='AREA', location=(-2, -3, 2.5))
+    bpy.data.objects["Area"].data.energy = 120.0
+    bpy.context.scene.world = bpy.data.worlds.new("World")
+    bpy.context.scene.world.use_nodes = True
+    bpy.context.scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.12, 0.16, 0.22, 1.0)
+
+    bpy.ops.object.camera_add(location=(1.8, -2.9, 1.25), rotation=(math.radians(84), 0, math.radians(30)))
+    bpy.context.scene.camera = bpy.data.objects["Camera"]
+    bpy.context.scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    bpy.context.scene.render.resolution_x = 512
+    bpy.context.scene.render.resolution_y = 512
+
+    verify_poses = [
+        ("ReadyIdle", POSE_READY),
+        ("FH_Prep", POSE_FH_PREP),
+        ("JumpSmash", POSE_JS_APEX_STRIKE),
+        ("NetLunge", POSE_NET_LUNGE_FH),
+        ("BH_Hit", POSE_BH_HIT),
+        ("ServeShort", POSE_SERVE_SHORT_PREP),
+    ]
+    for pname, pdict in verify_poses:
+        apply_pose(arm, pdict)
+        bpy.context.scene.render.filepath = os.path.join(EXT_DIR, f"pose_{pname}.png")
+        bpy.ops.render.render(write_still=True)
+
+if __name__ == "__main__":
+    build_and_export_anims()

@@ -1,0 +1,375 @@
+using System;
+using UnityEngine;
+
+namespace BadmintonPro
+{
+    /// <summary>
+    /// Authentic aerodynamic feather shuttlecock physics:
+    /// a(t) = g - (g / vt^2) * |v| * v
+    /// Matches real feather shuttle rapid deceleration after smash and steep vertical drop!
+    /// Also provides an exact numerical ballistic solver so aimed shots clear the net accurately.
+    /// </summary>
+    public class ShuttlePhysics : MonoBehaviour
+    {
+        public const float Gravity = 9.81f;
+        public const float BaseTerminalVelocity = 6.85f;
+
+        [Header("State")]
+        public Vector3 Velocity;
+        public bool IsInFlight;
+        public int LastHitterTeam; // -1 = Player side (Z < 0), +1 = Opponent side (Z > 0)
+        public ShotType LastShotType;
+        public float ShuttleWear = 100f; // 100% fresh -> 0% worn
+        public float LastLaunchSpeedKmh;
+
+        [Header("Visuals")]
+        public Transform ShuttleVisual;
+        public TrailRenderer FeatherTrail;
+        public Transform ShadowBlob;
+        public ParticleSystem HitSparkVfx;
+
+        public event Action<Vector3, bool> OnFloorImpact; // position, hitNetFirst
+        public event Action OnNetCordTouch;
+
+        private bool _touchedNetThisStroke;
+        private float _postHitFlipTimer;
+        private Quaternion _flipStartRot;
+        private float _flightAge;
+
+        public float EffectiveTerminalVelocity
+        {
+            get
+            {
+                // Worn shuttle has slightly higher drag (lower terminal velocity)
+                float wearFactor = Mathf.Lerp(0.90f, 1.0f, Mathf.Clamp01(ShuttleWear / 100f));
+                return BaseTerminalVelocity * wearFactor;
+            }
+        }
+
+        private void Awake()
+        {
+            if (FeatherTrail == null)
+                FeatherTrail = GetComponentInChildren<TrailRenderer>();
+        }
+
+        public void PlaceOnServe(Vector3 pos)
+        {
+            IsInFlight = false;
+            Velocity = Vector3.zero;
+            transform.position = pos;
+            if (FeatherTrail != null)
+            {
+                FeatherTrail.Clear();
+                FeatherTrail.emitting = false;
+            }
+            UpdateShadow();
+        }
+
+        public void Launch(Vector3 startPos, Vector3 initialVelocity, int hitterTeam, ShotType shotType)
+        {
+            transform.position = startPos;
+            Velocity = initialVelocity;
+            IsInFlight = true;
+            LastHitterTeam = hitterTeam;
+            LastShotType = shotType;
+            _touchedNetThisStroke = false;
+            _flightAge = 0f;
+            _postHitFlipTimer = 0.08f;
+            _flipStartRot = transform.rotation;
+
+            LastLaunchSpeedKmh = initialVelocity.magnitude * 3.6f;
+
+            // Wear down shuttle realistically per stroke (smashes wear feathers faster)
+            float wearCost = shotType == ShotType.Smash ? 2.4f : (shotType == ShotType.Clear ? 1.2f : 0.7f);
+            ShuttleWear = Mathf.Max(10f, ShuttleWear - wearCost);
+
+            if (FeatherTrail != null)
+            {
+                FeatherTrail.Clear();
+                FeatherTrail.emitting = true;
+                // Highlight smashes with bright fiery/gold trail
+                Color c = shotType == ShotType.Smash ? new Color(1f, 0.45f, 0.1f, 0.9f) : new Color(0.9f, 0.98f, 1f, 0.65f);
+                FeatherTrail.startColor = c;
+                FeatherTrail.endColor = new Color(c.r, c.g, c.b, 0f);
+            }
+
+            if (HitSparkVfx != null)
+            {
+                HitSparkVfx.transform.position = startPos;
+                HitSparkVfx.Play();
+            }
+        }
+
+        public void ResetShuttleCondition()
+        {
+            ShuttleWear = 100f;
+        }
+
+        private void FixedUpdate()
+        {
+            if (!IsInFlight)
+            {
+                UpdateShadow();
+                return;
+            }
+
+            // Sub-step integration (4 sub-steps per FixedUpdate) for razor-sharp net & line precision
+            int subSteps = 4;
+            float dt = Time.fixedDeltaTime / subSteps;
+            float vt = EffectiveTerminalVelocity;
+            float dragCoeff = Gravity / (vt * vt);
+
+            for (int i = 0; i < subSteps; i++)
+            {
+                Vector3 prevPos = transform.position;
+                StepPhysics(ref prevPos, ref Velocity, dt, dragCoeff, _flightAge);
+                _flightAge += dt;
+
+                // Subtle lateral wobble if shuttle is heavily worn (< 40%)
+                if (ShuttleWear < 40f)
+                {
+                    float wobble = (40f - ShuttleWear) * 0.018f;
+                    Velocity.x += Mathf.Sin(_flightAge * 18f) * wobble * dt;
+                }
+
+                // Check net crossing at Z = 0
+                if ((transform.position.z <= 0f && prevPos.z >= 0f) || (transform.position.z >= 0f && prevPos.z <= 0f))
+                {
+                    float tCross = Mathf.Abs(transform.position.z) / (Mathf.Abs(transform.position.z) + Mathf.Abs(prevPos.z) + 1e-6f);
+                    Vector3 crossPos = Vector3.Lerp(prevPos, transform.position, tCross);
+                    float netH = CourtConstants.GetNetHeightAtX(crossPos.x);
+
+                    if (Mathf.Abs(crossPos.x) <= CourtConstants.HalfWidthDoubles + 0.04f)
+                    {
+                        if (crossPos.y < netH - 0.055f)
+                        {
+                            // Hit body of net -> drops straight down on hitting side!
+                            _touchedNetThisStroke = true;
+                            prevPos.z = Mathf.Sign(transform.position.z) * 0.04f;
+                            Velocity = new Vector3(Velocity.x * 0.1f, -1.2f, -Velocity.z * 0.12f);
+                            OnNetCordTouch?.Invoke();
+                        }
+                        else if (crossPos.y < netH + 0.015f)
+                        {
+                            // Clipped top net tape! Realistic net-cord deflection
+                            _touchedNetThisStroke = true;
+                            Velocity.y += 1.6f;
+                            Velocity.z *= 0.42f;
+                            Velocity.x *= 0.65f;
+                            OnNetCordTouch?.Invoke();
+                        }
+                    }
+                }
+
+                transform.position = prevPos;
+
+                // Floor impact check (y <= 0.025m)
+                if (transform.position.y <= 0.025f)
+                {
+                    Vector3 landPos = transform.position;
+                    landPos.y = 0.025f;
+                    transform.position = landPos;
+                    IsInFlight = false;
+                    Velocity = Vector3.zero;
+                    if (FeatherTrail != null) FeatherTrail.emitting = false;
+                    UpdateShadow();
+                    OnFloorImpact?.Invoke(landPos, _touchedNetThisStroke);
+                    return;
+                }
+            }
+
+            // Orient shuttlecock cork nose (+Z) cleanly along velocity vector
+            if (Velocity.sqrMagnitude > 0.05f)
+            {
+                Quaternion targetRot = Quaternion.LookRotation(Velocity.normalized, Vector3.up);
+                if (_postHitFlipTimer > 0f)
+                {
+                    _postHitFlipTimer -= Time.fixedDeltaTime;
+                    float alpha = 1f - Mathf.Clamp01(_postHitFlipTimer / 0.08f);
+                    transform.rotation = Quaternion.Slerp(_flipStartRot, targetRot, alpha);
+                }
+                else
+                {
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 22f * Time.fixedDeltaTime);
+                }
+            }
+
+            UpdateShadow();
+        }
+
+        private void UpdateShadow()
+        {
+            if (ShadowBlob != null)
+            {
+                ShadowBlob.position = new Vector3(transform.position.x, 0.012f, transform.position.z);
+                float h = Mathf.Clamp(transform.position.y, 0f, 8f);
+                float s = Mathf.Lerp(0.18f, 0.48f, h / 8f);
+                ShadowBlob.localScale = new Vector3(s, s, s);
+            }
+        }
+
+        private static void StepPhysics(ref Vector3 pos, ref Vector3 vel, float dt, float dragCoeff, float age)
+        {
+            float spd = vel.magnitude;
+            Vector3 accel = new Vector3(0f, -Gravity, 0f) - dragCoeff * spd * vel;
+            pos += vel * dt + 0.5f * accel * dt * dt;
+            vel += accel * dt;
+        }
+
+        /// <summary>
+        /// Simulate shuttle trajectory without mutating the scene (used by both AI prediction & Shot Ballistic Solver).
+        /// </summary>
+        public static Vector3 SimulateLanding(Vector3 startPos, Vector3 startVel, float vt, out float flightTime, out float netClearanceY)
+        {
+            Vector3 p = startPos;
+            Vector3 v = startVel;
+            float dt = 0.012f;
+            float dragCoeff = Gravity / (vt * vt);
+            flightTime = 0f;
+            netClearanceY = -99f;
+
+            for (int step = 0; step < 450; step++)
+            {
+                Vector3 prevP = p;
+                StepPhysics(ref p, ref v, dt, dragCoeff, flightTime);
+                flightTime += dt;
+
+                if ((p.z <= 0f && prevP.z >= 0f) || (p.z >= 0f && prevP.z <= 0f))
+                {
+                    float t = Mathf.Abs(p.z) / (Mathf.Abs(p.z) + Mathf.Abs(prevP.z) + 1e-6f);
+                    netClearanceY = Mathf.Lerp(prevP.y, p.y, t);
+                }
+
+                if (p.y <= 0.025f)
+                {
+                    p.y = 0.025f;
+                    return p;
+                }
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// Predict where the current active shuttle will land, or where it is at a given height/time.
+        /// </summary>
+        public Vector3 PredictLanding(out float timeToLand)
+        {
+            return SimulateLanding(transform.position, Velocity, EffectiveTerminalVelocity, out timeToLand, out _);
+        }
+
+        public Vector3 SamplePositionAfterTime(float targetTime)
+        {
+            Vector3 p = transform.position;
+            Vector3 v = Velocity;
+            float dt = 0.012f;
+            float dragCoeff = Gravity / (EffectiveTerminalVelocity * EffectiveTerminalVelocity);
+            float t = 0f;
+            while (t < targetTime && p.y > 0.03f)
+            {
+                StepPhysics(ref p, ref v, dt, dragCoeff, t);
+                t += dt;
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// Numerical ballistic solver: computes exact initial launch velocity from startPos to land accurately at targetXZ
+        /// with realistic badminton shot arc (Clear, Drop, Smash, Drive, Lift, NetShot, ServeShort, ServeHigh).
+        /// </summary>
+        public Vector3 SolveShotVelocity(Vector3 startPos, Vector3 targetPos, ShotType shotType, float powerMultiplier = 1.0f)
+        {
+            float vt = EffectiveTerminalVelocity;
+            Vector3 horiz = new Vector3(targetPos.x - startPos.x, 0f, targetPos.z - startPos.z);
+            float dist = Mathf.Max(0.5f, horiz.magnitude);
+            Vector3 dirXZ = horiz / dist;
+
+            // Choose biomechanical elevation angle & base speed per shot type
+            float elevDeg;
+            float minSpeed, maxSpeed;
+
+            switch (shotType)
+            {
+                case ShotType.Smash:
+                    // Steep downward smash if hit high, flatter power drive-smash if lower
+                    elevDeg = startPos.y > 2.35f ? -9.5f : (startPos.y > 1.95f ? -2.0f : 5.5f);
+                    minSpeed = 38f;
+                    maxSpeed = 84f * powerMultiplier;
+                    break;
+                case ShotType.Drive:
+                    elevDeg = startPos.y > 1.7f ? 2.5f : 9.0f;
+                    minSpeed = 24f;
+                    maxSpeed = 58f * powerMultiplier;
+                    break;
+                case ShotType.Drop:
+                    elevDeg = startPos.y > 2.1f ? 4.0f : 14.0f;
+                    minSpeed = 10f;
+                    maxSpeed = 34f;
+                    break;
+                case ShotType.NetShot:
+                    elevDeg = 34f;
+                    minSpeed = 6f;
+                    maxSpeed = 22f;
+                    break;
+                case ShotType.Lift:
+                    elevDeg = 54f;
+                    minSpeed = 16f;
+                    maxSpeed = 48f;
+                    break;
+                case ShotType.ServeShort:
+                    elevDeg = 18f;
+                    minSpeed = 9f;
+                    maxSpeed = 24f;
+                    break;
+                case ShotType.ServeHigh:
+                    elevDeg = 60f;
+                    minSpeed = 20f;
+                    maxSpeed = 52f;
+                    break;
+                case ShotType.Clear:
+                default:
+                    elevDeg = 46f;
+                    minSpeed = 18f;
+                    maxSpeed = 54f * powerMultiplier;
+                    break;
+            }
+
+            // Binary search speed so range along dirXZ matches dist cleanly, and nudge angle if needed to clear the net!
+            for (int angleTry = 0; angleTry < 5; angleTry++)
+            {
+                float rad = elevDeg * Mathf.Deg2Rad;
+                Vector3 unitLaunch = (dirXZ * Mathf.Cos(rad) + Vector3.up * Mathf.Sin(rad)).normalized;
+
+                float lo = minSpeed, hi = maxSpeed;
+                float bestSpeed = (lo + hi) * 0.5f;
+                float bestClearY = 0f;
+
+                for (int iter = 0; iter < 14; iter++)
+                {
+                    float mid = (lo + hi) * 0.5f;
+                    Vector3 land = SimulateLanding(startPos, unitLaunch * mid, vt, out _, out float clearY);
+                    float achievedDist = Vector3.Dot(new Vector3(land.x - startPos.x, 0f, land.z - startPos.z), dirXZ);
+                    bestSpeed = mid;
+                    bestClearY = clearY;
+
+                    if (achievedDist < dist)
+                        lo = mid;
+                    else
+                        hi = mid;
+                }
+
+                float reqNetH = CourtConstants.GetNetHeightAtX(Mathf.Lerp(startPos.x, targetPos.x, 0.5f)) + 0.05f;
+                if (bestClearY >= reqNetH || bestClearY < -10f) // cleared net (or shot stayed on same side)
+                {
+                    return unitLaunch * bestSpeed;
+                }
+
+                // Slightly raise elevation angle so it clears the net tape cleanly!
+                elevDeg += (shotType == ShotType.Smash || shotType == ShotType.Drive) ? 3.5f : 5.0f;
+            }
+
+            float finalRad = elevDeg * Mathf.Deg2Rad;
+            Vector3 fallbackDir = (dirXZ * Mathf.Cos(finalRad) + Vector3.up * Mathf.Sin(finalRad)).normalized;
+            return fallbackDir * ((minSpeed + maxSpeed) * 0.55f);
+        }
+    }
+}

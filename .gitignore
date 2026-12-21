@@ -1,0 +1,19 @@
+# Unity generated & cache folders
+BadmintonPro3D_Unity/Library/
+BadmintonPro3D_Unity/Temp/
+BadmintonPro3D_Unity/Obj/
+BadmintonPro3D_Unity/Build/
+BadmintonPro3D_Unity/Builds/
+BadmintonPro3D_Unity/Logs/
+BadmintonPro3D_Unity/UserSettings/
+BadmintonPro3D_Unity/.vs/
+BadmintonPro3D_Unity/*.csproj
+BadmintonPro3D_Unity/*.sln
+
+# Raw temporary downloads / test artifacts
+ExternalAssets/
+test_ready.*
+*.apk
+*.aab
+*.blend1
+__pycache__/

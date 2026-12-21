@@ -1,0 +1,506 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace BadmintonPro
+{
+    /// <summary>
+    /// Complete mobile-first procedural UGUI for Badminton Pro 3D:
+    /// Main Menu, Career Tour, Pro Shop/Upgrades, Training Drills, Settings (VN/EN),
+    /// and Live TV-Broadcast Match HUD with Virtual Joystick + 4 Tactical Shot Buttons + Hawk-Eye Challenge.
+    /// </summary>
+    public class BadmintonHUD : MonoBehaviour
+    {
+        public MatchManager Match;
+        public CameraController CamCtrl;
+
+        private bool _isVN = true;
+        private Font _font;
+        private Canvas _canvas;
+
+        // Screens
+        private GameObject _menuPanel;
+        private GameObject _careerPanel;
+        private GameObject _shopPanel;
+        private GameObject _settingsPanel;
+        private GameObject _hudPanel;
+        private GameObject _endPanel;
+
+        // HUD elements
+        private Text _scorePlayerTxt, _scoreOppTxt, _setsTxt, _shuttleCondTxt, _bannerTxt, _smashSpeedTxt;
+        private Image _staminaFill, _shuttleBarFill, _timingRing;
+        private Button _challengeBtn, _changeShuttleBtn;
+        private Text _endTitleTxt, _endDetailTxt;
+        private Text _coinsTxt, _rankTxt;
+
+        // Joystick
+        private RectTransform _joyBg, _joyKnob;
+        private bool _joyActive;
+        private int _joyPointerId = -1;
+
+        private float _smashPopupTimer;
+
+        private void Awake()
+        {
+            _isVN = PlayerPrefs.GetInt("LangVN", 1) == 1;
+            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 28);
+            BuildUI();
+        }
+
+        private void Start()
+        {
+            if (Match != null)
+            {
+                Match.OnScoreUpdated += RefreshHUD;
+                Match.OnBannerMessage += ShowBanner;
+                Match.OnMatchEnded += ShowMatchEnd;
+                Match.OnSmashSpeedRecorded += ShowSmashSpeed;
+            }
+            ShowMenu();
+        }
+
+        private void Update()
+        {
+            if (Match == null) return;
+            if (_hudPanel.activeSelf && Match.HumanPlayer != null)
+            {
+                float sRatio = Match.HumanPlayer.Stamina / Mathf.Max(1f, Match.HumanPlayer.Attributes.maxStamina);
+                _staminaFill.fillAmount = sRatio;
+                _staminaFill.color = sRatio < 0.25f ? new Color(1f, 0.35f, 0.15f) : new Color(0.15f, 0.9f, 0.55f);
+
+                if (Match.Shuttle != null)
+                {
+                    float wRatio = Match.Shuttle.ShuttleWear / 100f;
+                    _shuttleBarFill.fillAmount = wRatio;
+                    _shuttleCondTxt.text = $"{Mathf.RoundToInt(Match.Shuttle.ShuttleWear)}%";
+
+                    // Timing ring pulses green when shuttle is within player's reach!
+                    bool canHit = Match.IsRallyActive && Match.HumanPlayer.CanReachShuttle(Match.Shuttle.transform.position, 0.45f);
+                    _timingRing.gameObject.SetActive(canHit);
+                    if (canHit && Camera.main != null)
+                    {
+                        Vector3 sp = Camera.main.WorldToScreenPoint(Match.Shuttle.transform.position);
+                        _timingRing.rectTransform.position = sp;
+                    }
+                }
+
+                if (_challengeBtn != null)
+                    _challengeBtn.gameObject.SetActive(Match.CanChallengeLastCall && Match.PlayerChallengesLeft > 0);
+                if (_changeShuttleBtn != null)
+                    _changeShuttleBtn.gameObject.SetActive(!Match.IsRallyActive && Match.Shuttle != null && Match.Shuttle.ShuttleWear < 80f);
+            }
+
+            if (_smashPopupTimer > 0f)
+            {
+                _smashPopupTimer -= Time.deltaTime;
+                if (_smashPopupTimer <= 0f && _smashSpeedTxt != null)
+                    _smashSpeedTxt.gameObject.SetActive(false);
+            }
+        }
+
+        private void BuildUI()
+        {
+            // Ensure EventSystem exists
+            if (FindFirstObjectByType<EventSystem>() == null)
+            {
+                var es = new GameObject("EventSystem");
+                es.AddComponent<EventSystem>();
+                es.AddComponent<StandaloneInputModule>();
+            }
+
+            GameObject cObj = new GameObject("BadmintonCanvas");
+            _canvas = cObj.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = cObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+            cObj.AddComponent<GraphicRaycaster>();
+
+            BuildMainMenu();
+            BuildCareerPanel();
+            BuildShopPanel();
+            BuildSettingsPanel();
+            BuildMatchHUD();
+            BuildEndPanel();
+        }
+
+        private GameObject CreatePanel(string name, Color bg)
+        {
+            GameObject p = new GameObject(name);
+            p.transform.SetParent(_canvas.transform, false);
+            var rt = p.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            var img = p.AddComponent<Image>();
+            img.color = bg;
+            return p;
+        }
+
+        private Text CreateText(Transform parent, string txt, int size, Color col, TextAnchor align, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta)
+        {
+            GameObject go = new GameObject("Txt_" + txt.Substring(0, Mathf.Min(10, txt.Length)));
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin; rt.anchorMax = anchorMax;
+            rt.anchoredPosition = anchoredPos; rt.sizeDelta = sizeDelta;
+            var t = go.AddComponent<Text>();
+            t.font = _font; t.text = txt; t.fontSize = size; t.color = col; t.alignment = align;
+            t.fontStyle = FontStyle.Bold;
+            var sh = go.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.7f);
+            sh.effectDistance = new Vector2(2, -2);
+            return t;
+        }
+
+        private Button CreateButton(Transform parent, string label, Color bg, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size, Action onClick, int fontSize = 30)
+        {
+            GameObject go = new GameObject("Btn_" + label);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin; rt.anchorMax = anchorMax;
+            rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var img = go.AddComponent<Image>();
+            img.color = bg;
+            var btn = go.AddComponent<Button>();
+            btn.onClick.AddListener(() => { AudioManager.Instance?.PlayUIClick(); onClick?.Invoke(); });
+            CreateText(go.transform, label, fontSize, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return btn;
+        }
+
+        private void BuildMainMenu()
+        {
+            _menuPanel = CreatePanel("MenuPanel", new Color(0.05f, 0.09f, 0.16f, 0.92f));
+            CreateText(_menuPanel.transform, "BADMINTON PRO 3D", 72, new Color(0.18f, 0.95f, 0.78f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -110), new Vector2(1100, 100));
+            CreateText(_menuPanel.transform, "GIẢI ĐẤU CẦU LÔNG CHUYÊN NGHIỆP • CHUẨN KỸ THUẬT BWF", 28, new Color(0.85f, 0.9f, 0.98f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -175), new Vector2(1100, 50));
+
+            _coinsTxt = CreateText(_menuPanel.transform, "XU: 500", 30, new Color(1f, 0.85f, 0.25f), TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(180, -60), new Vector2(300, 50));
+            _rankTxt = CreateText(_menuPanel.transform, "HẠNG TG: #150", 30, new Color(0.35f, 0.88f, 1f), TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-190, -60), new Vector2(320, 50));
+
+            CreateButton(_menuPanel.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.08f, 0.58f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, 110), new Vector2(440, 95), () => StartPlay(GameMode.QuickMatchSingles, AIDifficulty.National));
+            CreateButton(_menuPanel.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.12f, 0.45f, 0.78f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, 110), new Vector2(440, 95), () => StartPlay(GameMode.QuickMatchDoubles, AIDifficulty.National));
+            CreateButton(_menuPanel.transform, "SỰ NGHIỆP (CAREER TOUR)", new Color(0.85f, 0.42f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, -10), new Vector2(440, 95), () => { _menuPanel.SetActive(false); RefreshCareerPanel(); _careerPanel.SetActive(true); });
+            CreateButton(_menuPanel.transform, "LUYỆN TẬP (TRAINING)", new Color(0.45f, 0.28f, 0.75f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, -10), new Vector2(440, 95), () => StartPlay(GameMode.TrainingDrill, AIDifficulty.National));
+            CreateButton(_menuPanel.transform, "CỬA HÀNG & NÂNG CẤP", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, -130), new Vector2(440, 85), () => { _menuPanel.SetActive(false); RefreshShopPanel(); _shopPanel.SetActive(true); });
+            CreateButton(_menuPanel.transform, "CÀI ĐẶT (SETTINGS)", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, -130), new Vector2(440, 85), () => { _menuPanel.SetActive(false); _settingsPanel.SetActive(true); });
+        }
+
+        private void BuildCareerPanel()
+        {
+            _careerPanel = CreatePanel("CareerPanel", new Color(0.05f, 0.08f, 0.14f, 0.96f));
+            CreateText(_careerPanel.transform, "CHẾ ĐỘ SỰ NGHIỆP • BWF WORLD TOUR", 48, new Color(1f, 0.78f, 0.25f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(1200, 70));
+            CreateButton(_careerPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
+
+            for (int i = 0; i < CareerAndProgression.Tournaments.Length; i++)
+            {
+                int idx = i;
+                var t = CareerAndProgression.Tournaments[i];
+                int col = i % 2;
+                int row = i / 2;
+                float x = col == 0 ? -340 : 340;
+                float y = 140 - row * 125;
+                CreateButton(_careerPanel.transform, $"{t.nameVN}\nvs {t.opponentName} (+{t.rewardCoins} Xu)", new Color(0.12f, 0.35f, 0.55f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(620, 100),
+                    () =>
+                    {
+                        if (idx <= CareerAndProgression.UnlockedTourIndex)
+                            StartPlay(GameMode.CareerMatch, t.difficulty, idx);
+                    }, 24);
+            }
+            _careerPanel.SetActive(false);
+        }
+
+        private void RefreshCareerPanel()
+        {
+            var btns = _careerPanel.GetComponentsInChildren<Button>(true);
+            for (int i = 1; i < btns.Length && i - 1 < CareerAndProgression.Tournaments.Length; i++)
+            {
+                int idx = i - 1;
+                bool unlocked = idx <= CareerAndProgression.UnlockedTourIndex;
+                btns[i].interactable = unlocked;
+                btns[i].GetComponent<Image>().color = unlocked ? new Color(0.12f, 0.45f, 0.65f) : new Color(0.16f, 0.18f, 0.22f);
+            }
+        }
+
+        private void BuildShopPanel()
+        {
+            _shopPanel = CreatePanel("ShopPanel", new Color(0.05f, 0.08f, 0.14f, 0.96f));
+            CreateText(_shopPanel.transform, "NÂNG CẤP VĐV & TRANG BỊ", 48, new Color(0.25f, 0.95f, 0.78f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(1100, 70));
+            CreateButton(_shopPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
+
+            CreateButton(_shopPanel.transform, "LỰC ĐẬP CẦU (SMASH)", new Color(0.72f, 0.25f, 0.15f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 120), new Vector2(520, 90), () => UpgradeStat("Smash"), 26);
+            CreateButton(_shopPanel.transform, "TỐC ĐỘ DI CHUYỂN", new Color(0.15f, 0.52f, 0.72f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, 120), new Vector2(520, 90), () => UpgradeStat("Speed"), 26);
+            CreateButton(_shopPanel.transform, "THỂ LỰC (STAMINA)", new Color(0.15f, 0.62f, 0.38f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 0), new Vector2(520, 90), () => UpgradeStat("Stamina"), 26);
+            CreateButton(_shopPanel.transform, "ĐỘ CHUẨN BỎ NHỎ", new Color(0.52f, 0.32f, 0.72f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, 0), new Vector2(520, 90), () => UpgradeStat("Net"), 26);
+
+            CreateButton(_shopPanel.transform, "ĐỔI VĐV (NAM ĐỎ / NAM XANH / NỮ VÀNG / NỮ NGỌC)", new Color(0.22f, 0.28f, 0.38f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -135), new Vector2(900, 85), () =>
+            {
+                CareerAndProgression.SelectedAthleteIndex = (CareerAndProgression.SelectedAthleteIndex + 1) % 4;
+                RefreshShopPanel();
+            }, 26);
+
+            _shopPanel.SetActive(false);
+        }
+
+        private void UpgradeStat(string stat)
+        {
+            int cur = stat switch
+            {
+                "Smash" => CareerAndProgression.SmashLevel,
+                "Speed" => CareerAndProgression.SpeedLevel,
+                "Stamina" => CareerAndProgression.StaminaLevel,
+                _ => CareerAndProgression.NetLevel
+            };
+            int cost = CareerAndProgression.GetUpgradeCost(cur);
+            if (cur >= 10 || CareerAndProgression.Coins < cost) return;
+            CareerAndProgression.Coins -= cost;
+            if (stat == "Smash") CareerAndProgression.SmashLevel = cur + 1;
+            else if (stat == "Speed") CareerAndProgression.SpeedLevel = cur + 1;
+            else if (stat == "Stamina") CareerAndProgression.StaminaLevel = cur + 1;
+            else CareerAndProgression.NetLevel = cur + 1;
+            RefreshShopPanel();
+        }
+
+        private void RefreshShopPanel()
+        {
+            var btns = _shopPanel.GetComponentsInChildren<Button>(true);
+            if (btns.Length >= 6)
+            {
+                btns[1].GetComponentInChildren<Text>().text = $"LỰC ĐẬP Lv.{CareerAndProgression.SmashLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.SmashLevel)} Xu)";
+                btns[2].GetComponentInChildren<Text>().text = $"TỐC ĐỘ Lv.{CareerAndProgression.SpeedLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.SpeedLevel)} Xu)";
+                btns[3].GetComponentInChildren<Text>().text = $"THỂ LỰC Lv.{CareerAndProgression.StaminaLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.StaminaLevel)} Xu)";
+                btns[4].GetComponentInChildren<Text>().text = $"KỸ THUẬT LƯỚI Lv.{CareerAndProgression.NetLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.NetLevel)} Xu)";
+                string[] names = { "VĐV: Minh Quân (Đỏ VN)", "VĐV: Alex (Xanh Pro)", "VĐV: Linh Chi (Vàng)", "VĐV: Hana (Ngọc)" };
+                btns[5].GetComponentInChildren<Text>().text = $"{names[CareerAndProgression.SelectedAthleteIndex]}  •  Xu: {CareerAndProgression.Coins}";
+            }
+        }
+
+        private void BuildSettingsPanel()
+        {
+            _settingsPanel = CreatePanel("SettingsPanel", new Color(0.05f, 0.08f, 0.14f, 0.96f));
+            CreateText(_settingsPanel.transform, "CÀI ĐẶT GAME", 48, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(800, 70));
+            CreateButton(_settingsPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
+
+            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BROADCAST / SAU LƯNG)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 70), new Vector2(680, 85), () =>
+            {
+                if (CamCtrl != null)
+                    CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
+            }, 26);
+            CreateButton(_settingsPanel.transform, "HỖ TRỢ BƯỚC CHÂN: BẬT / TẮT", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(680, 85), () =>
+            {
+                float cur = PlayerPrefs.GetFloat("FootworkAssist", 0.72f);
+                Match?.SetFootworkAssist(cur > 0.2f ? 0.15f : 0.78f);
+            }, 26);
+
+            _settingsPanel.SetActive(false);
+        }
+
+        private void BuildMatchHUD()
+        {
+            _hudPanel = CreatePanel("MatchHUD", new Color(0, 0, 0, 0));
+
+            // Top TV-Broadcast Scoreboard
+            GameObject sb = new GameObject("Scoreboard");
+            sb.transform.SetParent(_hudPanel.transform, false);
+            var sbRt = sb.AddComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(0.5f, 1f); sbRt.anchorMax = new Vector2(0.5f, 1f);
+            sbRt.anchoredPosition = new Vector2(0, -52); sbRt.sizeDelta = new Vector2(620, 76);
+            sb.AddComponent<Image>().color = new Color(0.06f, 0.09f, 0.15f, 0.88f);
+
+            _scorePlayerTxt = CreateText(sb.transform, "BẠN  0", 34, new Color(0.25f, 0.95f, 0.75f), TextAnchor.MiddleLeft, new Vector2(0, 0), new Vector2(0.4f, 1), new Vector2(20, 0), Vector2.zero);
+            _setsTxt = CreateText(sb.transform, "SET 0 - 0", 24, Color.white, TextAnchor.MiddleCenter, new Vector2(0.38f, 0), new Vector2(0.62f, 1), Vector2.zero, Vector2.zero);
+            _scoreOppTxt = CreateText(sb.transform, "0  ĐỐI THỦ", 34, new Color(1f, 0.55f, 0.3f), TextAnchor.MiddleRight, new Vector2(0.6f, 0), new Vector2(1, 1), new Vector2(-20, 0), Vector2.zero);
+
+            // Stamina Bar (Top Left)
+            CreateText(_hudPanel.transform, "THỂ LỰC", 20, Color.white, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(120, -35), new Vector2(180, 30));
+            GameObject stBg = new GameObject("StaminaBg");
+            stBg.transform.SetParent(_hudPanel.transform, false);
+            var stRt = stBg.AddComponent<RectTransform>();
+            stRt.anchorMin = new Vector2(0, 1); stRt.anchorMax = new Vector2(0, 1);
+            stRt.anchoredPosition = new Vector2(150, -64); stRt.sizeDelta = new Vector2(240, 22);
+            stBg.AddComponent<Image>().color = new Color(0.1f, 0.12f, 0.18f, 0.85f);
+            GameObject stFill = new GameObject("StaminaFill");
+            stFill.transform.SetParent(stBg.transform, false);
+            var sfRt = stFill.AddComponent<RectTransform>();
+            sfRt.anchorMin = Vector2.zero; sfRt.anchorMax = Vector2.one; sfRt.offsetMin = Vector2.zero; sfRt.offsetMax = Vector2.zero;
+            _staminaFill = stFill.AddComponent<Image>();
+            _staminaFill.type = Image.Type.Filled; _staminaFill.fillMethod = Image.FillMethod.Horizontal;
+
+            // Shuttle Wear Bar (Top Right)
+            _shuttleCondTxt = CreateText(_hudPanel.transform, "100%", 20, Color.white, TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-130, -35), new Vector2(200, 30));
+            GameObject shBg = new GameObject("ShuttleBg");
+            shBg.transform.SetParent(_hudPanel.transform, false);
+            var shRt = shBg.AddComponent<RectTransform>();
+            shRt.anchorMin = new Vector2(1, 1); shRt.anchorMax = new Vector2(1, 1);
+            shRt.anchoredPosition = new Vector2(-160, -64); shRt.sizeDelta = new Vector2(220, 22);
+            shBg.AddComponent<Image>().color = new Color(0.1f, 0.12f, 0.18f, 0.85f);
+            GameObject shFill = new GameObject("ShuttleFill");
+            shFill.transform.SetParent(shBg.transform, false);
+            var shfRt = shFill.AddComponent<RectTransform>();
+            shfRt.anchorMin = Vector2.zero; shfRt.anchorMax = Vector2.one; shfRt.offsetMin = Vector2.zero; shfRt.offsetMax = Vector2.zero;
+            _shuttleBarFill = shFill.AddComponent<Image>();
+            _shuttleBarFill.color = new Color(0.35f, 0.82f, 1f);
+            _shuttleBarFill.type = Image.Type.Filled; _shuttleBarFill.fillMethod = Image.FillMethod.Horizontal;
+
+            CreateButton(_hudPanel.transform, "MENU", new Color(0.25f, 0.25f, 0.32f, 0.85f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-65, -120), new Vector2(100, 44), ShowMenu, 20);
+            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.15f, 0.55f, 0.72f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-205, -120), new Vector2(140, 44), () => Match?.RequestShuttleChange(), 20);
+            _challengeBtn = CreateButton(_hudPanel.transform, "CHALLENGE!", new Color(0.92f, 0.52f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(260, 72), () => Match?.TriggerHawkEyeChallenge(), 28);
+
+            _bannerTxt = CreateText(_hudPanel.transform, "", 42, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(950, 70));
+            _smashSpeedTxt = CreateText(_hudPanel.transform, "265 KM/H!", 52, new Color(1f, 0.45f, 0.1f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.68f), new Vector2(0.5f, 0.68f), Vector2.zero, new Vector2(400, 70));
+            _smashSpeedTxt.gameObject.SetActive(false);
+
+            // Sweet-Spot Timing Ring around shuttle
+            GameObject trObj = new GameObject("TimingRing");
+            trObj.transform.SetParent(_hudPanel.transform, false);
+            var trRt = trObj.AddComponent<RectTransform>();
+            trRt.sizeDelta = new Vector2(82, 82);
+            _timingRing = trObj.AddComponent<Image>();
+            _timingRing.color = new Color(0.2f, 1f, 0.5f, 0.42f);
+            trObj.SetActive(false);
+
+            // Left Virtual Touch Joystick
+            GameObject jBg = new GameObject("VirtualJoystickBg");
+            jBg.transform.SetParent(_hudPanel.transform, false);
+            _joyBg = jBg.AddComponent<RectTransform>();
+            _joyBg.anchorMin = new Vector2(0, 0); _joyBg.anchorMax = new Vector2(0, 0);
+            _joyBg.anchoredPosition = new Vector2(210, 200); _joyBg.sizeDelta = new Vector2(240, 240);
+            jBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.16f);
+
+            GameObject jKb = new GameObject("JoystickKnob");
+            jKb.transform.SetParent(jBg.transform, false);
+            _joyKnob = jKb.AddComponent<RectTransform>();
+            _joyKnob.sizeDelta = new Vector2(96, 96);
+            jKb.AddComponent<Image>().color = new Color(0.25f, 0.95f, 0.78f, 0.75f);
+
+            var trigger = jBg.AddComponent<EventTrigger>();
+            AddTrigger(trigger, EventTriggerType.PointerDown, OnJoyDown);
+            AddTrigger(trigger, EventTriggerType.Drag, OnJoyDrag);
+            AddTrigger(trigger, EventTriggerType.PointerUp, OnJoyUp);
+
+            // Right Side 4 Tactical Shot Buttons
+            CreateButton(_hudPanel.transform, "PHÔNG\n(CLEAR)", new Color(0.12f, 0.58f, 0.78f, 0.88f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-300, 270), new Vector2(165, 115), () => Match?.OnPlayerShotButton(ShotType.Clear), 24);
+            CreateButton(_hudPanel.transform, "ĐẬP CẦU\n(SMASH)", new Color(0.88f, 0.24f, 0.18f, 0.92f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-120, 290), new Vector2(175, 125), () => Match?.OnPlayerShotButton(ShotType.Smash), 25);
+            CreateButton(_hudPanel.transform, "BỎ NHỎ\n(DROP)", new Color(0.15f, 0.68f, 0.45f, 0.88f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-300, 130), new Vector2(165, 115), () => Match?.OnPlayerShotButton(ShotType.Drop), 24);
+            CreateButton(_hudPanel.transform, "TẠT NHANH\n(DRIVE)", new Color(0.75f, 0.52f, 0.12f, 0.88f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-120, 135), new Vector2(165, 115), () => Match?.OnPlayerShotButton(ShotType.Drive), 24);
+
+            _hudPanel.SetActive(false);
+        }
+
+        private void BuildEndPanel()
+        {
+            _endPanel = CreatePanel("EndPanel", new Color(0.04f, 0.07f, 0.12f, 0.94f));
+            _endTitleTxt = CreateText(_endPanel.transform, "CHIẾN THẮNG!", 68, new Color(0.25f, 1f, 0.65f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 140), new Vector2(900, 100));
+            _endDetailTxt = CreateText(_endPanel.transform, "", 34, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 25), new Vector2(900, 90));
+            CreateButton(_endPanel.transform, "CHƠI LẠI", new Color(0.12f, 0.6f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-180, -130), new Vector2(300, 85), () => Match?.StartGame(Match.CurrentMode, Match.CurrentDifficulty, Match.CurrentTourIndex, Match.CurrentTraining), 30);
+            CreateButton(_endPanel.transform, "VỀ MENU", new Color(0.25f, 0.35f, 0.52f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(180, -130), new Vector2(300, 85), ShowMenu, 30);
+            _endPanel.SetActive(false);
+        }
+
+        private void AddTrigger(EventTrigger trig, EventTriggerType type, Action<BaseEventData> cb)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(d => cb(d));
+            trig.triggers.Add(entry);
+        }
+
+        private void OnJoyDown(BaseEventData d)
+        {
+            var pd = (PointerEventData)d;
+            _joyActive = true;
+            _joyPointerId = pd.pointerId;
+            UpdateJoy(pd);
+        }
+
+        private void OnJoyDrag(BaseEventData d)
+        {
+            var pd = (PointerEventData)d;
+            if (_joyActive && pd.pointerId == _joyPointerId) UpdateJoy(pd);
+        }
+
+        private void OnJoyUp(BaseEventData d)
+        {
+            _joyActive = false;
+            _joyKnob.anchoredPosition = Vector2.zero;
+            Match?.SetMoveJoystick(Vector2.zero);
+        }
+
+        private void UpdateJoy(PointerEventData pd)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_joyBg, pd.position, pd.pressEventCamera, out Vector2 local);
+            float maxR = 95f;
+            Vector2 clamped = Vector2.ClampMagnitude(local, maxR);
+            _joyKnob.anchoredPosition = clamped;
+            Match?.SetMoveJoystick(clamped / maxR);
+        }
+
+        private void StartPlay(GameMode mode, AIDifficulty diff, int tourIdx = 0)
+        {
+            _menuPanel.SetActive(false);
+            _careerPanel.SetActive(false);
+            _shopPanel.SetActive(false);
+            _settingsPanel.SetActive(false);
+            _endPanel.SetActive(false);
+            _hudPanel.SetActive(true);
+            Match?.StartGame(mode, diff, tourIdx);
+            RefreshHUD();
+        }
+
+        public void ShowMenu()
+        {
+            _menuPanel.SetActive(true);
+            _careerPanel.SetActive(false);
+            _shopPanel.SetActive(false);
+            _settingsPanel.SetActive(false);
+            _hudPanel.SetActive(false);
+            _endPanel.SetActive(false);
+            if (_coinsTxt != null) _coinsTxt.text = $"XU: {CareerAndProgression.Coins}";
+            if (_rankTxt != null) _rankTxt.text = $"HẠNG TG: #{CareerAndProgression.WorldRank}";
+        }
+
+        private void RefreshHUD()
+        {
+            if (Match == null) return;
+            if (Match.CurrentMode == GameMode.TrainingDrill)
+            {
+                _scorePlayerTxt.text = $"TRÚNG: {Match.TrainingHits}";
+                _setsTxt.text = "LUYỆN TẬP";
+                _scoreOppTxt.text = $"LƯỢT: {Match.TrainingAttempts}";
+            }
+            else
+            {
+                string srvP = Match.ServingTeam < 0 ? "● " : "";
+                string srvO = Match.ServingTeam > 0 ? " ●" : "";
+                _scorePlayerTxt.text = $"{srvP}BẠN  {Match.PlayerScore}";
+                _setsTxt.text = $"SET {Match.PlayerSets} - {Match.OpponentSets}";
+                _scoreOppTxt.text = $"{Match.OpponentScore}  ĐỐI THỦ{srvO}";
+            }
+        }
+
+        private void ShowBanner(string msg, Color col)
+        {
+            if (_bannerTxt == null) return;
+            _bannerTxt.text = msg;
+            _bannerTxt.color = col;
+        }
+
+        private void ShowSmashSpeed(float kmh)
+        {
+            if (_smashSpeedTxt == null) return;
+            _smashSpeedTxt.text = $"SMASH {Mathf.RoundToInt(kmh)} KM/H!";
+            _smashSpeedTxt.gameObject.SetActive(true);
+            _smashPopupTimer = 1.25f;
+        }
+
+        private void ShowMatchEnd(bool playerWon)
+        {
+            _hudPanel.SetActive(false);
+            _endPanel.SetActive(true);
+            _endTitleTxt.text = playerWon ? "CHIẾN THẮNG TUYỆT ĐỐI!" : "CỐ GẮNG LẦN SAU!";
+            _endTitleTxt.color = playerWon ? new Color(0.25f, 1f, 0.65f) : new Color(1f, 0.45f, 0.35f);
+            _endDetailTxt.text = $"Tỉ số Set: {Match.PlayerSets} - {Match.OpponentSets}\nTổng Xu: {CareerAndProgression.Coins}  |  Hạng Thế Giới: #{CareerAndProgression.WorldRank}";
+        }
+    }
+}

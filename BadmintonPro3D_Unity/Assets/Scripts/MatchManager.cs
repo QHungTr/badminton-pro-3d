@@ -1,0 +1,584 @@
+using System.Collections;
+using UnityEngine;
+
+namespace BadmintonPro
+{
+    public class MatchManager : MonoBehaviour
+    {
+        public static MatchManager Instance { get; private set; }
+
+        [Header("Scene References")]
+        public ShuttlePhysics Shuttle;
+        public CameraController CamCtrl;
+        public Transform AimReticle;
+        public Transform ImpactMarker;
+        public Transform TrainingTargetRing;
+        public GameObject RacketPrefab;
+        public GameObject[] AthletePrefabs; // 0: Male_Red, 1: Male_Blue, 2: Female_Gold, 3: Female_Teal
+        public RuntimeAnimatorController PlayerAnimController;
+
+        [Header("Match State")]
+        public GameMode CurrentMode = GameMode.QuickMatchSingles;
+        public AIDifficulty CurrentDifficulty = AIDifficulty.National;
+        public TrainingType CurrentTraining = TrainingType.SmashTarget;
+        public int CurrentTourIndex = 0;
+
+        public int PlayerScore { get; private set; }
+        public int OpponentScore { get; private set; }
+        public int PlayerSets { get; private set; }
+        public int OpponentSets { get; private set; }
+        public int ServingTeam { get; private set; } = -1; // -1 player, +1 opponent
+        public bool IsRallyActive { get; private set; }
+        public bool IsWaitingForPlayerServe { get; private set; }
+        public int PlayerChallengesLeft { get; private set; } = 3;
+        public bool CanChallengeLastCall { get; private set; }
+        public bool IsMatchOver { get; private set; }
+        public int TrainingHits { get; private set; }
+        public int TrainingAttempts { get; private set; }
+
+        public BadmintonPlayerController HumanPlayer { get; private set; }
+        public BadmintonPlayerController PrimaryOpponent { get; private set; }
+        private BadmintonPlayerController _partnerPlayer;
+        private BadmintonPlayerController _secondOpponent;
+
+        // Input state from HUD / Keyboard
+        private Vector2 _joystickMove;
+        private Vector2 _aimOffset = Vector2.zero; // [-1..1] lateral, [-1..1] depth
+        private float _footworkAssist = 0.72f;
+        private Vector3 _lastImpactPos;
+        private bool _lastImpactWasIn;
+        private int _lastPointWinner;
+        private float _trainingTimer;
+        private Vector3 _trainingTargetPos;
+
+        public event System.Action OnScoreUpdated;
+        public event System.Action<string, Color> OnBannerMessage;
+        public event System.Action<bool> OnMatchEnded;
+        public event System.Action<float> OnSmashSpeedRecorded;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            Instance = this;
+        }
+
+        private void Start()
+        {
+            if (Shuttle != null)
+            {
+                Shuttle.OnFloorImpact += HandleFloorImpact;
+                Shuttle.OnNetCordTouch += () => AudioManager.Instance?.PlayNetHit();
+            }
+            if (AimReticle != null) AimReticle.gameObject.SetActive(false);
+            if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
+            if (TrainingTargetRing != null) TrainingTargetRing.gameObject.SetActive(false);
+
+            _footworkAssist = PlayerPrefs.GetFloat("FootworkAssist", 0.72f);
+        }
+
+        public void SetMoveJoystick(Vector2 dir) => _joystickMove = dir;
+        public void SetAimBias(Vector2 aim) => _aimOffset = new Vector2(Mathf.Clamp(aim.x, -1f, 1f), Mathf.Clamp(aim.y, -1f, 1f));
+        public void SetFootworkAssist(float val)
+        {
+            _footworkAssist = Mathf.Clamp01(val);
+            PlayerPrefs.SetFloat("FootworkAssist", _footworkAssist);
+        }
+
+        public void StartGame(GameMode mode, AIDifficulty diff, int tourIdx = 0, TrainingType trainType = TrainingType.SmashTarget)
+        {
+            CurrentMode = mode;
+            CurrentDifficulty = diff;
+            CurrentTourIndex = tourIdx;
+            CurrentTraining = trainType;
+
+            if (mode == GameMode.CareerMatch && tourIdx >= 0 && tourIdx < CareerAndProgression.Tournaments.Length)
+                CurrentDifficulty = CareerAndProgression.Tournaments[tourIdx].difficulty;
+
+            ClearSpawnedPlayers();
+            SpawnParticipants();
+
+            PlayerScore = 0;
+            OpponentScore = 0;
+            PlayerSets = 0;
+            OpponentSets = 0;
+            PlayerChallengesLeft = 3;
+            IsMatchOver = false;
+            ServingTeam = -1;
+            TrainingHits = 0;
+            TrainingAttempts = 0;
+            Shuttle.ResetShuttleCondition();
+
+            if (CamCtrl != null)
+            {
+                CamCtrl.FollowTarget = HumanPlayer.transform;
+                CamCtrl.Shuttle = Shuttle;
+                CamCtrl.ExitHawkEye();
+            }
+
+            if (TrainingTargetRing != null)
+                TrainingTargetRing.gameObject.SetActive(mode == GameMode.TrainingDrill);
+            if (AimReticle != null)
+                AimReticle.gameObject.SetActive(true);
+
+            OnScoreUpdated?.Invoke();
+
+            if (mode == GameMode.TrainingDrill)
+                PrepareTrainingDrill();
+            else
+                PrepareServe();
+        }
+
+        private void ClearSpawnedPlayers()
+        {
+            if (HumanPlayer != null) Destroy(HumanPlayer.gameObject);
+            if (PrimaryOpponent != null) Destroy(PrimaryOpponent.gameObject);
+            if (_partnerPlayer != null) Destroy(_partnerPlayer.gameObject);
+            if (_secondOpponent != null) Destroy(_secondOpponent.gameObject);
+        }
+
+        private BadmintonPlayerController SpawnAthlete(int prefabIdx, Vector3 pos, int teamSide, bool isHuman, string objName)
+        {
+            GameObject prefab = (AthletePrefabs != null && AthletePrefabs.Length > 0)
+                ? AthletePrefabs[Mathf.Clamp(prefabIdx, 0, AthletePrefabs.Length - 1)]
+                : GameObject.CreatePrimitive(PrimitiveType.Capsule);
+
+            GameObject go = Instantiate(prefab, pos, Quaternion.LookRotation(teamSide < 0 ? Vector3.forward : Vector3.back));
+            go.name = objName;
+
+            Animator anim = go.GetComponentInChildren<Animator>();
+            if (anim != null && PlayerAnimController != null)
+            {
+                anim.runtimeAnimatorController = PlayerAnimController;
+                anim.applyRootMotion = false;
+            }
+
+            var ctrl = go.AddComponent<BadmintonPlayerController>();
+            ctrl.TeamSide = teamSide;
+            ctrl.IsHumanControlled = isHuman;
+            ctrl.RacketPrefab = RacketPrefab;
+            ctrl.Shuttle = Shuttle;
+            ctrl.Anim = anim;
+
+            if (isHuman)
+                ctrl.Attributes = CareerAndProgression.BuildPlayerAttributes();
+
+            return ctrl;
+        }
+
+        private void SpawnParticipants()
+        {
+            int pIdx = CareerAndProgression.SelectedAthleteIndex;
+            int oppIdx = (pIdx == 1) ? 0 : 1;
+            if (CurrentMode == GameMode.CareerMatch)
+            {
+                string mName = CareerAndProgression.Tournaments[CurrentTourIndex].opponentModelName;
+                if (mName.Contains("Gold")) oppIdx = 2;
+                else if (mName.Contains("Teal")) oppIdx = 3;
+            }
+
+            bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
+            HumanPlayer = SpawnAthlete(pIdx, new Vector3(doubles ? -1.3f : 0f, 0f, -3.5f), -1, true, "HumanPlayer");
+            PrimaryOpponent = SpawnAthlete(oppIdx, new Vector3(doubles ? 1.3f : 0f, 0f, 3.5f), 1, false, "Opponent1");
+
+            var oppAI = PrimaryOpponent.gameObject.AddComponent<BadmintonAI>();
+            oppAI.Player = PrimaryOpponent;
+            oppAI.Shuttle = Shuttle;
+            oppAI.PrimaryOpponent = HumanPlayer;
+            oppAI.IsDoubles = doubles;
+            oppAI.IsFrontRoleInDoubles = false;
+            oppAI.ConfigureDifficulty(CurrentDifficulty);
+
+            if (doubles)
+            {
+                _partnerPlayer = SpawnAthlete((pIdx + 2) % AthletePrefabs.Length, new Vector3(1.3f, 0f, -4.6f), -1, false, "PartnerAI");
+                _partnerPlayer.IsDoublesPartner = true;
+                var partAI = _partnerPlayer.gameObject.AddComponent<BadmintonAI>();
+                partAI.Player = _partnerPlayer;
+                partAI.Shuttle = Shuttle;
+                partAI.PrimaryOpponent = PrimaryOpponent;
+                partAI.IsDoubles = true;
+                partAI.IsFrontRoleInDoubles = true;
+                partAI.ConfigureDifficulty(AIDifficulty.WorldTop10);
+
+                _secondOpponent = SpawnAthlete((oppIdx + 1) % AthletePrefabs.Length, new Vector3(-1.3f, 0f, 2.2f), 1, false, "Opponent2");
+                var opp2AI = _secondOpponent.gameObject.AddComponent<BadmintonAI>();
+                opp2AI.Player = _secondOpponent;
+                opp2AI.Shuttle = Shuttle;
+                opp2AI.PrimaryOpponent = HumanPlayer;
+                opp2AI.IsDoubles = true;
+                opp2AI.IsFrontRoleInDoubles = true;
+                opp2AI.PartnerAI = oppAI;
+                oppAI.PartnerAI = opp2AI;
+                opp2AI.ConfigureDifficulty(CurrentDifficulty);
+            }
+        }
+
+        private void PrepareServe()
+        {
+            if (IsMatchOver) return;
+            IsRallyActive = false;
+            CanChallengeLastCall = false;
+            if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
+            CamCtrl?.ExitHawkEye();
+
+            bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
+            int serverScore = ServingTeam < 0 ? PlayerScore : OpponentScore;
+            bool rightBox = (serverScore % 2) == 0;
+            float boxX = rightBox ? 1.15f : -1.15f;
+
+            if (ServingTeam < 0)
+            {
+                // Player serves from near side (Z = -2.35)
+                HumanPlayer.ResetToPosition(new Vector3(boxX, 0f, -2.35f));
+                PrimaryOpponent.ResetToPosition(new Vector3(-boxX, 0f, 3.65f));
+                if (doubles && _partnerPlayer != null && _secondOpponent != null)
+                {
+                    _partnerPlayer.ResetToPosition(new Vector3(-boxX, 0f, -4.5f));
+                    _secondOpponent.ResetToPosition(new Vector3(boxX, 0f, 4.4f));
+                }
+                Shuttle.PlaceOnServe(HumanPlayer.transform.position + new Vector3(0.18f, 1.05f, 0.35f));
+                IsWaitingForPlayerServe = true;
+                OnBannerMessage?.Invoke("LƯỢT BẠN GIAO CẦU • CHỌN NÚT ĐỂ PHÁT", new Color(0.2f, 0.92f, 0.75f));
+            }
+            else
+            {
+                // Opponent serves from far side (Z = +2.35)
+                float farBoxX = rightBox ? -1.15f : 1.15f;
+                PrimaryOpponent.ResetToPosition(new Vector3(farBoxX, 0f, 2.35f));
+                HumanPlayer.ResetToPosition(new Vector3(-farBoxX, 0f, -3.65f));
+                if (doubles && _partnerPlayer != null && _secondOpponent != null)
+                {
+                    _secondOpponent.ResetToPosition(new Vector3(-farBoxX, 0f, 4.5f));
+                    _partnerPlayer.ResetToPosition(new Vector3(farBoxX, 0f, -4.4f));
+                }
+                Shuttle.PlaceOnServe(PrimaryOpponent.transform.position + new Vector3(-0.18f, 1.05f, -0.35f));
+                IsWaitingForPlayerServe = false;
+                StartCoroutine(AIServeRoutine(farBoxX));
+            }
+        }
+
+        private IEnumerator AIServeRoutine(float farBoxX)
+        {
+            OnBannerMessage?.Invoke("ĐỐI THỦ CHUẨN BỊ GIAO CẦU...", new Color(1f, 0.78f, 0.25f));
+            yield return new WaitForSeconds(1.1f);
+            if (IsMatchOver) yield break;
+
+            bool highServe = CurrentMode != GameMode.QuickMatchDoubles && Random.value < 0.45f;
+            float targetX = -Mathf.Sign(farBoxX) * Random.Range(0.7f, 1.75f);
+            float targetZ = highServe ? Random.Range(-5.6f, -6.15f) : Random.Range(-2.2f, -2.75f);
+            IsRallyActive = true;
+            PrimaryOpponent.ExecuteServe(new Vector3(targetX, 0f, targetZ), highServe);
+            HumanPlayer.TriggerSplitStep();
+        }
+
+        private void PrepareTrainingDrill()
+        {
+            IsRallyActive = true;
+            IsWaitingForPlayerServe = false;
+            HumanPlayer.ResetToPosition(new Vector3(0f, 0f, -3.6f));
+            PrimaryOpponent.ResetToPosition(new Vector3(0f, 0f, 4.5f));
+            PickNextTrainingTarget();
+            _trainingTimer = 0.8f;
+            OnBannerMessage?.Invoke("CHẾ ĐỘ LUYỆN TẬP • NGẮM VÀO VÒNG MỤC TIÊU", new Color(0.25f, 0.85f, 1f));
+        }
+
+        private void PickNextTrainingTarget()
+        {
+            float tx = Random.Range(-2.0f, 2.0f);
+            float tz = CurrentTraining == TrainingType.NetPrecision ? Random.Range(0.8f, 1.9f) : Random.Range(3.2f, 6.0f);
+            _trainingTargetPos = new Vector3(tx, 0.02f, tz);
+            if (TrainingTargetRing != null)
+                TrainingTargetRing.position = _trainingTargetPos;
+        }
+
+        private void Update()
+        {
+            if (HumanPlayer == null || IsMatchOver) return;
+
+            // Combine Mobile Joystick + Keyboard WASD/Arrows
+            Vector2 kb = Vector2.zero;
+            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) kb.y += 1f;
+            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) kb.y -= 1f;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) kb.x += 1f;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) kb.x -= 1f;
+
+            Vector2 move2D = (_joystickMove.sqrMagnitude > 0.02f) ? _joystickMove : kb;
+            Vector3 moveDir = new Vector3(move2D.x, 0f, move2D.y);
+
+            // Smart footwork assist: gently helps align toward shuttle landing when shuttle is on player's side!
+            if (IsRallyActive && Shuttle.IsInFlight && Shuttle.LastHitterTeam > 0 && _footworkAssist > 0.05f)
+            {
+                Vector3 pred = Shuttle.PredictLanding(out _);
+                if (pred.z < 0.1f)
+                {
+                    Vector3 toPred = new Vector3(pred.x - HumanPlayer.transform.position.x, 0f, pred.z - HumanPlayer.transform.position.z);
+                    if (toPred.magnitude > 0.45f)
+                    {
+                        Vector3 assistDir = toPred.normalized;
+                        if (moveDir.sqrMagnitude < 0.05f)
+                            moveDir = assistDir * (_footworkAssist * 0.65f);
+                        else
+                            moveDir = Vector3.Lerp(moveDir, assistDir, _footworkAssist * 0.35f);
+                    }
+                }
+            }
+
+            if (IsWaitingForPlayerServe)
+                moveDir = Vector3.zero;
+
+            HumanPlayer.SetMoveInput(moveDir);
+
+            // Update Aim Reticle on opponent court
+            if (AimReticle != null && AimReticle.gameObject.activeSelf)
+            {
+                Vector3 retPos = ComputePlayerTarget(ShotType.Clear, move2D);
+                retPos.y = 0.025f;
+                AimReticle.position = Vector3.Lerp(AimReticle.position, retPos, 14f * Time.deltaTime);
+            }
+
+            // PC Keyboard shortcut bindings for testing & desktop play
+            if (Input.GetKeyDown(KeyCode.J) || Input.GetKeyDown(KeyCode.Alpha1)) OnPlayerShotButton(ShotType.Clear);
+            if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.Alpha2)) OnPlayerShotButton(ShotType.Drop);
+            if (Input.GetKeyDown(KeyCode.L) || Input.GetKeyDown(KeyCode.Alpha3)) OnPlayerShotButton(ShotType.Smash);
+            if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Alpha4)) OnPlayerShotButton(ShotType.Drive);
+
+            // Training drill shuttle feeder
+            if (CurrentMode == GameMode.TrainingDrill && !Shuttle.IsInFlight)
+            {
+                _trainingTimer -= Time.deltaTime;
+                if (_trainingTimer <= 0f)
+                {
+                    _trainingTimer = 2.0f;
+                    TrainingAttempts++;
+                    Vector3 feedStart = new Vector3(Random.Range(-1.2f, 1.2f), 1.65f, 4.8f);
+                    Vector3 feedTarget = CurrentTraining == TrainingType.NetPrecision
+                        ? new Vector3(Random.Range(-1.6f, 1.6f), 0f, -1.6f)
+                        : new Vector3(Random.Range(-1.6f, 1.6f), 0f, -4.1f);
+                    ShotType feedType = CurrentTraining == TrainingType.DefenseSurvival ? ShotType.Smash : ShotType.Clear;
+                    Vector3 vel = Shuttle.SolveShotVelocity(feedStart, feedTarget, feedType, 0.95f);
+                    Shuttle.Launch(feedStart, vel, 1, feedType);
+                    OnScoreUpdated?.Invoke();
+                }
+            }
+        }
+
+        private Vector3 ComputePlayerTarget(ShotType shot, Vector2 moveStick)
+        {
+            bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
+            float hw = (doubles ? CourtConstants.HalfWidthDoubles : CourtConstants.HalfWidthSingles) - 0.22f;
+
+            // Use explicit aim bias if dragging, otherwise subtle joystick steering
+            float biasX = Mathf.Abs(_aimOffset.x) > 0.05f ? _aimOffset.x : moveStick.x * 0.75f;
+            float targetX = biasX * hw;
+
+            float targetZ = shot switch
+            {
+                ShotType.Drop or ShotType.NetShot => Mathf.Lerp(0.85f, 1.95f, (_aimOffset.y + 1f) * 0.5f),
+                ShotType.Smash => Mathf.Lerp(2.8f, 4.85f, (_aimOffset.y + 1f) * 0.5f),
+                ShotType.Drive => Mathf.Lerp(3.6f, 5.4f, (_aimOffset.y + 1f) * 0.5f),
+                ShotType.ServeShort => 2.35f,
+                ShotType.ServeHigh => 5.85f,
+                _ => Mathf.Lerp(4.9f, 6.35f, (_aimOffset.y + 1f) * 0.5f) // Clear / Lift
+            };
+
+            return new Vector3(targetX, 0f, targetZ);
+        }
+
+        public void OnPlayerShotButton(ShotType shot)
+        {
+            if (HumanPlayer == null || IsMatchOver) return;
+
+            if (IsWaitingForPlayerServe)
+            {
+                IsWaitingForPlayerServe = false;
+                IsRallyActive = true;
+                bool rightBox = (PlayerScore % 2) == 0;
+                bool highServe = (shot == ShotType.Clear || shot == ShotType.Lift);
+                float targetX = (rightBox ? -1f : 1f) * Random.Range(0.75f, 1.65f);
+                float targetZ = highServe
+                    ? (CurrentMode == GameMode.QuickMatchDoubles ? 5.35f : 5.95f)
+                    : 2.32f;
+                HumanPlayer.ExecuteServe(new Vector3(targetX, 0f, targetZ), highServe);
+                OnBannerMessage?.Invoke("", Color.white);
+                return;
+            }
+
+            if (!IsRallyActive) return;
+
+            Vector3 target = ComputePlayerTarget(shot, _joystickMove);
+            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.45f);
+            if (hit)
+            {
+                if (shot == ShotType.Smash)
+                {
+                    CamCtrl?.TriggerShake(0.06f, 0.14f);
+                    OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
+                }
+            }
+        }
+
+        public void RequestShuttleChange()
+        {
+            if (IsRallyActive) return;
+            Shuttle.ResetShuttleCondition();
+            AudioManager.Instance?.PlayUIClick();
+            OnBannerMessage?.Invoke("ĐÃ ĐỔI CẦU MỚI (100%)", new Color(0.3f, 1f, 0.6f));
+            OnScoreUpdated?.Invoke();
+        }
+
+        public void TriggerHawkEyeChallenge()
+        {
+            if (!CanChallengeLastCall || PlayerChallengesLeft <= 0) return;
+            CanChallengeLastCall = false;
+            PlayerChallengesLeft--;
+            StartCoroutine(HawkEyeSequence());
+        }
+
+        private IEnumerator HawkEyeSequence()
+        {
+            CamCtrl?.EnterHawkEye(_lastImpactPos);
+            OnBannerMessage?.Invoke("HAWK-EYE CHECK...", new Color(0.25f, 0.85f, 1f));
+            yield return new WaitForSeconds(1.8f);
+            string call = _lastImpactWasIn ? "IN! (TRONG SÂN)" : "OUT! (NGOÀI SÂN)";
+            OnBannerMessage?.Invoke(call, _lastImpactWasIn ? new Color(0.2f, 1f, 0.45f) : new Color(1f, 0.3f, 0.3f));
+            yield return new WaitForSeconds(1.5f);
+            CamCtrl?.ExitHawkEye();
+            PrepareServe();
+        }
+
+        private void HandleFloorImpact(Vector3 pos, bool hitNet)
+        {
+            if (IsMatchOver) return;
+            _lastImpactPos = pos;
+
+            if (ImpactMarker != null)
+            {
+                ImpactMarker.position = new Vector3(pos.x, 0.02f, pos.z);
+                ImpactMarker.gameObject.SetActive(true);
+            }
+
+            if (CurrentMode == GameMode.TrainingDrill)
+            {
+                if (Shuttle.LastHitterTeam < 0 && pos.z > 0.1f)
+                {
+                    float dist = Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(_trainingTargetPos.x, _trainingTargetPos.z));
+                    if (dist <= 1.25f)
+                    {
+                        TrainingHits++;
+                        AudioManager.Instance?.PlayPointResult(true);
+                        OnBannerMessage?.Invoke($"CHÍNH XÁC! ({TrainingHits}/{TrainingAttempts})", new Color(0.25f, 1f, 0.55f));
+                        PickNextTrainingTarget();
+                    }
+                    else
+                    {
+                        OnBannerMessage?.Invoke($"LỆCH {dist:0.1f}m", new Color(1f, 0.78f, 0.25f));
+                    }
+                    OnScoreUpdated?.Invoke();
+                }
+                return;
+            }
+
+            IsRallyActive = false;
+            bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
+            bool inBounds = CourtConstants.IsInBounds(pos, doubles);
+            _lastImpactWasIn = inBounds;
+
+            int hitter = Shuttle.LastHitterTeam; // -1 player, +1 opponent
+            int pointWinner;
+
+            // Check which half it landed in
+            if (pos.z * hitter > 0f)
+            {
+                // Landed on hitter's own side (e.g. hit into net!)
+                pointWinner = -hitter;
+                OnBannerMessage?.Invoke(hitNet ? "CẦU VƯỚNG LƯỚI!" : "LỖI!", new Color(1f, 0.45f, 0.35f));
+            }
+            else if (inBounds)
+            {
+                pointWinner = hitter;
+                OnBannerMessage?.Invoke("TRONG SÂN!", new Color(0.25f, 1f, 0.55f));
+            }
+            else
+            {
+                pointWinner = -hitter;
+                OnBannerMessage?.Invoke("NGOÀI SÂN!", new Color(1f, 0.45f, 0.35f));
+            }
+
+            // Enable Hawk-Eye Challenge if close to boundary line
+            float hw = doubles ? CourtConstants.HalfWidthDoubles : CourtConstants.HalfWidthSingles;
+            float lineDist = Mathf.Min(Mathf.Abs(Mathf.Abs(pos.x) - hw), Mathf.Abs(Mathf.Abs(pos.z) - CourtConstants.HalfLength));
+            CanChallengeLastCall = (lineDist <= 0.24f && PlayerChallengesLeft > 0);
+
+            _lastPointWinner = pointWinner;
+            AwardPoint(pointWinner);
+        }
+
+        private void AwardPoint(int winnerTeam)
+        {
+            bool playerWonPoint = winnerTeam < 0;
+            if (playerWonPoint) PlayerScore++; else OpponentScore++;
+
+            ServingTeam = winnerTeam;
+            AudioManager.Instance?.PlayPointResult(playerWonPoint);
+            HumanPlayer.PlayCelebrate(playerWonPoint);
+            PrimaryOpponent.PlayCelebrate(!playerWonPoint);
+
+            // Check Set Win (BWF 21 points, win by 2, cap at 30)
+            bool setEnded = false;
+            bool playerWonSet = false;
+            if ((PlayerScore >= 21 && PlayerScore - OpponentScore >= 2) || PlayerScore >= 30)
+            {
+                setEnded = true;
+                playerWonSet = true;
+                PlayerSets++;
+            }
+            else if ((OpponentScore >= 21 && OpponentScore - PlayerScore >= 2) || OpponentScore >= 30)
+            {
+                setEnded = true;
+                playerWonSet = false;
+                OpponentSets++;
+            }
+
+            if (setEnded)
+            {
+                if (PlayerSets >= 2 || OpponentSets >= 2)
+                {
+                    IsMatchOver = true;
+                    bool playerWonMatch = PlayerSets > OpponentSets;
+                    if (playerWonMatch)
+                    {
+                        int coins = CurrentMode == GameMode.CareerMatch
+                            ? CareerAndProgression.Tournaments[CurrentTourIndex].rewardCoins
+                            : 150 + (int)CurrentDifficulty * 100;
+                        int rPts = CurrentMode == GameMode.CareerMatch
+                            ? CareerAndProgression.Tournaments[CurrentTourIndex].rankPoints
+                            : 60 + (int)CurrentDifficulty * 45;
+                        CareerAndProgression.Coins += coins;
+                        CareerAndProgression.RankPoints += rPts;
+                        if (CurrentMode == GameMode.CareerMatch && CurrentTourIndex == CareerAndProgression.UnlockedTourIndex)
+                            CareerAndProgression.UnlockedTourIndex = CurrentTourIndex + 1;
+                    }
+                    OnScoreUpdated?.Invoke();
+                    OnMatchEnded?.Invoke(playerWonMatch);
+                    return;
+                }
+                else
+                {
+                    PlayerScore = 0;
+                    OpponentScore = 0;
+                    OnBannerMessage?.Invoke(playerWonSet ? "THẮNG SET!" : "THUA SET!", playerWonSet ? Color.green : Color.red);
+                }
+            }
+
+            OnScoreUpdated?.Invoke();
+            StartCoroutine(NextPointDelay());
+        }
+
+        private IEnumerator NextPointDelay()
+        {
+            yield return new WaitForSeconds(CanChallengeLastCall ? 2.4f : 1.55f);
+            if (!IsMatchOver && (CamCtrl == null || !CanChallengeLastCall))
+                PrepareServe();
+        }
+    }
+}

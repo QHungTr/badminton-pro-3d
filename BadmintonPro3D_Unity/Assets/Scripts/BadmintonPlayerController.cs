@@ -1,0 +1,379 @@
+using System.Collections;
+using UnityEngine;
+
+namespace BadmintonPro
+{
+    public class BadmintonPlayerController : MonoBehaviour
+    {
+        [Header("Identity & Team")]
+        public int TeamSide = -1; // -1 = Near/Player side (Z < 0), +1 = Far/Opponent side (Z > 0)
+        public bool IsHumanControlled = true;
+        public bool IsDoublesPartner = false;
+
+        [Header("Stats")]
+        public PlayerAttributes Attributes = PlayerAttributes.Default;
+        public float Stamina = 100f;
+
+        [Header("References")]
+        public Animator Anim;
+        public Transform RacketMount;
+        public GameObject RacketPrefab;
+        public TrailRenderer RacketSwingTrail;
+        public ShuttlePhysics Shuttle;
+
+        [Header("Movement & Reach")]
+        public float Acceleration = 24f;
+        public float HitReachRadius = 1.65f;
+        public float HitReachHeight = 2.95f;
+
+        // Runtime state
+        public Vector3 Velocity { get; private set; }
+        public bool IsJumping { get; private set; }
+        public bool IsSwinging { get; private set; }
+        public float SwingCooldown { get; private set; }
+
+        private Vector3 _moveInput;
+        private Vector3 _lungeVel;
+        private float _lungeTimer;
+        private float _verticalY;
+        private float _verticalVel;
+        private float _baseY;
+        private float _swingTrailTimer;
+        private Transform _headBone;
+        private Transform _racketInstance;
+        private Vector3 _prevDir;
+
+        private static readonly int HashLocX = Animator.StringToHash("LocomotionX");
+        private static readonly int HashLocZ = Animator.StringToHash("LocomotionZ");
+        private static readonly int HashSpeed = Animator.StringToHash("Speed");
+
+        private void Awake()
+        {
+            _baseY = transform.position.y;
+            if (Anim == null) Anim = GetComponentInChildren<Animator>();
+        }
+
+        private void Start()
+        {
+            Stamina = Attributes.maxStamina;
+            AttachRacketIfNeeded();
+            if (Anim != null && Anim.isHuman)
+            {
+                _headBone = Anim.GetBoneTransform(HumanBodyBones.Head);
+            }
+        }
+
+        public void AttachRacketIfNeeded()
+        {
+            if (RacketPrefab == null || Anim == null) return;
+            if (_racketInstance != null) return;
+
+            Transform hand = Anim.isHuman ? Anim.GetBoneTransform(HumanBodyBones.RightHand) : RacketMount;
+            if (hand == null) hand = transform;
+
+            GameObject go = Instantiate(RacketPrefab, hand);
+            go.name = "EquippedProRacket";
+            go.transform.localPosition = new Vector3(0.0f, 0.045f, 0.025f);
+            go.transform.localRotation = Quaternion.Euler(82f, 0f, 0f);
+            go.transform.localScale = Vector3.one;
+            _racketInstance = go.transform;
+
+            if (RacketSwingTrail == null)
+            {
+                GameObject tip = new GameObject("RacketTipTrail");
+                tip.transform.SetParent(_racketInstance, false);
+                tip.transform.localPosition = new Vector3(0f, 0.54f, 0f);
+                RacketSwingTrail = tip.AddComponent<TrailRenderer>();
+                RacketSwingTrail.time = 0.14f;
+                RacketSwingTrail.startWidth = 0.08f;
+                RacketSwingTrail.endWidth = 0.0f;
+                RacketSwingTrail.emitting = false;
+                RacketSwingTrail.material = new Material(Shader.Find("Sprites/Default"));
+                RacketSwingTrail.startColor = new Color(1f, 1f, 1f, 0.45f);
+                RacketSwingTrail.endColor = new Color(1f, 1f, 1f, 0f);
+            }
+        }
+
+        public void SetMoveInput(Vector3 worldMoveDir)
+        {
+            worldMoveDir.y = 0f;
+            if (worldMoveDir.sqrMagnitude > 1f) worldMoveDir.Normalize();
+            _moveInput = worldMoveDir;
+        }
+
+        public void ResetToPosition(Vector3 pos)
+        {
+            Velocity = Vector3.zero;
+            _moveInput = Vector3.zero;
+            _lungeVel = Vector3.zero;
+            _lungeTimer = 0f;
+            _verticalY = 0f;
+            _verticalVel = 0f;
+            IsJumping = false;
+            IsSwinging = false;
+            SwingCooldown = 0f;
+            transform.position = new Vector3(pos.x, _baseY, pos.z);
+            transform.rotation = Quaternion.LookRotation(TeamSide < 0 ? Vector3.forward : Vector3.back, Vector3.up);
+        }
+
+        public void TriggerSplitStep()
+        {
+            if (Anim != null && !IsSwinging && !IsJumping)
+                Anim.SetTrigger("TrigSplitStep");
+        }
+
+        public void PlayCelebrate(bool won)
+        {
+            if (Anim != null)
+                Anim.SetTrigger(won ? "TrigCelebrate" : "TrigFrustrated");
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (SwingCooldown > 0f) SwingCooldown -= dt;
+            if (_swingTrailTimer > 0f)
+            {
+                _swingTrailTimer -= dt;
+                if (_swingTrailTimer <= 0f && RacketSwingTrail != null)
+                    RacketSwingTrail.emitting = false;
+            }
+
+            // Stamina modifier when exhausted (< 25%)
+            float staminaFactor = Stamina < 25f ? Mathf.Lerp(0.72f, 1.0f, Stamina / 25f) : 1.0f;
+            float maxSpd = Attributes.moveSpeed * staminaFactor;
+
+            Vector3 targetVel = _moveInput * maxSpd;
+            if (_lungeTimer > 0f)
+            {
+                _lungeTimer -= dt;
+                targetVel = _lungeVel;
+            }
+
+            Velocity = Vector3.MoveTowards(Velocity, targetVel, Acceleration * dt);
+
+            // Detect sharp cut for realistic court shoe squeak
+            if (_moveInput.sqrMagnitude > 0.4f && _prevDir.sqrMagnitude > 0.4f)
+            {
+                if (Vector3.Dot(_moveInput.normalized, _prevDir.normalized) < -0.35f && Velocity.magnitude > 3.2f)
+                {
+                    AudioManager.Instance?.PlayShoeSqueak();
+                }
+            }
+            if (_moveInput.sqrMagnitude > 0.2f) _prevDir = _moveInput;
+
+            // Apply horizontal movement & clamp to team's half of arena
+            Vector3 pos = transform.position + Velocity * dt;
+            float minZ = TeamSide < 0 ? -7.6f : 0.42f;
+            float maxZ = TeamSide < 0 ? -0.42f : 7.6f;
+            pos.x = Mathf.Clamp(pos.x, -3.75f, 3.75f);
+            pos.z = Mathf.Clamp(pos.z, minZ, maxZ);
+
+            // Vertical Jump Smash arc
+            if (IsJumping)
+            {
+                _verticalVel -= 19.5f * dt;
+                _verticalY += _verticalVel * dt;
+                if (_verticalY <= 0f)
+                {
+                    _verticalY = 0f;
+                    _verticalVel = 0f;
+                    IsJumping = false;
+                }
+            }
+            pos.y = _baseY + _verticalY;
+            transform.position = pos;
+
+            // Always face the net smoothly (slight lean toward movement)
+            Vector3 faceDir = TeamSide < 0 ? Vector3.forward : Vector3.back;
+            Quaternion targetRot = Quaternion.LookRotation(faceDir, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 12f * dt);
+
+            // Stamina drain / recovery
+            float moveRatio = Velocity.magnitude / Mathf.Max(0.1f, Attributes.moveSpeed);
+            if (moveRatio > 0.72f)
+                Stamina = Mathf.Max(0f, Stamina - 5.5f * dt);
+            else
+                Stamina = Mathf.Min(Attributes.maxStamina, Stamina + 13.5f * dt);
+
+            // Drive Animator locomotion parameters in character-local space
+            if (Anim != null)
+            {
+                Vector3 localVel = transform.InverseTransformDirection(Velocity) / Mathf.Max(0.1f, Attributes.moveSpeed);
+                Anim.SetFloat(HashLocX, localVel.x, 0.08f, dt);
+                Anim.SetFloat(HashLocZ, localVel.z, 0.08f, dt);
+                Anim.SetFloat(HashSpeed, localVel.magnitude, 0.08f, dt);
+                if (Anim.layerCount > 1)
+                {
+                    float targetW = (IsSwinging || IsJumping) ? 0f : 0.85f;
+                    Anim.SetLayerWeight(1, Mathf.Lerp(Anim.GetLayerWeight(1), targetW, 18f * dt));
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            // Keep eyes/head smoothly tracking shuttlecock in flight!
+            if (_headBone != null && Shuttle != null && Shuttle.IsInFlight)
+            {
+                Vector3 toShuttle = (Shuttle.transform.position - _headBone.position).normalized;
+                Vector3 forward = TeamSide < 0 ? Vector3.forward : Vector3.back;
+                float angle = Vector3.Angle(forward, toShuttle);
+                if (angle < 75f)
+                {
+                    Quaternion lookQ = Quaternion.LookRotation(toShuttle, Vector3.up);
+                    _headBone.rotation = Quaternion.Slerp(_headBone.rotation, lookQ, 0.45f);
+                }
+            }
+        }
+
+        public bool CanReachShuttle(Vector3 shuttlePos, float assistBonus = 0f)
+        {
+            Vector3 diff = shuttlePos - transform.position;
+            float horizDist = new Vector2(diff.x, diff.z).magnitude;
+            return horizDist <= (HitReachRadius + assistBonus) && shuttlePos.y <= HitReachHeight && shuttlePos.y >= 0.12f;
+        }
+
+        /// <summary>
+        /// Execute a biomechanically accurate badminton stroke!
+        /// </summary>
+        public bool TryHitShuttle(ShotType requestedShot, Vector3 targetOnCourt, float assistRadius = 0.25f)
+        {
+            if (Shuttle == null || SwingCooldown > 0f) return false;
+            Vector3 sPos = Shuttle.transform.position;
+            if (!CanReachShuttle(sPos, assistRadius)) return false;
+
+            // Only hit if shuttle is on our side of the net (or tight net kill above tape)
+            if (TeamSide < 0 && sPos.z > 0.18f) return false;
+            if (TeamSide > 0 && sPos.z < -0.18f) return false;
+
+            // Determine local offset to choose exact biomechanical animation (Forehand vs Backhand, High vs Net Lunge)
+            Vector3 localS = transform.InverseTransformPoint(sPos);
+            bool isBackhand = localS.x < -0.18f;
+            bool nearNet = Mathf.Abs(sPos.z) < 2.25f;
+            bool isHigh = sPos.y >= 1.95f;
+            bool isLow = sPos.y < 1.15f;
+
+            ShotType actualShot = requestedShot;
+            string trigName;
+
+            if (actualShot == ShotType.Smash)
+            {
+                if (isHigh)
+                {
+                    trigName = "TrigJumpSmash";
+                    // Trigger physical upward leap!
+                    if (!IsJumping && Stamina >= 12f)
+                    {
+                        IsJumping = true;
+                        _verticalVel = 4.6f;
+                        Stamina = Mathf.Max(0f, Stamina - 10f);
+                    }
+                }
+                else
+                {
+                    // Too low to overhead smash -> fast aggressive flat drive!
+                    actualShot = ShotType.Drive;
+                    trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
+                }
+            }
+            else if (actualShot == ShotType.Drop || actualShot == ShotType.NetShot)
+            {
+                if (nearNet && sPos.y < 1.85f)
+                {
+                    actualShot = ShotType.NetShot;
+                    trigName = isBackhand ? "TrigBHNet" : "TrigFHNet";
+                    TriggerLungeToward(sPos);
+                }
+                else if (isHigh)
+                {
+                    trigName = isBackhand ? "TrigBHClear" : "TrigOverhead";
+                }
+                else
+                {
+                    trigName = isBackhand ? "TrigBHNet" : "TrigFHNet";
+                    TriggerLungeToward(sPos);
+                }
+            }
+            else if (actualShot == ShotType.Clear || actualShot == ShotType.Lift)
+            {
+                if (isLow)
+                {
+                    actualShot = ShotType.Lift;
+                    trigName = "TrigLift";
+                    TriggerLungeToward(sPos);
+                }
+                else
+                {
+                    actualShot = ShotType.Clear;
+                    trigName = isBackhand ? "TrigBHClear" : "TrigOverhead";
+                }
+            }
+            else // Drive
+            {
+                trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
+            }
+
+            // Calculate timing/positioning precision scatter (sweet spot vs stretched reach / low stamina)
+            float dist = new Vector2(sPos.x - transform.position.x, sPos.z - transform.position.z).magnitude;
+            float stretch = Mathf.Clamp01((dist - 0.65f) / 1.15f);
+            float staminaPenalty = Stamina < 25f ? 0.35f : 0f;
+            float scatter = (0.14f + stretch * 0.36f + staminaPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
+            Vector3 aimedTarget = targetOnCourt + new Vector3(Random.Range(-scatter, scatter), 0f, Random.Range(-scatter * 0.8f, scatter * 0.8f));
+
+            // Launch shuttle with aerodynamic solver
+            Vector3 launchPos = sPos;
+            if (actualShot == ShotType.Smash && isHigh) launchPos.y = Mathf.Max(sPos.y, 2.45f);
+            Vector3 launchVel = Shuttle.SolveShotVelocity(launchPos, aimedTarget, actualShot, Attributes.smashPower);
+            Shuttle.Launch(launchPos, launchVel, TeamSide, actualShot);
+
+            // Trigger biomechanical animation & swing trail
+            TriggerSwingAnim(trigName, actualShot);
+            Stamina = Mathf.Max(0f, Stamina - (actualShot == ShotType.Smash ? 6f : 2.5f));
+            return true;
+        }
+
+        public void ExecuteServe(Vector3 targetOnCourt, bool highServe)
+        {
+            ShotType st = highServe ? ShotType.ServeHigh : ShotType.ServeShort;
+            string trig = highServe ? "TrigServeHigh" : "TrigServeShort";
+            Vector3 servePos = transform.position + new Vector3(0.18f * -TeamSide, 1.05f, 0.35f * -TeamSide);
+            Vector3 vel = Shuttle.SolveShotVelocity(servePos, targetOnCourt, st, Attributes.smashPower);
+            Shuttle.Launch(servePos, vel, TeamSide, st);
+            TriggerSwingAnim(trig, st);
+        }
+
+        private void TriggerLungeToward(Vector3 targetPos)
+        {
+            Vector3 dir = targetPos - transform.position;
+            dir.y = 0f;
+            if (dir.magnitude > 0.25f)
+            {
+                _lungeVel = dir.normalized * (Attributes.moveSpeed * 1.15f);
+                _lungeTimer = 0.22f;
+            }
+        }
+
+        private void TriggerSwingAnim(string trigName, ShotType shot)
+        {
+            SwingCooldown = 0.28f;
+            IsSwinging = true;
+            if (Anim != null) Anim.SetTrigger(trigName);
+            if (RacketSwingTrail != null)
+            {
+                RacketSwingTrail.Clear();
+                RacketSwingTrail.emitting = true;
+                RacketSwingTrail.startColor = shot == ShotType.Smash ? new Color(1f, 0.5f, 0.1f, 0.75f) : new Color(0.85f, 0.96f, 1f, 0.45f);
+                _swingTrailTimer = 0.18f;
+            }
+            AudioManager.Instance?.PlayHit(shot);
+            StartCoroutine(ClearSwingFlag());
+        }
+
+        private IEnumerator ClearSwingFlag()
+        {
+            yield return new WaitForSeconds(0.26f);
+            IsSwinging = false;
+        }
+    }
+}
