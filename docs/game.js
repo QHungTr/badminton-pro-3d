@@ -965,6 +965,7 @@ class AthleteActor {
     this.rightArmBone = null;
     this.rightForeArmBone = null;
     this.rightHandBone = null;
+    this.leftHandBone = null;
     this.spine1Bone = null;
     this.fingerBones = [];
     this.thumbBones = [];
@@ -986,6 +987,7 @@ class AthleteActor {
       if (b.name === 'RightArm') this.rightArmBone = b;
       else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
+      else if (b.name === 'LeftHand') this.leftHandBone = b;
       else if (b.name === 'Spine1') this.spine1Bone = b;
       else if (b.name === 'Head') { headBone = b; this.headBone = b; }
       else if (FINGER_RE.test(b.name)) {
@@ -1704,6 +1706,8 @@ class BadmintonGame {
     this.hitStopScale = 0.04;
     this.crowdCheerTimer = 0;
     this.umpireHead = null;
+    this.umpireRightArm = null;
+    this.umpireToss = null;
     this.officialMixers = [];
     this.crowdData = null;
     this.queuedShot = null;
@@ -1914,7 +1918,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=19';
+    const V = '?v=21';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -1952,7 +1956,7 @@ class BadmintonGame {
     this.scene.add(arena);
     this.buildStadiumOfficialsAndCrowd();
 
-    // High-visibility luminous snow-white feather shuttlecock (wrap inner +Y cork model rotated +90° X so cork nose points straight along +Z for lookAt!)
+    // Realistic Tournament Feather Shuttlecock: matte warm cream cork + green/gold BWF band + pearl-white feathers!
     this.shuttleObj = new THREE.Group();
     const shuttleInner = this.assets.shuttle.scene;
     shuttleInner.rotation.x = Math.PI / 2;
@@ -1960,13 +1964,36 @@ class BadmintonGame {
     shuttleInner.traverse(o => {
       if (o.isMesh && o.material) {
         o.material = o.material.clone();
-        o.material.emissive = new THREE.Color(0x64748b);
-        o.material.emissiveIntensity = 0.65;
-        o.material.roughness = 0.45;
+        const mn = (o.name + ' ' + (o.material.name || '')).toLowerCase();
+        if (mn.includes('cork')) {
+          o.material.color = new THREE.Color(0xf0dfc0);
+          o.material.roughness = 0.80;
+          o.material.metalness = 0.0;
+          o.material.emissive = new THREE.Color(0x554433);
+          o.material.emissiveIntensity = 0.22;
+        } else {
+          o.material.color = new THREE.Color(0xfbfdff);
+          o.material.roughness = 0.72;
+          o.material.metalness = 0.0;
+          o.material.emissive = new THREE.Color(0x94a3b8);
+          o.material.emissiveIntensity = 0.36;
+        }
       }
     });
-    this.shuttleObj.add(shuttleInner);
+    // Classic BWF emerald-gold tape band around the cork waist
+    const tapeBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.008, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.48, metalness: 0.15, emissive: 0x042f2e, emissiveIntensity: 0.25 })
+    );
+    tapeBand.rotation.x = Math.PI / 2;
+    tapeBand.position.z = -0.016;
+    this.shuttleObj.add(shuttleInner, tapeBand);
     this.scene.add(this.shuttleObj);
+
+    // Separate visual shuttle used when Chair Umpire tosses a fresh shuttlecock to the player!
+    this.tossShuttleObj = this.shuttleObj.clone();
+    this.tossShuttleObj.visible = false;
+    this.scene.add(this.tossShuttleObj);
 
     this.applyArenaTheme(this.arenaThemeIdx);
 
@@ -2010,18 +2037,22 @@ class BadmintonGame {
       this.officialMixers.push(mixer);
       officialsGroup.add(model);
       if (trackHead) {
-        let head = null;
-        model.traverse(b => { if (b.isBone && b.name === 'Head') head = b; });
+        let head = null, rArm = null;
+        model.traverse(b => {
+          if (b.isBone && b.name === 'Head') head = b;
+          else if (b.isBone && b.name === 'RightArm') rArm = b;
+        });
+        this.umpireRightArm = rArm;
         return head;
       }
       return null;
     };
 
-    // 1. Chair Umpire seated on high chair seat Cube.005 (-3.85, 1.93, 0) facing court (+X)
-    this.umpireHead = spawnOfficial(-3.85, 1.88, 0.0, Math.PI / 2, 'SeatedOfficial', true);
-    // 2. Service Judge seated on low judge chair Cube.007 (+3.85, 0.58, 0) facing court (-X)
-    spawnOfficial(3.85, 0.53, 0.0, -Math.PI / 2, 'SeatedOfficial', false);
-    // 3. Two Baseline Line Judges standing behind opponent baseline (real human silhouettes!)
+    // 1. Chair Umpire seated FLUSH on high chair seat Cube.005 (1.93m - 0.52m pelvis height = 1.41m!)
+    this.umpireHead = spawnOfficial(-3.85, 1.41, 0.0, Math.PI / 2, 'SeatedOfficial', true);
+    // 2. Service Judge seated FLUSH on low judge chair Cube.007 (0.58m - 0.52m pelvis height = 0.06m!)
+    spawnOfficial(3.85, 0.06, 0.0, -Math.PI / 2, 'SeatedOfficial', false);
+    // 3. Two Baseline Line Judges standing firmly on floor (y = 0.00m) behind opponent baseline!
     spawnOfficial(-2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     spawnOfficial(2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     this.scene.add(officialsGroup);
@@ -2039,24 +2070,26 @@ class BadmintonGame {
     if (!bodyGeo || !headGeo || !hairGeo) return;
 
     const seats = [];
-    // Left & Right Side Stands
+    // NOTE: Spectator_Seated.glb faces -Z at rotY = 0 (Blender +Y -> Three.js -Z)!
+    // Left & Right Side Stands (facing straight INWARD toward the court!)
     for (const side of [-1, 1]) {
       for (let row = 0; row < 5; row++) {
         const x = side * (7.95 + row * 0.68);
         const y = 0.62 + row * 0.88;
         for (let z = -8.5; z <= 9.5; z += 0.92) {
           if (Math.random() < 0.14) continue;
-          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.22, rotY: side < 0 ? Math.PI / 2 : -Math.PI / 2, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
+          // side = -1 (left) faces +X (-PI/2); side = +1 (right) faces -X (+PI/2)
+          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.22, rotY: side < 0 ? -Math.PI / 2 : Math.PI / 2, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
         }
       }
     }
-    // Far Arena Stand behind Opponent court (+Z = 11.4..14.6)
+    // Far Arena Stand behind Opponent court (+Z = 11.4..14.6, rotY = 0 faces -Z toward court!)
     for (let row = 0; row < 5; row++) {
       const z = 11.5 + row * 0.82;
       const y = 0.56 + row * 0.82;
       for (let x = -9.2; x <= 9.2; x += 0.86) {
         if (Math.random() < 0.12) continue;
-        seats.push({ x: x + (Math.random() - 0.5) * 0.18, y, z, rotY: Math.PI, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
+        seats.push({ x: x + (Math.random() - 0.5) * 0.18, y, z, rotY: 0, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
       }
     }
 
@@ -2498,14 +2531,30 @@ class BadmintonGame {
   }
 
   replaceShuttlecock(allowDuringPause = false) {
-    if (this.isRallyActive && !allowDuringPause) {
-      this.showToast('Chờ hết pha cầu hoặc mở Tạm dừng để đổi cầu mới!');
+    // Official BWF Shuttle Change Rule:
+    // Allowed ONLY between points when wear <= 50% (OR emergency swap anytime when utterly wrecked <= 10%!)
+    if (this.shuttleWear > 50 && !allowDuringPause) {
+      this.showToast(`Cầu còn tốt (${Math.round(this.shuttleWear)}%)! Chỉ được xin đổi khi cầu ≤ 50%.`);
+      return;
+    }
+    if (this.isRallyActive && this.shuttleWear > 10 && !allowDuringPause) {
+      this.showToast('Chờ hết pha cầu (điểm xong) mới được đổi cầu mới!');
       return;
     }
     this.shuttleWear = 100;
     this.sound.play('win', 0.65);
-    this.showBanner('ĐÃ ĐỔI CẦU LÔNG VŨ MỚI • ĐỘ CHUẨN 100%!', '#35f5c6');
-    this.showToast('Độ bền cầu: 100% • Đã khôi phục độ chính xác đường cầu!');
+    this.showBanner('TRỌNG TÀI ĐỒNG Ý ĐỔI CẦU MỚI (100%)!', '#35f5c6');
+    this.showToast('Trọng tài chính đang tung cầu lông vũ mới cho bạn...');
+    // Trigger 3D Chair Umpire arm raise + parabolic shuttle toss from umpire chair to server!
+    if (this.human && this.tossShuttleObj) {
+      this.umpireToss = {
+        elapsed: 0,
+        dur: 0.85,
+        start: new THREE.Vector3(-3.55, 2.58, 0.0),
+        end: new THREE.Vector3(this.human.root.position.x + 0.12, 1.05, this.human.root.position.z + 0.25)
+      };
+      this.tossShuttleObj.visible = true;
+    }
   }
 
   refreshSettingsUI() {
@@ -3934,6 +3983,25 @@ class BadmintonGame {
       const yaw = THREE.MathUtils.clamp(Math.atan2(this.shuttlePos.z, 3.85 + this.shuttlePos.x), -0.65, 0.65);
       this.umpireHead.rotation.y = THREE.MathUtils.lerp(this.umpireHead.rotation.y, -yaw, 6 * rawDt);
     }
+    // Animate Chair Umpire arm raise + fresh shuttlecock toss arc when swapping shuttle!
+    if (this.umpireToss) {
+      this.umpireToss.elapsed += rawDt;
+      const t = Math.min(1, this.umpireToss.elapsed / this.umpireToss.dur);
+      if (this.umpireRightArm) {
+        const lift = Math.sin(Math.min(1, t * 2.2) * Math.PI) * 1.15;
+        this.umpireRightArm.rotation.x -= lift;
+      }
+      if (this.tossShuttleObj) {
+        this.tossShuttleObj.position.lerpVectors(this.umpireToss.start, this.umpireToss.end, t);
+        this.tossShuttleObj.position.y += Math.sin(t * Math.PI) * 1.35;
+        this.tossShuttleObj.rotation.y += rawDt * 8;
+        this.tossShuttleObj.rotation.x = -0.6 + t * 1.4;
+      }
+      if (t >= 1) {
+        this.umpireToss = null;
+        if (this.tossShuttleObj) this.tossShuttleObj.visible = false;
+      }
+    }
     if (this.crowdData && this.crowdCheerTimer > 0) {
       this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - rawDt);
       const { bodyInst, headInst, hairInst, seats, dummy } = this.crowdData;
@@ -4164,8 +4232,18 @@ class BadmintonGame {
       }
 
       if (this.waitingPlayerServe) {
-        // Keep held shuttle synced below waist (1.02m) in front of server & warn if stepping onto service line!
-        this.shuttlePos.set(this.human.root.position.x - 0.16, 1.02, this.human.root.position.z + 0.30);
+        // Hold shuttlecock right inside the server's LEFT hand (below waist BWF rule)!
+        if (this.human.leftHandBone) {
+          this.human.root.updateMatrixWorld(true);
+          this.human.leftHandBone.getWorldPosition(this.shuttlePos);
+          this.shuttlePos.y = Math.min(this.shuttlePos.y + 0.04, 1.05);
+          this.shuttlePos.z += 0.06;
+        } else {
+          this.shuttlePos.set(this.human.root.position.x + 0.14, 1.02, this.human.root.position.z + 0.28);
+        }
+        // Hold gentle serve-ready pose while waiting to serve
+        this.human.playUpperAnim('ServeShort', 0.12, 0.15);
+        this.shuttleObj.rotation.set(-Math.PI / 2, 0, 0);
         const doubles = this.mode === 'Doubles';
         const rightBox = doubles && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
         const maxW = doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
@@ -4187,11 +4265,12 @@ class BadmintonGame {
       shFill.style.width = `${this.shuttleWear}%`;
       shFill.classList.toggle('warn-shuttle', this.shuttleWear < 65 && this.shuttleWear >= 40);
       shFill.classList.toggle('worn-shuttle', this.shuttleWear < 40);
-      document.getElementById('shuttle-pct').textContent = this.shuttleWear < 65 ? `${Math.round(this.shuttleWear)}% (NÁT)` : `${Math.round(this.shuttleWear)}%`;
+      document.getElementById('shuttle-pct').textContent = this.shuttleWear <= 10 ? `${Math.round(this.shuttleWear)}% (HỎNG)` : (this.shuttleWear <= 50 ? `${Math.round(this.shuttleWear)}% (NÁT)` : `${Math.round(this.shuttleWear)}%`);
       const swapBtn = document.getElementById('btn-change-shuttle');
-      const needSwap = (!this.isRallyActive && this.shuttleWear < 78);
+      // Show change shuttle button when point ended & wear <= 50%, OR emergency swap when <= 10%!
+      const needSwap = ((!this.isRallyActive && this.shuttleWear <= 50) || this.shuttleWear <= 10);
       swapBtn.style.display = needSwap ? 'inline-block' : 'none';
-      swapBtn.classList.toggle('pulse-shuttle', needSwap && this.shuttleWear < 65);
+      swapBtn.classList.toggle('pulse-shuttle', needSwap);
 
       const ring = document.getElementById('timing-ring');
       const canHit = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== -1 &&
