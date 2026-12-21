@@ -520,10 +520,20 @@ namespace BadmintonPro
         private void UpdateJoy(PointerEventData pd)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_joyBg, pd.position, pd.pressEventCamera, out Vector2 local);
-            float maxR = 95f;
+            float maxR = 100f;
             Vector2 clamped = Vector2.ClampMagnitude(local, maxR);
             _joyKnob.anchoredPosition = clamped;
-            Match?.SetMoveJoystick(clamped / maxR);
+            float rawMag = clamped.magnitude / maxR;
+            const float deadzone = 0.12f;
+            if (rawMag <= deadzone)
+            {
+                Match?.SetMoveJoystick(Vector2.zero);
+            }
+            else
+            {
+                float curved = Mathf.Pow((rawMag - deadzone) / (1f - deadzone), 1.35f);
+                Match?.SetMoveJoystick(clamped.normalized * curved);
+            }
         }
 
         private void StartPlay(GameMode mode, AIDifficulty diff, int tourIdx = 0, TrainingType trainType = TrainingType.SmashTarget)

@@ -82,7 +82,7 @@ namespace BadmintonPro
             float racketPrecisionBonus = RacketTier * 0.05f;
             return new PlayerAttributes
             {
-                moveSpeed = 5.45f + (SpeedLevel - 1) * 0.19f,
+                moveSpeed = 4.45f + (SpeedLevel - 1) * 0.15f,
                 smashPower = 0.96f + (SmashLevel - 1) * 0.035f + racketPowerBonus,
                 netPrecision = 0.95f + (NetLevel - 1) * 0.05f + racketPrecisionBonus,
                 maxStamina = 100f + (StaminaLevel - 1) * 10f

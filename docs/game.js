@@ -92,7 +92,7 @@ const Save = {
   getAttributes() {
     const rt = RACKET_TIERS[this.racketTier];
     return {
-      moveSpeed: 5.75 + (this.getStat('speed') - 1) * 0.20,
+      moveSpeed: 4.45 + (this.getStat('speed') - 1) * 0.14,
       smashPower: 0.98 + (this.getStat('smash') - 1) * 0.038 + rt.powerBonus,
       netPrecision: 0.98 + (this.getStat('net') - 1) * 0.05 + rt.precBonus,
       backhandPower: 0.96 + (this.getStat('backhand') - 1) * 0.045,
@@ -293,7 +293,27 @@ class AthleteActor {
 
     this.mixer = new THREE.AnimationMixer(this.root);
     this.actions = {};
-    for (const clip of gltfAsset.animations) {
+    const IN_PLACE_CLIPS = new Set(['RunForward', 'RunBackward', 'StrafeLeft', 'StrafeRight', 'Celebrate']);
+    for (const rawClip of gltfAsset.animations) {
+      let clip = rawClip;
+      if (IN_PLACE_CLIPS.has(rawClip.name)) {
+        // Strip baked mocap root-motion horizontal drift (X/Y was 300-530cm off-center, causing teleport!)
+        clip = rawClip.clone();
+        for (const tr of clip.tracks) {
+          if (tr.name === 'Hips.position' || tr.name.endsWith('Hips.position')) {
+            const vals = tr.values;
+            let sumZ = 0;
+            const n = vals.length / 3;
+            for (let i = 0; i < vals.length; i += 3) sumZ += vals[i + 2];
+            const avgZ = n > 0 ? sumZ / n : -95.5;
+            for (let i = 0; i < vals.length; i += 3) {
+              vals[i] = 0.0;                           // Lock horizontal X to root center
+              vals[i + 1] = 0.8;                       // Lock horizontal Y to root center
+              vals[i + 2] = -95.5 + (vals[i + 2] - avgZ); // Keep natural vertical run bob at floor height
+            }
+          }
+        }
+      }
       const act = this.mixer.clipAction(clip);
       const isLoop = clip.name === 'ReadyIdle' || clip.name.startsWith('Run') || clip.name.startsWith('Strafe');
       act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce);
@@ -374,8 +394,8 @@ class AthleteActor {
       targetVz = this.lungeVel.z;
     }
 
-    // Crisp responsive acceleration & immediate stop when keys released (zero ice-skating!)
-    const accel = (this.moveInput.lengthSq() > 0.01) ? 18 : 24;
+    // Smooth athletic footwork acceleration & crisp stop when released (zero teleport, zero ice-skating!)
+    const accel = (this.moveInput.lengthSq() > 0.01) ? 12 : 20;
     this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, Math.min(1, accel * dt));
     this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, Math.min(1, accel * dt));
 
@@ -738,7 +758,7 @@ class BadmintonGame {
       btn.addEventListener('pointercancel', release);
     });
 
-    // Touch Joystick (Screen-relative: Right = +X, Up = +Y)
+    // Touch Joystick (Screen-relative: Right = +X, Up = +Y, with deadzone & smooth analog curve)
     const jZone = $('joystick-zone');
     const jBg = $('joystick-bg');
     const jKnob = $('joystick-knob');
@@ -747,14 +767,23 @@ class BadmintonGame {
       const r = jBg.getBoundingClientRect();
       const dx = cx - (r.left + r.width / 2);
       const dy = cy - (r.top + r.height / 2);
-      const maxR = 48;
+      const maxR = 54;
       const dist = Math.hypot(dx, dy);
-      const s = dist > maxR ? maxR / dist : 1;
-      jKnob.style.transform = `translate(${dx * s}px, ${dy * s}px)`;
-      this.joystickVec.set((dx * s) / maxR, -(dy * s) / maxR);
+      const clampedDist = Math.min(dist, maxR);
+      const nx = dist > 0.001 ? dx / dist : 0;
+      const ny = dist > 0.001 ? dy / dist : 0;
+      jKnob.style.transform = `translate(${nx * clampedDist}px, ${ny * clampedDist}px)`;
+      const rawMag = clampedDist / maxR;
+      const deadzone = 0.12;
+      if (rawMag <= deadzone) {
+        this.joystickVec.set(0, 0);
+      } else {
+        const curved = Math.pow((rawMag - deadzone) / (1 - deadzone), 1.35);
+        this.joystickVec.set(nx * curved, -ny * curved);
+      }
     };
-    jZone.addEventListener('pointerdown', e => { jPid = e.pointerId; jZone.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
-    jZone.addEventListener('pointermove', e => { if (jPid === e.pointerId) updateJoy(e.clientX, e.clientY); });
+    jZone.addEventListener('pointerdown', e => { e.preventDefault(); jPid = e.pointerId; jZone.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+    jZone.addEventListener('pointermove', e => { if (jPid === e.pointerId) { e.preventDefault(); updateJoy(e.clientX, e.clientY); } });
     const endJoy = e => { if (jPid === e.pointerId) { jPid = null; jKnob.style.transform = 'translate(0,0)'; this.joystickVec.set(0, 0); } };
     jZone.addEventListener('pointerup', endJoy);
     jZone.addEventListener('pointercancel', endJoy);
@@ -876,10 +905,10 @@ class BadmintonGame {
     const doubles = mode === 'Doubles';
 
     const diffStats = [
-      { moveSpeed: 4.5, smashPower: 0.88, netPrecision: 0.85, backhandPower: 0.85, maxStamina: 95 },
-      { moveSpeed: 5.5, smashPower: 1.00, netPrecision: 1.02, backhandPower: 0.98, maxStamina: 110 },
-      { moveSpeed: 6.2, smashPower: 1.12, netPrecision: 1.18, backhandPower: 1.10, maxStamina: 125 },
-      { moveSpeed: 6.8, smashPower: 1.24, netPrecision: 1.32, backhandPower: 1.22, maxStamina: 145 }
+      { moveSpeed: 3.6, smashPower: 0.88, netPrecision: 0.85, backhandPower: 0.85, maxStamina: 95 },
+      { moveSpeed: 4.3, smashPower: 1.00, netPrecision: 1.02, backhandPower: 0.98, maxStamina: 110 },
+      { moveSpeed: 4.85, smashPower: 1.12, netPrecision: 1.18, backhandPower: 1.10, maxStamina: 125 },
+      { moveSpeed: 5.35, smashPower: 1.24, netPrecision: 1.32, backhandPower: 1.22, maxStamina: 145 }
     ][diff];
 
     this.human = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, true, Save.getAttributes());
@@ -1174,13 +1203,14 @@ class BadmintonGame {
     this.launchShuttle(sPos, targetPos, actor.teamSide, shot, actor);
   }
 
-  triggerLunge(actor, sPos, mult = 1.15) {
+  triggerLunge(actor, sPos, mult = 0.98) {
     const dx = sPos.x - actor.root.position.x;
     const dz = sPos.z - actor.root.position.z;
     const len = Math.hypot(dx, dz);
-    if (len > 0.22) {
-      actor.lungeVel.set((dx / len) * actor.attrs.moveSpeed * mult, 0, (dz / len) * actor.attrs.moveSpeed * mult);
-      actor.lungeTimer = 0.22;
+    if (len > 0.25) {
+      const clampedMult = Math.min(mult, 1.18);
+      actor.lungeVel.set((dx / len) * actor.attrs.moveSpeed * clampedMult, 0, (dz / len) * actor.attrs.moveSpeed * clampedMult);
+      actor.lungeTimer = 0.17;
     }
   }
 

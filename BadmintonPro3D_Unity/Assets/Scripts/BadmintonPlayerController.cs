@@ -22,7 +22,7 @@ namespace BadmintonPro
         public ShuttlePhysics Shuttle;
 
         [Header("Movement & Reach")]
-        public float Acceleration = 24f;
+        public float Acceleration = 15f;
         public float HitReachRadius = 1.65f;
         public float HitReachHeight = 2.95f;
 
@@ -397,8 +397,8 @@ namespace BadmintonPro
             dir.y = 0f;
             if (dir.magnitude > 0.25f)
             {
-                _lungeVel = dir.normalized * (Attributes.moveSpeed * 1.15f);
-                _lungeTimer = 0.22f;
+                _lungeVel = dir.normalized * (Attributes.moveSpeed * 1.0f);
+                _lungeTimer = 0.18f;
             }
         }
 
