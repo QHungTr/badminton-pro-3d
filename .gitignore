@@ -23,3 +23,4 @@ unity_build.log
 __pycache__/
 
 mocap_videos/
+mocap_tools/

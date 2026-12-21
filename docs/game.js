@@ -430,14 +430,20 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=31';
+    const V = '?v=32';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
+      jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
       smash: 'assets/audio/sfx_smash.wav' + V,
+      smash_2: 'assets/audio/sfx_smash_2.wav' + V,
       drive: 'assets/audio/sfx_drive.wav' + V,
+      drive_2: 'assets/audio/sfx_drive_2.wav' + V,
       clear: 'assets/audio/sfx_clear.wav' + V,
+      clear_2: 'assets/audio/sfx_clear_2.wav' + V,
       backhand: 'assets/audio/sfx_backhand.wav' + V,
+      backhand_2: 'assets/audio/sfx_backhand_2.wav' + V,
       drop: 'assets/audio/sfx_drop.wav' + V,
+      drop_2: 'assets/audio/sfx_drop_2.wav' + V,
       net: 'assets/audio/sfx_net_hit.wav' + V,
       squeak: 'assets/audio/sfx_shoe_squeak.wav' + V,
       cheer: 'assets/audio/sfx_crowd_cheer.wav' + V,
@@ -445,17 +451,19 @@ class SoundBank {
       lose: 'assets/audio/sfx_point_lose.wav' + V,
       click: 'assets/audio/sfx_ui_click.wav' + V
     };
+    this.lastVariant = {};
     this.init();
     if (!this.ctx) return;
     try {
       await Promise.all(Object.entries(files).map(async ([k, url]) => {
         const res = await fetch(url);
+        if (!res.ok) return;
         const arr = await res.arrayBuffer();
         this.buffers[k] = await this.ctx.decodeAudioData(arr);
       }));
     } catch (e) { console.warn('Audio deferred:', e); }
   }
-  play(key, vol = 0.78, rate = 1.0, pan = 0, channel = 'hit') {
+  play(key, vol = 0.78, rate = 1.0, pan = 0, channel = 'hit', lowpassHz = 0) {
     if (!this.enabled || !this.ctx || !this.buffers[key]) return;
     const chMul = channel === 'court' ? this.volCourt : (channel === 'crowd' ? this.volCrowd : (channel === 'ui' ? 0.85 : this.volHit));
     const finalVol = vol * this.volMaster * chMul;
@@ -466,12 +474,21 @@ class SoundBank {
     src.playbackRate.value = rate;
     const gain = this.ctx.createGain();
     gain.gain.value = finalVol;
+    let node = src;
+    if (lowpassHz > 0 && this.ctx.createBiquadFilter) {
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = lowpassHz;
+      node.connect(lp);
+      node = lp;
+    }
+    node.connect(gain);
     if (this.ctx.createStereoPanner) {
       const panner = this.ctx.createStereoPanner();
       panner.pan.value = THREE.MathUtils.clamp(pan, -0.75, 0.75);
-      src.connect(gain).connect(panner).connect(this.ctx.destination);
+      gain.connect(panner).connect(this.ctx.destination);
     } else {
-      src.connect(gain).connect(this.ctx.destination);
+      gain.connect(this.ctx.destination);
     }
     src.start();
   }
@@ -542,22 +559,31 @@ class SoundBank {
     nSrc.connect(flt).connect(ng).connect(out);
     nSrc.start(now); nSrc.stop(now + decay * 1.2);
   }
-  playHit(shot, isBackhand = false, worldX = 0, sweetSpot = 1.0, isMenuDemo = false) {
+  playHit(shot, isBackhand = false, worldX = 0, sweetSpot = 1.0, isMenuDemo = false, worldZ = 0) {
     const pan = THREE.MathUtils.clamp(-worldX / 3.8, -0.65, 0.65);
+    const farSide = worldZ > 0.6;
+    const distMul = farSide ? 0.84 : 1.0;
+    const lpHz = farSide ? 6800 : 0;
     const demoMul = isMenuDemo ? 0.30 : 1.0;
-    const pitchBase = 0.94 + sweetSpot * 0.10 + (Math.random() - 0.5) * 0.06;
-    let key = 'clear', vol = 0.78;
-    if (shot === 'JumpSmash') { key = 'jumpsmash'; vol = 0.88; }
-    else if (shot === 'Smash') { key = isBackhand ? 'backhand' : 'smash'; vol = 0.85; }
-    else if (shot === 'Drive' || shot === 'AttackClear') { key = isBackhand ? 'backhand' : 'drive'; vol = 0.80; }
-    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { key = 'drop'; vol = 0.68; }
-    else if (isBackhand) { key = 'backhand'; vol = 0.76; }
+    const pitchBase = 0.96 + sweetSpot * 0.08 + (Math.random() - 0.5) * 0.05;
+    let base = 'clear', vol = 0.82;
+    if (shot === 'JumpSmash') { base = 'jumpsmash'; vol = 0.96; }
+    else if (shot === 'Smash') { base = isBackhand ? 'backhand' : 'smash'; vol = 0.90; }
+    else if (shot === 'Drive' || shot === 'AttackClear') { base = isBackhand ? 'backhand' : 'drive'; vol = 0.84; }
+    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { base = 'drop'; vol = 0.62; }
+    else if (isBackhand) { base = 'backhand'; vol = 0.80; }
+    const alt = base + '_2';
+    let key = base;
+    if (this.buffers[alt]) {
+      const prev = this.lastVariant ? this.lastVariant[base] : 0;
+      key = prev === 1 ? alt : base;
+      if (this.lastVariant) this.lastVariant[base] = key === base ? 1 : 2;
+    }
     if (this.buffers[key]) {
-      // Play REAL recorded HD indoor badminton acoustic WAV cleanly (NO synthetic triangle beep!)
-      this.play(key, vol * demoMul, pitchBase, pan, 'hit');
+      // Pure real recorded YouTube indoor badminton hit (multi-variation + 3D court depth filter)
+      this.play(key, vol * demoMul * distMul, pitchBase, pan, 'hit', lpHz);
     } else {
-      // Fallback synth only while WAV is still downloading
-      this.playSynthRacketHit(shot, sweetSpot, pan, demoMul * this.volMaster * this.volHit);
+      this.playSynthRacketHit(shot, sweetSpot, pan, demoMul * distMul * this.volMaster * this.volHit);
     }
   }
   playRefereeWhistle(type = 'FAULT') {
@@ -3253,7 +3279,7 @@ class BadmintonGame {
       this.human.playAnim('SplitStep', 0.05, 1.45);
     }
 
-    this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo);
+    this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo, startPos.z);
 
     if (!this.isMenuDemo && (shotType === 'JumpSmash' || shotType === 'Smash') && teamSide < 0) {
       const kmh = Math.round(vel.length() * 3.6);
