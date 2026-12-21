@@ -21,3 +21,5 @@ unity_build.log
 *.aab
 *.blend1
 __pycache__/
+
+mocap_videos/

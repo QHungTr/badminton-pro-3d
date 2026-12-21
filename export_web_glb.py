@@ -1,6 +1,8 @@
+import json
 import os
 import sys
 import bpy
+from mathutils import Vector
 
 ROOT = r"d:\Linh tinh\BadmintonPro3D"
 sys.path.append(ROOT)
@@ -8,8 +10,71 @@ import build_badminton_anims as bba
 
 UNITY_MODELS = os.path.join(ROOT, "UnityAssets", "Models")
 UNITY_ANIMS = os.path.join(ROOT, "UnityAssets", "Animations")
+MOCAP_DIR = os.path.join(ROOT, "mocap_data")
 OUT_WEB = os.path.join(ROOT, "docs", "assets")
 os.makedirs(OUT_WEB, exist_ok=True)
+
+
+def make_mocap_action(arm, clip_name, json_path):
+    """Retarget real YouTube MediaPipe 3D pose landmarks onto Wolf3D rig using zero-twist shortest-arc swings!"""
+    with open(json_path, "r", encoding="utf-8") as fp:
+        data = json.load(fp)
+    frames = data.get("frames", [])
+    if len(frames) < 8:
+        return None
+    act = bpy.data.actions.new(name=clip_name)
+    arm.animation_data.action = act
+
+    def dir_vec(f, a, b):
+        va = Vector(f[a])
+        vb = Vector(f[b])
+        d = vb - va
+        return d.normalized() if d.length > 1e-4 else Vector((0, -1, 0))
+
+    for fi, f in enumerate(frames):
+        frame_num = fi + 1
+        bba.reset_pose(arm)
+        # Keep feet grounded near court & subtle athletic lean from hip-to-shoulder vector
+        hip_mid = (Vector(f["l_hip"]) + Vector(f["r_hip"])) * 0.5
+        sh_mid = (Vector(f["l_shoulder"]) + Vector(f["r_shoulder"])) * 0.5
+        torso_d = (sh_mid - hip_mid).normalized()
+        hips = arm.pose.bones["Hips"]
+        hips.location = (0.0, -8.0, 0.0)
+        hips.keyframe_insert(data_path="location", frame=frame_num)
+
+        # Gentle torso pitch/yaw lean from real player motion
+        lean_x = max(-0.35, min(0.35, torso_d.z))
+        lean_z = max(-0.30, min(0.30, -torso_d.x))
+        for sname in ["Spine", "Spine1", "Spine2"]:
+            sp = arm.pose.bones[sname]
+            sp.rotation_mode = 'QUATERNION'
+            sp.rotation_quaternion = Vector((0, 1, 0)).rotation_difference(Vector((lean_z * 0.35, 1.0, lean_x * 0.35)).normalized())
+            sp.keyframe_insert(data_path="rotation_quaternion", frame=frame_num)
+        bpy.context.view_layer.update()
+
+        # Legs (real athlete footwork stance from MediaPipe!)
+        bba.swing_bone_to_dir(arm, "LeftUpLeg",  dir_vec(f, "l_hip", "l_knee"))
+        bba.swing_bone_to_dir(arm, "LeftLeg",    dir_vec(f, "l_knee", "l_ankle"))
+        bba.swing_bone_to_dir(arm, "RightUpLeg", dir_vec(f, "r_hip", "r_knee"))
+        bba.swing_bone_to_dir(arm, "RightLeg",   dir_vec(f, "r_knee", "r_ankle"))
+
+        # Arms with ZERO shoulder candy-wrapper twist (shortest-arc swing from T-pose!)
+        l_arm_d = dir_vec(f, "l_shoulder", "l_elbow")
+        l_fa_d  = dir_vec(f, "l_elbow", "l_wrist")
+        r_arm_d = dir_vec(f, "r_shoulder", "r_elbow")
+        r_fa_d  = dir_vec(f, "r_elbow", "r_wrist")
+
+        bba.swing_bone_to_dir(arm, "LeftArm",     l_arm_d)
+        bba.swing_bone_to_dir(arm, "LeftForeArm", l_fa_d)
+        bba.swing_bone_to_dir(arm, "RightArm",    r_arm_d)
+        bba.swing_bone_to_dir(arm, "RightForeArm", r_fa_d)
+        bba.swing_bone_to_dir(arm, "RightHand",   r_fa_d)
+        bba.set_finger_grip(arm)
+
+        # Key all posed bones
+        for pb in arm.pose.bones:
+            pb.keyframe_insert(data_path="rotation_quaternion", frame=frame_num)
+    return act
 
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -79,7 +144,13 @@ def export_animated_athlete(model_fbx, glb_name):
     }
 
     for cname, kfs in biomech_clips.items():
-        act = bba.make_action(main_arm, cname, kfs)
+        mocap_json = os.path.join(MOCAP_DIR, f"{cname}.json")
+        act = None
+        if os.path.exists(mocap_json):
+            print(f"Using REAL YouTube MediaPipe mocap for {cname}: {mocap_json}")
+            act = make_mocap_action(main_arm, cname, mocap_json)
+        if act is None:
+            act = bba.make_action(main_arm, cname, kfs)
         main_arm.animation_data.action = None
         push_nla(main_arm, cname, act)
 

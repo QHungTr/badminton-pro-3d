@@ -24,24 +24,36 @@ def basis_from_y_and_hint(y_dir, hint_dir, hint_axis='Z'):
         x = y.cross(z).normalized()
     return Matrix((x, y, z)).transposed()
 
-def set_bone_world(arm, bone_name, y_dir, hint_dir, hint_axis='Z', roll_deg=0.0):
-    """Orient pose bone so its local Y axis points along y_dir in Armature space."""
+def swing_bone_to_dir(arm, bone_name, target_dir, twist_deg=0.0):
+    """
+    Zero-candy-wrapper shortest-arc swing quaternion!
+    Rotates bone's natural local +Y direction smoothly onto target_dir in Armature space
+    WITHOUT forcing arbitrary hint_dir roll that twists/collapses shoulders & sleeves!
+    """
     pb = arm.pose.bones[bone_name]
-    desired = basis_from_y_and_hint(y_dir, hint_dir, hint_axis)
-    if abs(roll_deg) > 1e-4:
-        desired = desired @ Matrix.Rotation(math.radians(roll_deg), 3, 'Y')
+    tgt = Vector(target_dir).normalized()
     rest_rot = pb.bone.matrix_local.to_3x3()
     if pb.parent:
         parent_pose_rot = pb.parent.matrix.to_3x3()
         parent_rest_rot = pb.parent.bone.matrix_local.to_3x3()
-        rest_rel = parent_rest_rot.inverted() @ rest_rot
-        base_rot = parent_pose_rot @ rest_rel
+        base_rot = parent_pose_rot @ (parent_rest_rot.inverted() @ rest_rot)
     else:
         base_rot = rest_rot
-    q = (base_rot.inverted() @ desired).to_quaternion()
+    cur_y = base_rot.col[1].normalized()
+    # Shortest-arc swing preserves natural anatomical roll of T-pose deltoid/elbow/knee!
+    swing_q = cur_y.rotation_difference(tgt)
+    desired = swing_q.to_matrix() @ base_rot
+    if abs(twist_deg) > 1e-4:
+        desired = Matrix.Rotation(math.radians(twist_deg), 3, tgt) @ desired
     pb.rotation_mode = 'QUATERNION'
-    pb.rotation_quaternion = q
+    pb.rotation_quaternion = (base_rot.inverted() @ desired).to_quaternion()
     bpy.context.view_layer.update()
+
+
+def set_bone_world(arm, bone_name, y_dir, hint_dir=None, hint_axis='Z', roll_deg=0.0):
+    """Use shortest-arc swing (ignores destructive hint_dir roll) with safe clamped forearm/wrist twist."""
+    safe_twist = max(-22.0, min(22.0, roll_deg * 0.35))
+    swing_bone_to_dir(arm, bone_name, y_dir, twist_deg=safe_twist)
 
 def set_finger_grip(arm):
     """Graduated Pistol/Cupping badminton racket grip across ALL 4 phalanx bones (Index brace -> Pinky tight wrap + Thumb V-press)."""
