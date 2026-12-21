@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#08101f" />
   <link rel="manifest" href="manifest.json" />
   <title>Badminton Pro 3D • BWF World Tour</title>
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=28" />
   <script type="importmap">
     {
       "imports": {
@@ -248,15 +248,18 @@
       <span class="replay-pill"><span class="rec-dot"></span> REPLAY • PHA ĂN ĐIỂM</span>
       <button class="replay-skip-btn" id="btn-skip-replay">BỎ QUA ▶</button>
     </div>
-    <!-- Dynamic Curved Shot Power & Sweet-Spot Gauge (World-to-Screen next to athlete!) -->
+    <!-- Sleek Vertical Glass Test-Tube Shot Power Gauge (Easy-to-read zones + needle + live %!) -->
     <div id="power-gauge-wrap" class="power-gauge-wrap" style="display:none;">
-      <svg class="power-arc-svg" viewBox="0 0 64 128" width="46" height="92">
-        <path class="pg-track" d="M 16 116 A 56 56 0 0 1 16 12" />
-        <path class="pg-zone-weak" d="M 16 116 A 56 56 0 0 1 28 79" />
-        <path class="pg-zone-sweet" d="M 28 79 A 56 56 0 0 1 26 27" />
-        <path class="pg-zone-over" d="M 26 27 A 56 56 0 0 1 16 12" />
-        <path id="power-arc-fill" class="pg-fill" d="M 16 116 A 56 56 0 0 1 16 12" pathLength="100" />
-      </svg>
+      <div id="power-pct-lbl" class="power-pct-lbl">0%</div>
+      <div class="power-tube">
+        <div id="pg-band-over" class="pg-band pg-band-over"></div>
+        <div id="pg-band-sweet" class="pg-band pg-band-sweet"></div>
+        <div id="pg-band-weak" class="pg-band pg-band-weak"></div>
+        <div id="power-bar-fill" class="pg-bar-fill"></div>
+        <div id="power-bar-needle" class="pg-bar-needle"></div>
+        <div class="pg-glass-shine"></div>
+        <div class="pg-ticks"></div>
+      </div>
       <div id="power-zone-lbl" class="power-zone-lbl">CHUẨN</div>
     </div>
     <div id="timing-ring" class="timing-ring" style="display:none;"></div>
@@ -325,6 +328,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=27"></script>
+  <script type="module" src="game.js?v=28"></script>
 </body>
 </html>

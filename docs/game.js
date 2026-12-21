@@ -4276,14 +4276,26 @@ class BadmintonGame {
           pgWrap.style.left = `${(pHead.x * 0.5 + 0.5) * w}px`;
           pgWrap.style.top = `${(-pHead.y * 0.5 + 0.5) * h}px`;
           const p = this.powerGauge.currentPower;
-          const arc = document.getElementById('power-arc-fill');
+          const pct = Math.round(p * 100);
+          const barFill = document.getElementById('power-bar-fill');
+          const needle = document.getElementById('power-bar-needle');
+          const pctLbl = document.getElementById('power-pct-lbl');
           const lbl = document.getElementById('power-zone-lbl');
+          const bandSweet = document.getElementById('pg-band-sweet');
+          const bandOver = document.getElementById('pg-band-over');
           const sweetMax = this.human.stamina > 50 ? 0.88 : 0.78;
+          if (bandSweet) bandSweet.style.height = `${Math.round((sweetMax - 0.35) * 100)}%`;
+          if (bandOver) bandOver.style.height = `${Math.round((1.0 - sweetMax) * 100)}%`;
           const zoneCol = this.powerGauge.flashTimer > 0 ? '#ffffff' : (p < 0.35 ? '#ffd65a' : (p <= sweetMax ? '#2ef59d' : '#ff3b30'));
-          if (arc) {
-            arc.style.strokeDashoffset = `${Math.max(0, 100 - p * 100)}`;
-            arc.style.stroke = zoneCol;
+          if (barFill) {
+            barFill.style.height = `${Math.max(2, Math.min(98, pct))}%`;
+            barFill.style.background = p < 0.35
+              ? 'linear-gradient(to top, #f59e0b, #ffd65a)'
+              : (p <= sweetMax ? 'linear-gradient(to top, #10b981, #2ef59d)' : 'linear-gradient(to top, #ef4444, #ff6b6b)');
+            barFill.style.boxShadow = `0 0 12px ${zoneCol}`;
           }
+          if (needle) needle.style.bottom = `${Math.max(1, Math.min(98, pct))}%`;
+          if (pctLbl) { pctLbl.textContent = `${pct}%`; pctLbl.style.color = zoneCol; }
           if (lbl) {
             lbl.textContent = p < 0.35 ? 'NHẸ' : (p <= sweetMax ? 'CHUẨN' : 'QUÁ LỰC!');
             lbl.style.color = zoneCol;
