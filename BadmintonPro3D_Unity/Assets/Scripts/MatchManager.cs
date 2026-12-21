@@ -13,6 +13,9 @@ namespace BadmintonPro
         public Transform AimReticle;
         public Transform ImpactMarker;
         public Transform TrainingTargetRing;
+        public Transform LandingRingOuter;
+        public Transform LandingRingInner;
+        public LineRenderer ShuttleDropLine;
         public GameObject RacketPrefab;
         public GameObject[] AthletePrefabs; // 0: Male_Red, 1: Male_Blue, 2: Female_Gold, 3: Female_Teal
         public RuntimeAnimatorController PlayerAnimController;
@@ -46,7 +49,10 @@ namespace BadmintonPro
         // Input state from HUD / Keyboard
         private Vector2 _joystickMove;
         private Vector2 _aimOffset = Vector2.zero; // [-1..1] lateral, [-1..1] depth
-        private float _footworkAssist = 0f; // Default 0 so manual WASD/Joystick is 1:1 responsive
+        private float _footworkAssist = 0.68f; // Smart Move Assist (default 68% ON like Badminton 27 — 1-tap toggle in HUD!)
+        public float FootworkAssist => _footworkAssist;
+        private Renderer _landingOuterRend;
+        private Renderer _landingInnerRend;
         private Vector3 _lastImpactPos;
         private bool _lastImpactWasIn;
         private int _lastPointWinner;
@@ -77,8 +83,19 @@ namespace BadmintonPro
             if (AimReticle != null) AimReticle.gameObject.SetActive(false);
             if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
             if (TrainingTargetRing != null) TrainingTargetRing.gameObject.SetActive(false);
+            if (LandingRingOuter != null)
+            {
+                _landingOuterRend = LandingRingOuter.GetComponent<Renderer>();
+                LandingRingOuter.gameObject.SetActive(false);
+            }
+            if (LandingRingInner != null)
+            {
+                _landingInnerRend = LandingRingInner.GetComponent<Renderer>();
+                LandingRingInner.gameObject.SetActive(false);
+            }
+            if (ShuttleDropLine != null) ShuttleDropLine.enabled = false;
 
-            _footworkAssist = PlayerPrefs.GetFloat("FootworkAssist", 0f);
+            _footworkAssist = PlayerPrefs.GetFloat("FootworkAssistV2", 0.68f);
         }
 
         public void SetMoveJoystick(Vector2 dir) => _joystickMove = dir;
@@ -86,7 +103,14 @@ namespace BadmintonPro
         public void SetFootworkAssist(float val)
         {
             _footworkAssist = Mathf.Clamp01(val);
-            PlayerPrefs.SetFloat("FootworkAssist", _footworkAssist);
+            PlayerPrefs.SetFloat("FootworkAssistV2", _footworkAssist);
+        }
+        public float CycleFootworkAssist()
+        {
+            if (_footworkAssist <= 0.05f) SetFootworkAssist(0.68f);
+            else if (_footworkAssist < 0.85f) SetFootworkAssist(0.95f);
+            else SetFootworkAssist(0f);
+            return _footworkAssist;
         }
 
         public int KnockoutRound { get; private set; } = 0; // 0: QF, 1: SF, 2: Final
@@ -112,6 +136,9 @@ namespace BadmintonPro
             if (AimReticle != null) AimReticle.gameObject.SetActive(false);
             if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
             if (TrainingTargetRing != null) TrainingTargetRing.gameObject.SetActive(false);
+            if (LandingRingOuter != null) LandingRingOuter.gameObject.SetActive(false);
+            if (LandingRingInner != null) LandingRingInner.gameObject.SetActive(false);
+            if (ShuttleDropLine != null) ShuttleDropLine.enabled = false;
             if (CamCtrl != null) { CamCtrl.IsMenuCinematic = true; CamCtrl.Shuttle = Shuttle; }
 
             IsRallyActive = true;
@@ -361,17 +388,92 @@ namespace BadmintonPro
             Vector2 move2D = (_joystickMove.sqrMagnitude > 0.02f) ? _joystickMove : kb;
             Vector3 moveDir = new Vector3(move2D.x, 0f, move2D.y);
 
-            // Smart footwork assist: ONLY helps gently when user is NOT actively steering (never fights WASD/Joystick!)
-            if (IsRallyActive && Shuttle.IsInFlight && Shuttle.LastHitterTeam > 0 && _footworkAssist > 0.05f && moveDir.sqrMagnitude < 0.05f)
+            // Predict incoming shuttle landing for visual Landing Marker (Pure Badminton / Badminton 27 style) & Smart Move Assist!
+            bool showLanding = false;
+            Vector3 predLand = Vector3.zero;
+            float timeToLand = 0f;
+            if (IsRallyActive && Shuttle.IsInFlight && Shuttle.LastHitterTeam > 0)
             {
-                Vector3 pred = Shuttle.PredictLanding(out _);
-                if (pred.z < 0.1f)
+                predLand = Shuttle.PredictLanding(out timeToLand);
+                if (predLand.z < 0.25f)
                 {
-                    Vector3 toPred = new Vector3(pred.x - HumanPlayer.transform.position.x, 0f, pred.z - HumanPlayer.transform.position.z);
-                    if (toPred.magnitude > 0.45f)
+                    showLanding = true;
+                    bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
+                    bool willBeIn = CourtConstants.IsInBounds(predLand, doubles, 0.04f);
+                    float distToLand = Vector2.Distance(
+                        new Vector2(predLand.x, predLand.z),
+                        new Vector2(HumanPlayer.transform.position.x, HumanPlayer.transform.position.z));
+                    bool inReach = distToLand <= 1.25f;
+
+                    Color c = !willBeIn
+                        ? new Color(1f, 0.30f, 0.30f, 0.85f)
+                        : (inReach ? new Color(0.18f, 0.96f, 0.62f, 0.92f) : new Color(1f, 0.84f, 0.32f, 0.92f));
+
+                    if (LandingRingOuter != null)
                     {
-                        moveDir = toPred.normalized * (_footworkAssist * 0.72f);
+                        LandingRingOuter.gameObject.SetActive(true);
+                        LandingRingOuter.position = new Vector3(predLand.x, 0.022f, predLand.z);
+                        float pulse = 1.0f + Mathf.Sin(Time.time * 10f) * 0.06f;
+                        LandingRingOuter.localScale = new Vector3(1.08f * pulse, 0.004f, 1.08f * pulse);
+                        if (_landingOuterRend != null) _landingOuterRend.sharedMaterial.color = c;
                     }
+                    if (LandingRingInner != null)
+                    {
+                        LandingRingInner.gameObject.SetActive(true);
+                        LandingRingInner.position = new Vector3(predLand.x, 0.026f, predLand.z);
+                        float shrink = Mathf.Clamp(timeToLand / 1.15f, 0.16f, 1.0f);
+                        LandingRingInner.localScale = new Vector3(0.95f * shrink, 0.005f, 0.95f * shrink);
+                        if (_landingInnerRend != null) _landingInnerRend.sharedMaterial.color = Color.white;
+                    }
+                }
+            }
+            if (!showLanding)
+            {
+                if (LandingRingOuter != null && LandingRingOuter.gameObject.activeSelf) LandingRingOuter.gameObject.SetActive(false);
+                if (LandingRingInner != null && LandingRingInner.gameObject.activeSelf) LandingRingInner.gameObject.SetActive(false);
+            }
+
+            if (ShuttleDropLine != null)
+            {
+                bool showLine = IsRallyActive && Shuttle.IsInFlight && Shuttle.transform.position.y > 0.25f;
+                ShuttleDropLine.enabled = showLine;
+                if (showLine)
+                {
+                    Vector3 sp = Shuttle.transform.position;
+                    ShuttleDropLine.SetPosition(0, new Vector3(sp.x, 0.02f, sp.z));
+                    ShuttleDropLine.SetPosition(1, sp);
+                }
+            }
+
+            // Smart Move Assist: smoothly guides player to sweet-spot behind landing dot & recovers to Center Base,
+            // while NEVER fighting manual steering!
+            if (IsRallyActive && !IsWaitingForPlayerServe && _footworkAssist > 0.05f)
+            {
+                bool hasManual = moveDir.sqrMagnitude > 0.02f;
+                if (showLanding)
+                {
+                    Vector3 idealPos = new Vector3(predLand.x - 0.14f, 0f, Mathf.Clamp(predLand.z - 0.24f, -7.1f, -0.65f));
+                    Vector3 toPred = new Vector3(idealPos.x - HumanPlayer.transform.position.x, 0f, idealPos.z - HumanPlayer.transform.position.z);
+                    float d = toPred.magnitude;
+                    if (d > 0.34f)
+                    {
+                        Vector3 assistDir = toPred / d;
+                        float ramp = Mathf.Clamp((d - 0.34f) / 0.85f, 0.35f, 1.0f);
+                        if (!hasManual)
+                        {
+                            moveDir = assistDir * (_footworkAssist * ramp);
+                        }
+                        else if (Vector3.Dot(moveDir.normalized, assistDir) > 0.25f)
+                        {
+                            moveDir = Vector3.Lerp(moveDir, assistDir, 0.24f * _footworkAssist);
+                        }
+                    }
+                }
+                else if (!hasManual && Shuttle.IsInFlight && Shuttle.LastHitterTeam < 0)
+                {
+                    Vector3 toBase = new Vector3(0f - HumanPlayer.transform.position.x, 0f, -3.35f - HumanPlayer.transform.position.z);
+                    if (toBase.magnitude > 0.45f)
+                        moveDir = toBase.normalized * Mathf.Min(0.62f, _footworkAssist * 0.72f);
                 }
             }
 

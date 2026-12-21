@@ -324,6 +324,30 @@ html, body {
   color: #eef5ff; font-weight: 800; font-size: 12px; cursor: pointer;
 }
 .util-btn.accent { background: rgba(16, 136, 178, 0.92); border-color: rgba(100,230,255,0.5); }
+.util-btn.assist-on { background: rgba(14, 152, 108, 0.90); border-color: rgba(53, 245, 198, 0.65); color: #fff; }
+.util-btn.fs-active { background: rgba(240, 156, 20, 0.90); border-color: #ffd65a; color: #fff; }
+
+.toast-msg {
+  position: fixed;
+  bottom: calc(20px + var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(10, 20, 38, 0.94);
+  border: 1px solid rgba(53, 245, 198, 0.55);
+  color: #e8f6ff;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  display: none;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* FLOATING BROADCAST CALLOUTS */
 .umpire-call {

@@ -1,0 +1,9 @@
+{
+  "name": "Badminton Pro 3D",
+  "short_name": "Badminton Pro",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "background_color": "#08101f",
+  "theme_color": "#08101f",
+  "orientation": "any"
+}

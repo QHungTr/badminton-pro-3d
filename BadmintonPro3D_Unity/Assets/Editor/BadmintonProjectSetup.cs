@@ -414,6 +414,18 @@ namespace BadmintonPro.Editor
             var aimRet = MakeRing("AimReticle", new Color(0.2f, 0.95f, 0.78f, 0.65f), 0.55f);
             var impMark = MakeRing("ImpactMarker", new Color(1f, 0.3f, 0.2f, 0.9f), 0.32f);
             var trainRing = MakeRing("TrainingTargetRing", new Color(1f, 0.85f, 0.1f, 0.8f), 1.35f);
+            var landOuter = MakeRing("LandingRingOuter", new Color(1f, 0.84f, 0.32f, 0.9f), 1.08f);
+            var landInner = MakeRing("LandingRingInner", new Color(1f, 1f, 1f, 0.95f), 0.55f);
+
+            var dropLineGo = new GameObject("ShuttleDropLine");
+            var dropLine = dropLineGo.AddComponent<LineRenderer>();
+            dropLine.positionCount = 2;
+            dropLine.startWidth = 0.022f;
+            dropLine.endWidth = 0.012f;
+            dropLine.material = new Material(Shader.Find("Sprites/Default"));
+            dropLine.startColor = new Color(0.21f, 0.96f, 0.78f, 0.55f);
+            dropLine.endColor = new Color(0.21f, 0.96f, 0.78f, 0.12f);
+            dropLine.enabled = false;
 
             // 6. AudioManager
             var audioGo = new GameObject("AudioManager");
@@ -440,6 +452,9 @@ namespace BadmintonPro.Editor
             mm.AimReticle = aimRet.transform;
             mm.ImpactMarker = impMark.transform;
             mm.TrainingTargetRing = trainRing.transform;
+            mm.LandingRingOuter = landOuter.transform;
+            mm.LandingRingInner = landInner.transform;
+            mm.ShuttleDropLine = dropLine;
             mm.RacketPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/ProRacket.fbx");
             mm.PlayerAnimController = ac;
             mm.AthletePrefabs = new[] {

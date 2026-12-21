@@ -34,7 +34,7 @@ namespace BadmintonPro
         // HUD elements
         private Text _scorePlayerTxt, _scoreOppTxt, _setsTxt, _shuttleCondTxt, _bannerTxt, _smashSpeedTxt;
         private Image _staminaFill, _shuttleBarFill, _timingRing;
-        private Button _challengeBtn, _changeShuttleBtn;
+        private Button _challengeBtn, _changeShuttleBtn, _assistHudBtn;
         private Text _endTitleTxt, _endDetailTxt;
         private Text _coinsTxt, _rankTxt;
 
@@ -350,11 +350,14 @@ namespace BadmintonPro
                 if (CamCtrl != null)
                     CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
             }, 26);
-            CreateButton(_settingsPanel.transform, "HỖ TRỢ BƯỚC CHÂN: BẬT / TẮT (MẶC ĐỊNH TẮT)", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(680, 85), () =>
+            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(680, 85), () =>
             {
-                float cur = PlayerPrefs.GetFloat("FootworkAssist", 0f);
-                Match?.SetFootworkAssist(cur > 0.2f ? 0f : 0.65f);
-            }, 24);
+                if (Match != null)
+                {
+                    Match.CycleFootworkAssist();
+                    RefreshAssistButton();
+                }
+            }, 22);
 
             _settingsPanel.SetActive(false);
         }
@@ -416,14 +419,22 @@ namespace BadmintonPro
             _shuttleBarFill.color = new Color(0.32f, 0.88f, 1f);
             _shuttleBarFill.type = Image.Type.Filled; _shuttleBarFill.fillMethod = Image.FillMethod.Horizontal;
 
-            // Compact Top-Right Utility Pills
+            // Compact Top-Right Utility Pills (including 1-tap Move Assist toggle!)
             CreateButton(_hudPanel.transform, "MENU", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-68, -42), new Vector2(104, 48), ShowMenu, 20);
-            CreateButton(_hudPanel.transform, "CAM", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-182, -42), new Vector2(96, 48), () =>
+            CreateButton(_hudPanel.transform, "CAM", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-180, -42), new Vector2(92, 48), () =>
             {
                 if (CamCtrl != null)
                     CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
             }, 20);
-            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-315, -42), new Vector2(142, 48), () => Match?.RequestShuttleChange(), 20);
+            _assistHudBtn = CreateButton(_hudPanel.transform, "ASSIST: ON", new Color(0.08f, 0.60f, 0.42f, 0.90f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-315, -42), new Vector2(152, 48), () =>
+            {
+                if (Match != null)
+                {
+                    Match.CycleFootworkAssist();
+                    RefreshAssistButton();
+                }
+            }, 18);
+            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-470, -42), new Vector2(132, 48), () => Match?.RequestShuttleChange(), 20);
             _challengeBtn = CreateButton(_hudPanel.transform, "HAWK-EYE CHALLENGE", new Color(0.92f, 0.50f, 0.12f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(310, 68), () => Match?.TriggerHawkEyeChallenge(), 24);
 
             _bannerTxt = CreateText(_hudPanel.transform, "", 40, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(1450, 70));
@@ -604,7 +615,31 @@ namespace BadmintonPro
             _endPanel.SetActive(false);
             _hudPanel.SetActive(true);
             Match?.StartGame(mode, diff, tourIdx, trainType);
+            RefreshAssistButton();
             RefreshHUD();
+        }
+
+        private void RefreshAssistButton()
+        {
+            if (_assistHudBtn == null || Match == null) return;
+            float a = Match.FootworkAssist;
+            var txt = _assistHudBtn.GetComponentInChildren<Text>();
+            var img = _assistHudBtn.GetComponent<Image>();
+            if (a <= 0.05f)
+            {
+                if (txt != null) txt.text = "ASSIST: OFF";
+                if (img != null) img.color = new Color(0.16f, 0.20f, 0.28f, 0.85f);
+            }
+            else if (a > 0.85f)
+            {
+                if (txt != null) txt.text = "ASSIST: MAX";
+                if (img != null) img.color = new Color(0.12f, 0.72f, 0.48f, 0.95f);
+            }
+            else
+            {
+                if (txt != null) txt.text = "ASSIST: ON";
+                if (img != null) img.color = new Color(0.08f, 0.60f, 0.42f, 0.90f);
+            }
         }
 
         public void ShowMenu()

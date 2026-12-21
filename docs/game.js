@@ -503,7 +503,8 @@ class BadmintonGame {
     this.joystickVec = new THREE.Vector2();
     this.dragAimBias = new THREE.Vector2();
     this.camPreset = +(localStorage.getItem('bp_cam') ?? 0);
-    this.footworkAssist = +(localStorage.getItem('bp_assist') ?? 0);
+    // Smart Move Assist (default ON at 0.68 like Badminton 27 / Pure Badminton assist — toggleable 1-tap in HUD!)
+    this.footworkAssist = +(localStorage.getItem('bp_assist_v2') ?? 0.68);
     this.hawkEyeActive = false;
     this.shakeTimer = 0;
     this.viewAspect = 16 / 9;
@@ -616,6 +617,45 @@ class BadmintonGame {
     this.trainingRing.visible = false;
     this.scene.add(this.trainingRing);
 
+    // INCOMING SHUTTLE LANDING INDICATOR (Pure Badminton / Badminton 27 style:
+    // Outer sweet-spot ring + shrinking countdown timer ring + bright center bullseye + vertical height guide!)
+    this.landingGroup = new THREE.Group();
+    this.landingOuterMat = new THREE.MeshBasicMaterial({ color: 0xffd65a, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
+    this.landingOuter = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.56, 40), this.landingOuterMat);
+    this.landingOuter.rotation.x = -Math.PI / 2;
+    this.landingOuter.position.y = 0.026;
+    this.landingGroup.add(this.landingOuter);
+
+    this.landingFillMat = new THREE.MeshBasicMaterial({ color: 0xffd65a, side: THREE.DoubleSide, transparent: true, opacity: 0.18, depthWrite: false });
+    this.landingFill = new THREE.Mesh(new THREE.CircleGeometry(0.46, 36), this.landingFillMat);
+    this.landingFill.rotation.x = -Math.PI / 2;
+    this.landingFill.position.y = 0.023;
+    this.landingGroup.add(this.landingFill);
+
+    this.landingTimerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
+    this.landingTimerRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.48, 36), this.landingTimerMat);
+    this.landingTimerRing.rotation.x = -Math.PI / 2;
+    this.landingTimerRing.position.y = 0.029;
+    this.landingGroup.add(this.landingTimerRing);
+
+    this.landingDotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
+    this.landingDot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), this.landingDotMat);
+    this.landingDot.rotation.x = -Math.PI / 2;
+    this.landingDot.position.y = 0.031;
+    this.landingGroup.add(this.landingDot);
+
+    this.landingGroup.visible = false;
+    this.scene.add(this.landingGroup);
+
+    // Subtle vertical drop guide line from shuttle down to court floor for effortless depth/height reading!
+    this.dropLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
+    this.dropLine = new THREE.Line(
+      this.dropLineGeo,
+      new THREE.LineBasicMaterial({ color: 0x35f5c6, transparent: true, opacity: 0.38 })
+    );
+    this.dropLine.visible = false;
+    this.scene.add(this.dropLine);
+
     this.trailPoints = [];
     this.trailLine = new THREE.Line(
       new THREE.BufferGeometry(),
@@ -629,7 +669,29 @@ class BadmintonGame {
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
+    document.addEventListener('fullscreenchange', () => { this.syncFullscreenUI(); onResize(); });
+    document.addEventListener('webkitfullscreenchange', () => { this.syncFullscreenUI(); onResize(); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+  }
+
+  showToast(msg, ms = 2200) {
+    const el = document.getElementById('toast-msg');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => { el.style.display = 'none'; }, ms);
+  }
+
+  syncFullscreenUI() {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+    ['btn-menu-fs', 'btn-hud-fs'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) {
+        b.classList.toggle('fs-active', isFs);
+        b.textContent = isFs ? '🗗' : '⛶';
+      }
+    });
   }
 
   async loadAssets() {
@@ -674,14 +736,54 @@ class BadmintonGame {
     requestAnimationFrame(t => this.loop(t));
   }
 
-  toggleFullscreen() {
-    const docEl = document.documentElement;
-    if (!document.fullscreenElement && docEl.requestFullscreen) {
-      docEl.requestFullscreen().catch(() => {});
-    } else if (document.fullscreenElement && document.exitFullscreen) {
-      document.exitFullscreen().catch(() => {});
+  async toggleFullscreen() {
+    const doc = document;
+    const isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement);
+    try {
+      if (!isFs) {
+        const el = doc.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen
+          || doc.body.requestFullscreen || doc.body.webkitRequestFullscreen;
+        if (req) {
+          try {
+            await req.call(el.requestFullscreen || el.webkitRequestFullscreen ? el : doc.body, { navigationUI: 'hide' });
+          } catch {
+            await req.call(el.requestFullscreen || el.webkitRequestFullscreen ? el : doc.body);
+          }
+          // Best-effort landscape lock on Android Chrome when entering fullscreen
+          if (screen.orientation && screen.orientation.lock && Math.min(window.innerWidth, window.innerHeight) < 700) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+          this.showToast('Đã bật Toàn màn hình (Fullscreen)!');
+        } else {
+          // iOS Safari fallback (Safari does not expose Fullscreen API on mobile)
+          window.scrollTo(0, 1);
+          this.showToast('iOS Safari: bấm Chia sẻ ↑ → Thêm vào MH chính để Fullscreen 100%!', 3400);
+        }
+      } else {
+        const ex = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+        if (ex) await ex.call(doc);
+        if (screen.orientation && screen.orientation.unlock) {
+          try { screen.orientation.unlock(); } catch {}
+        }
+        this.showToast('Đã thoát Toàn màn hình');
+      }
+    } catch {
+      window.scrollTo(0, 1);
+      this.showToast('Trình duyệt chặn Fullscreen • Hãy thêm vào MH chính hoặc xoay ngang!', 3000);
     }
-    setTimeout(() => this.updateViewportAndCamera(), 150);
+    this.syncFullscreenUI();
+    setTimeout(() => this.updateViewportAndCamera(), 180);
+  }
+
+  cycleMoveAssist() {
+    if (this.footworkAssist <= 0.05) this.footworkAssist = 0.68;
+    else if (this.footworkAssist < 0.85) this.footworkAssist = 0.95;
+    else this.footworkAssist = 0;
+    localStorage.setItem('bp_assist_v2', this.footworkAssist);
+    this.refreshSettingsUI();
+    const label = this.footworkAssist <= 0.05 ? 'TẮT (Tự chạy 100%)' : (this.footworkAssist > 0.85 ? 'MẠNH (95%)' : 'VỪA (68%)');
+    this.showToast(`Move Assist: ${label}`);
   }
 
   bindUI() {
@@ -698,8 +800,9 @@ class BadmintonGame {
     $('btn-training').onclick = () => { this.sound.play('click'); showOnly('training-screen'); };
     $('btn-shop').onclick = () => { this.sound.play('click'); this.renderShop(); showOnly('shop-screen'); };
     $('btn-settings').onclick = () => { this.sound.play('click'); this.refreshSettingsUI(); showOnly('settings-screen'); };
-    $('btn-menu-fs').onclick = () => this.toggleFullscreen();
-    $('btn-hud-fs').onclick = () => this.toggleFullscreen();
+    $('btn-menu-fs').addEventListener('click', e => { e.stopPropagation(); this.toggleFullscreen(); });
+    $('btn-hud-fs').addEventListener('click', e => { e.stopPropagation(); this.toggleFullscreen(); });
+    $('btn-hud-assist').addEventListener('click', e => { e.stopPropagation(); this.sound.play('click'); this.cycleMoveAssist(); });
 
     document.querySelectorAll('[data-back="menu"]').forEach(b => b.onclick = () => { this.sound.play('click'); this.showMenu(); });
     document.querySelectorAll('[data-diff]').forEach(b => {
@@ -754,9 +857,8 @@ class BadmintonGame {
       this.refreshSettingsUI();
     };
     $('btn-toggle-assist').onclick = () => {
-      this.footworkAssist = this.footworkAssist > 0.1 ? 0 : 0.45;
-      localStorage.setItem('bp_assist', this.footworkAssist);
-      this.refreshSettingsUI();
+      this.sound.play('click');
+      this.cycleMoveAssist();
     };
     $('btn-toggle-sfx').onclick = () => {
       this.sound.enabled = !this.sound.enabled;
@@ -852,8 +954,14 @@ class BadmintonGame {
 
   refreshSettingsUI() {
     document.getElementById('btn-toggle-cam').textContent = 'CAMERA: ' + (this.camPreset === 0 ? 'TV BROADCAST' : 'SAU LƯNG VĐV');
-    document.getElementById('btn-toggle-assist').textContent = `TỰ HỖ TRỢ CHÂN: ${this.footworkAssist > 0 ? Math.round(this.footworkAssist * 100) + '%' : 'TẮT (0%)'}`;
+    const assistText = this.footworkAssist <= 0.05 ? 'TẮT (0%)' : (this.footworkAssist > 0.85 ? 'MẠNH (95%)' : 'VỪA (68%)');
+    document.getElementById('btn-toggle-assist').textContent = `HỖ TRỢ DI CHUYỂN (MOVE ASSIST): ${assistText}`;
     document.getElementById('btn-toggle-sfx').textContent = 'ÂM THANH PURE BADMINTON: ' + (this.sound.enabled ? 'BẬT' : 'TẮT');
+    const hudAssist = document.getElementById('btn-hud-assist');
+    if (hudAssist) {
+      hudAssist.classList.toggle('assist-on', this.footworkAssist > 0.05);
+      hudAssist.textContent = this.footworkAssist <= 0.05 ? 'ASSIST: OFF' : (this.footworkAssist > 0.85 ? 'ASSIST: MAX' : 'ASSIST: ON');
+    }
   }
 
   initKnockout() {
@@ -1030,7 +1138,10 @@ class BadmintonGame {
     this.aimReticle.visible = true;
     this.trainingRing.visible = (mode === 'Training');
     this.impactMarker.visible = false;
+    this.landingGroup.visible = false;
+    this.dropLine.visible = false;
 
+    this.refreshSettingsUI();
     this.refreshScoreboard();
     if (mode === 'Training') this.prepareTraining();
     else {
@@ -1637,6 +1748,8 @@ class BadmintonGame {
     this.lastTime = now;
 
     if (this.isMenuDemo) {
+      this.landingGroup.visible = false;
+      this.dropLine.visible = false;
       if (!this.shuttleInFlight) {
         this.demoRestartTimer -= dt;
         if (this.demoRestartTimer <= 0) this.launchMenuDemoServe();
@@ -1662,13 +1775,81 @@ class BadmintonGame {
       let mx = -stick.x;
       let mz = stick.y;
 
-      if (this.footworkAssist > 0.05 && stick.lengthSq() < 0.01 && this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam > 0) {
-        const sim = simulateLanding(this.shuttlePos, this.shuttleVel, this.effectiveVt);
-        if (sim.pos.z < 0.1) {
-          const dx = sim.pos.x - this.human.root.position.x;
-          const dz = sim.pos.z - this.human.root.position.z;
+      // PREDICT INCOMING SHUTTLE LANDING FOR BOTH VISUAL INDICATOR & SMART MOVE ASSIST!
+      let showLanding = false;
+      let predSim = null;
+      if (this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam > 0) {
+        predSim = simulateLanding(this.shuttlePos, this.shuttleVel, this.effectiveVt);
+        if (predSim.pos.z < 0.25) {
+          showLanding = true;
+          const doubles = this.mode === 'Doubles';
+          const willBeIn = COURT.isInBounds(predSim.pos.x, predSim.pos.z, doubles, 0.04);
+          const distToLand = Math.hypot(predSim.pos.x - this.human.root.position.x, predSim.pos.z - this.human.root.position.z);
+          const inReach = distToLand <= 1.25;
+
+          // Color code like Pure Badminton / Badminton 27:
+          // Emerald = You're in sweet-spot range! | Gold = IN bounds, move here! | Red = Going OUT (leave it!)
+          const markerHex = !willBeIn ? 0xff4d4d : (inReach ? 0x2ef59d : 0xffd65a);
+          this.landingOuterMat.color.setHex(markerHex);
+          this.landingFillMat.color.setHex(markerHex);
+          this.landingDotMat.color.setHex(markerHex);
+          this.landingGroup.position.set(predSim.pos.x, 0, predSim.pos.z);
+
+          // Shrinking countdown ring contracts cleanly into center dot as shuttle approaches impact!
+          const tNorm = THREE.MathUtils.clamp(predSim.time / 1.15, 0.14, 1.0);
+          this.landingTimerRing.scale.setScalar(tNorm);
+          const pulse = 1.0 + Math.sin(now * 0.012) * 0.06;
+          this.landingOuter.scale.setScalar(pulse);
+        }
+      }
+      this.landingGroup.visible = showLanding;
+
+      // Vertical shuttle drop line for effortless height & court-position reading
+      if (this.isRallyActive && this.shuttleInFlight && this.shuttlePos.y > 0.25) {
+        const posArr = this.dropLineGeo.attributes.position.array;
+        posArr[0] = this.shuttlePos.x; posArr[1] = 0.02; posArr[2] = this.shuttlePos.z;
+        posArr[3] = this.shuttlePos.x; posArr[4] = this.shuttlePos.y; posArr[5] = this.shuttlePos.z;
+        this.dropLineGeo.attributes.position.needsUpdate = true;
+        this.dropLine.visible = true;
+      } else {
+        this.dropLine.visible = false;
+      }
+
+      // SMART MOVE ASSIST (Badminton 27 style: guides smoothly to incoming drop zone & recovers to center base,
+      // while NEVER fighting your manual WASD/Joystick steering!)
+      if (this.footworkAssist > 0.05 && this.isRallyActive && !this.waitingPlayerServe) {
+        const hasManualInput = stick.lengthSq() > 0.02;
+        if (showLanding && predSim) {
+          // Aim slightly behind the exact landing dot so forehand/overhead contact is right in the sweet spot!
+          const idealX = predSim.pos.x + 0.14;
+          const idealZ = THREE.MathUtils.clamp(predSim.pos.z - 0.24, -7.1, -0.65);
+          const dx = idealX - this.human.root.position.x;
+          const dz = idealZ - this.human.root.position.z;
           const d = Math.hypot(dx, dz);
-          if (d > 0.55) { mx = (dx / d) * this.footworkAssist; mz = (dz / d) * this.footworkAssist; }
+          if (d > 0.34) {
+            const ax = dx / d, az = dz / d;
+            const ramp = THREE.MathUtils.clamp((d - 0.34) / 0.85, 0.35, 1.0);
+            if (!hasManualInput) {
+              mx = ax * this.footworkAssist * ramp;
+              mz = az * this.footworkAssist * ramp;
+            } else {
+              // Gentle sweet-spot magnetism ONLY if player is steering roughly toward the shuttle (never fights leaving an OUT ball!)
+              const dot = mx * ax + mz * az;
+              if (dot > 0.25) {
+                mx = THREE.MathUtils.lerp(mx, ax, 0.24 * this.footworkAssist);
+                mz = THREE.MathUtils.lerp(mz, az, 0.24 * this.footworkAssist);
+              }
+            }
+          }
+        } else if (!hasManualInput && this.shuttleInFlight && this.shuttleLastTeam < 0) {
+          // Pro badminton footwork: automatically recover smoothly toward Center Base after you hit!
+          const bx = 0 - this.human.root.position.x;
+          const bz = -3.35 - this.human.root.position.z;
+          const bd = Math.hypot(bx, bz);
+          if (bd > 0.45) {
+            mx = (bx / bd) * Math.min(0.62, this.footworkAssist * 0.72);
+            mz = (bz / bd) * Math.min(0.62, this.footworkAssist * 0.72);
+          }
         }
       }
 
