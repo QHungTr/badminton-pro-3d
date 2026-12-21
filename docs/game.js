@@ -45,6 +45,267 @@ const COURT = {
 
 const GRAVITY = 9.81;
 const BASE_VT = 6.55; // Real Yonex AS-50 feather shuttle terminal velocity -> strong k = g/vt^2 quadratic drag & steep parachute drop!
+const SHUTTLE_RADIUS = 0.032; // Official 3.2cm cork radius for BWF line-touch (IN) tolerance & Hawk-Eye mm accuracy!
+
+// ============================================================================
+// OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER (Three.js: -X = RIGHT, +X = LEFT!)
+// ============================================================================
+class DoublesServeManager {
+  constructor() { this.reset(); }
+  reset() {
+    this.servingTeam = 'PLAYER_TEAM';
+    this.slots = [
+      { id: 'PLAYER',  team: 'PLAYER_TEAM', side: 'RIGHT' },
+      { id: 'PARTNER', team: 'PLAYER_TEAM', side: 'LEFT' },
+      { id: 'AI_1',    team: 'AI_TEAM',     side: 'RIGHT' },
+      { id: 'AI_2',    team: 'AI_TEAM',     side: 'LEFT' }
+    ];
+  }
+  onRallyEnd(winnerTeam) {
+    if (winnerTeam === this.servingTeam) {
+      // BWF Law: ONLY the serving team swaps Left <-> Right when scoring!
+      for (const s of this.slots) {
+        if (s.team === winnerTeam) s.side = (s.side === 'RIGHT') ? 'LEFT' : 'RIGHT';
+      }
+    } else {
+      // Receiving team scores -> NOBODY swaps positions; serve switches to player already in Even/Odd box!
+      this.servingTeam = winnerTeam;
+    }
+  }
+  getCurrentServeSetup(playerScore, oppScore) {
+    const score = this.servingTeam === 'PLAYER_TEAM' ? playerScore : oppScore;
+    const reqSide = (score % 2 === 0) ? 'RIGHT' : 'LEFT';
+    const recvTeam = this.servingTeam === 'PLAYER_TEAM' ? 'AI_TEAM' : 'PLAYER_TEAM';
+    const server = this.slots.find(s => s.team === this.servingTeam && s.side === reqSide) || this.slots[0];
+    const receiver = this.slots.find(s => s.team === recvTeam && s.side === reqSide) || this.slots[2];
+    return {
+      server,
+      receiver,
+      requiredSide: reqSide,
+      serveTargetBox: this.getValidServeBox(this.servingTeam, reqSide)
+    };
+  }
+  getValidServeBox(servingTeam, side) {
+    // Three.js Right-Handed: Player RIGHT = -X -> Diagonal AI RIGHT = +X!
+    if (servingTeam === 'PLAYER_TEAM') {
+      const targetPosX = (side === 'RIGHT');
+      return {
+        minX: targetPosX ? 0 : -COURT.HALF_W_DOUBLES,
+        maxX: targetPosX ? COURT.HALF_W_DOUBLES : 0,
+        minZ: COURT.SHORT_SRV_Z,
+        maxZ: COURT.DOUBLES_LONG_SRV_Z
+      };
+    } else {
+      const targetNegX = (side === 'RIGHT');
+      return {
+        minX: targetNegX ? -COURT.HALF_W_DOUBLES : 0,
+        maxX: targetNegX ? 0 : COURT.HALF_W_DOUBLES,
+        minZ: -COURT.DOUBLES_LONG_SRV_Z,
+        maxZ: -COURT.SHORT_SRV_Z
+      };
+    }
+  }
+  getStartingPositions(setup) {
+    const out = {};
+    for (const slot of this.slots) {
+      const isP = slot.team === 'PLAYER_TEAM';
+      const dirZ = isP ? -1 : 1;
+      // Three.js: Player RIGHT = -X (-1), AI RIGHT = +X (+1)
+      const sideSign = isP ? (slot.side === 'RIGHT' ? -1 : 1) : (slot.side === 'RIGHT' ? 1 : -1);
+      let x = 0, z = 0;
+      if (slot.id === setup.server.id) {
+        x = sideSign * 0.68; z = dirZ * 2.18; // Near T-line ready to serve
+      } else if (slot.team === setup.server.team) {
+        x = -sideSign * 0.50; z = dirZ * 4.65; // Front-back cover behind server
+      } else if (slot.id === setup.receiver.id) {
+        x = sideSign * 1.45; z = dirZ * 3.00; // Mid receiving box ready to rush
+      } else {
+        x = sideSign * 1.50; z = dirZ * 4.25; // Deep cover on opposite half
+      }
+      out[slot.id] = { x, z, side: slot.side };
+    }
+    return out;
+  }
+  static checkServeLanding(pos, servingTeam, box) {
+    const absZ = Math.abs(pos.z);
+    const onOppSide = (servingTeam === 'PLAYER_TEAM' && pos.z > 0) || (servingTeam === 'AI_TEAM' && pos.z < 0);
+    if (!onOppSide) return { isValid: false, call: 'SHORT', reason: 'LỖI GIAO CẦU KHÔNG QUA LƯỚI!' };
+    if (absZ + SHUTTLE_RADIUS < COURT.SHORT_SRV_Z) return { isValid: false, call: 'SHORT', reason: 'LỖI GIAO NON (SHORT FAULT)!' };
+    if (absZ - SHUTTLE_RADIUS > COURT.DOUBLES_LONG_SRV_Z) return { isValid: false, call: 'LONG', reason: 'OUT - QUÁ VẠCH GIAO ĐÔI (5.94m)!' };
+    if (Math.abs(pos.x) - SHUTTLE_RADIUS > COURT.HALF_W_DOUBLES) return { isValid: false, call: 'WIDE_SIDE', reason: 'OUT - GIAO RA BIÊN NGANG!' };
+    if (pos.x + SHUTTLE_RADIUS < box.minX || pos.x - SHUTTLE_RADIUS > box.maxX) return { isValid: false, call: 'WRONG_BOX', reason: 'FAULT - GIAO SAI Ô CHÉO!' };
+    return { isValid: true, call: 'IN', reason: '' };
+  }
+}
+
+// ============================================================================
+// DYNAMIC CHARGE & SWEET-SPOT SHOT POWER GAUGE (Zero-Lag Tap <120ms + Hold!)
+// ============================================================================
+class ShotPowerGauge {
+  constructor() {
+    this.isCharging = false;
+    this.holdTime = 0;
+    this.currentPower = 0.65;
+    this.chargeSpeed = 1.8;
+    this.activeShot = null;
+    this.flashTimer = 0;
+  }
+  startCharge(shotType, stamina) {
+    this.isCharging = true;
+    this.holdTime = 0;
+    this.currentPower = 0.15;
+    this.activeShot = shotType;
+    this.chargeSpeed = stamina < 30 ? 2.4 : 1.8;
+  }
+  update(dt) {
+    if (this.flashTimer > 0) this.flashTimer -= dt;
+    if (!this.isCharging) return;
+    this.holdTime += dt;
+    if (this.holdTime >= 0.12) {
+      this.currentPower = Math.min(1.0, this.currentPower + this.chargeSpeed * dt);
+    }
+  }
+  releaseCharge(stamina) {
+    const wasCharging = this.isCharging;
+    const held = this.holdTime;
+    const p = this.currentPower;
+    this.isCharging = false;
+    this.holdTime = 0;
+    // Fast Tap (< 0.12s): Instant optimal 65% Sweet-Spot with ZERO lag for rapid badminton defense/drives!
+    if (!wasCharging || held < 0.12) {
+      return { powerRatio: 0.65, zone: 'SWEET_SPOT', speedMultiplier: 1.03, depthScale: 1.0, errorMargin: 0.0, isQuickTap: true };
+    }
+    const sweetMax = stamina > 50 ? 0.88 : 0.78;
+    if (p < 0.35) {
+      return { powerRatio: p, zone: 'WEAK', speedMultiplier: 0.78 + p * 0.40, depthScale: 0.82, errorMargin: 0.22, isQuickTap: false };
+    } else if (p <= sweetMax) {
+      this.flashTimer = 0.14;
+      return { powerRatio: p, zone: 'SWEET_SPOT', speedMultiplier: 1.02 + (p - 0.35) * 0.32, depthScale: 1.0, errorMargin: 0.0, isQuickTap: false };
+    } else {
+      const outRisk = Math.random() < (stamina < 30 ? 0.45 : 0.25);
+      return { powerRatio: p, zone: 'OVERPOWER', speedMultiplier: 1.24, depthScale: 1.07, errorMargin: outRisk ? 0.45 : 0.08, isQuickTap: false };
+    }
+  }
+  cancel() { this.isCharging = false; this.holdTime = 0; }
+}
+
+// ============================================================================
+// 3D TV-BROADCAST HAWK-EYE CHALLENGE SYSTEM (Tube Trajectory + Top-Down mm!)
+// ============================================================================
+class HawkEyeSystem {
+  constructor(scene, camera) {
+    this.scene = scene;
+    this.camera = camera;
+    this.isPlaying = false;
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+    this.progress = 0;
+    this.duration = 3.2;
+    this.curve = null;
+    this.mockShuttle = null;
+    this.impactMark = null;
+    this.data = null;
+    this.onFinish = null;
+    this.phase3Started = false;
+  }
+  start(data, athletes, onFinish) {
+    if (this.isPlaying) return;
+    this.clear();
+    this.isPlaying = true;
+    this.progress = 0;
+    this.data = data;
+    this.onFinish = onFinish;
+    this.phase3Started = false;
+    this.hiddenAthletes = athletes;
+    athletes.forEach(a => { a.root.visible = false; });
+
+    // Build smooth trajectory curve ending precisely at landingPos
+    const pts = (data.trajectory && data.trajectory.length >= 3)
+      ? data.trajectory.map(v => v.clone())
+      : [
+          new THREE.Vector3(data.landingPos.x, 2.2, data.landingPos.z * 0.3),
+          new THREE.Vector3(data.landingPos.x, 1.1, data.landingPos.z * 0.7),
+          data.landingPos.clone()
+        ];
+    if (pts[pts.length - 1].distanceTo(data.landingPos) > 0.05) pts.push(data.landingPos.clone());
+    this.curve = new THREE.CatmullRomCurve3(pts);
+
+    const tubeGeo = new THREE.TubeGeometry(this.curve, 48, 0.014, 8, false);
+    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.78 });
+    this.group.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+    this.mockShuttle = new THREE.Mesh(
+      new THREE.SphereGeometry(SHUTTLE_RADIUS, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffe600 })
+    );
+    this.group.add(this.mockShuttle);
+
+    const markGeo = new THREE.CircleGeometry(SHUTTLE_RADIUS, 32);
+    markGeo.rotateX(-Math.PI / 2);
+    this.impactMark = new THREE.Mesh(
+      markGeo,
+      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff2222, transparent: true, opacity: 0.95 })
+    );
+    this.impactMark.position.set(data.landingPos.x, 0.015, data.landingPos.z);
+    this.impactMark.visible = false;
+    this.group.add(this.impactMark);
+  }
+  update(dt) {
+    if (!this.isPlaying || !this.curve) return;
+    this.progress = Math.min(1, this.progress + dt / this.duration);
+    const lp = this.data.landingPos;
+    if (this.progress < 0.5) {
+      const t = this.progress / 0.5;
+      const p = this.curve.getPointAt(t);
+      this.mockShuttle.position.copy(p);
+      this.mockShuttle.visible = true;
+      this.impactMark.visible = false;
+      const camX = p.x + (p.x >= 0 ? 0.65 : -0.65);
+      this.camera.position.lerp(new THREE.Vector3(camX, Math.max(0.28, p.y + 0.35), p.z + (p.z >= 0 ? -0.85 : 0.85)), 8 * dt);
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 42, 6 * dt);
+      this.camera.updateProjectionMatrix();
+      this.camera.lookAt(p);
+    } else {
+      this.mockShuttle.visible = false;
+      this.impactMark.visible = true;
+      const tZoom = (this.progress - 0.5) / 0.5;
+      const topCam = new THREE.Vector3(lp.x, 0.55, lp.z + 0.015);
+      this.camera.position.lerp(topCam, Math.min(1, (0.14 + tZoom * 0.25) * 60 * dt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 34, 6 * dt);
+      this.camera.updateProjectionMatrix();
+      this.camera.lookAt(lp.x, 0, lp.z);
+    }
+    if (this.progress >= 1 && !this.phase3Started) {
+      this.phase3Started = true;
+      const b = document.getElementById('hawkeye-banner');
+      const v = document.getElementById('he-verdict');
+      const m = document.getElementById('he-mm');
+      if (b && v && m) {
+        v.textContent = this.data.isIn ? 'IN' : 'OUT';
+        v.className = 'he-verdict ' + (this.data.isIn ? 'in' : 'out');
+        m.textContent = this.data.isIn
+          ? `TRONG SÂN • CÁCH VẠCH ${this.data.distanceToLineMM.toFixed(1)} MM`
+          : `NGOÀI SÂN • LỆCH VẠCH ${this.data.distanceToLineMM.toFixed(1)} MM`;
+        b.style.display = 'block';
+      }
+      setTimeout(() => {
+        if (b) b.style.display = 'none';
+        this.clear();
+        if (this.hiddenAthletes) this.hiddenAthletes.forEach(a => { a.root.visible = true; });
+        this.isPlaying = false;
+        if (this.onFinish) this.onFinish();
+      }, 1750);
+    }
+  }
+  clear() {
+    while (this.group.children.length > 0) {
+      const c = this.group.children[0];
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) c.material.dispose();
+      this.group.remove(c);
+    }
+  }
+}
 
 const TOURNAMENTS = [
   { name: 'Giải CLB Hà Nội', tier: 'SUPER 100', arenaIdx: 0, opp: 'Minh Anh', diff: 0, coins: 250, pts: 120, model: 'Athlete_Male_Blue' },
@@ -810,6 +1071,19 @@ class BadmintonGame {
     this.replayPlayIdx = 0;
     this.replaySavedState = null;
     this.hawkEyeActive = false;
+    this.hawkEyeTrail = [];
+    this.lastLineDistMM = 5.0;
+    this.doublesServeMgr = new DoublesServeManager();
+    this.doublesTeamState = 'ATTACK';
+    this.currentServeSetup = null;
+    this.partnerActor = null;
+    this.opp2 = null;
+    this.partnerIsClaiming = false;
+    this.waitingPartnerServe = false;
+    this.powerGauge = new ShotPowerGauge();
+    this.kbChargeKey = null;
+    this.kbChargeBtn = null;
+    this.kbChargeDrag = false;
     this.shakeTimer = 0;
     this.shakeAmp = 0.08;
     this.hitStopTimer = 0;
@@ -1006,6 +1280,7 @@ class BadmintonGame {
     this.trailLine = new THREE.Mesh(this.trailRibbonGeo, this.trailRibbonMat);
     this.trailLine.frustumCulled = false;
     this.scene.add(this.trailLine);
+    this.hawkEyeSystem = new HawkEyeSystem(this.scene, this.camera);
 
     const onResize = () => {
       this.updateViewportAndCamera();
@@ -1316,8 +1591,7 @@ class BadmintonGame {
       this.refreshSettingsUI();
     };
 
-    // SLEEK CIRCULAR BADMINTON 27 ACTION BUTTONS (4 Authentic Strokes: Smash, Clear, Drop, Drive/Dive)
-    // Backhand triggers AUTOMATICALLY whenever the shuttle is on the player's left side!
+    // SLEEK CIRCULAR BADMINTON 27 ACTION BUTTONS (Zero-Lag Tap <120ms + Dynamic Charge Gauge on Hold!)
     const dragHint = $('drag-gesture-hint');
     document.querySelectorAll('.circle-btn').forEach(btn => {
       let pid = null, sx = 0, sy = 0, isDragUp = false;
@@ -1330,6 +1604,9 @@ class BadmintonGame {
         btn.setPointerCapture(e.pointerId);
         btn.classList.add('charging');
         this.dragAimBias.set(0, 0);
+        if (this.human && this.isRallyActive && !this.waitingPlayerServe) {
+          this.powerGauge.startCharge(btn.dataset.shot, this.human.stamina);
+        }
       });
       btn.addEventListener('pointermove', e => {
         if (pid !== e.pointerId) return;
@@ -1352,7 +1629,8 @@ class BadmintonGame {
         pid = null;
         btn.classList.remove('charging', 'drag-up-ready');
         dragHint.style.display = 'none';
-        this.onPlayerCircularShot(btn.dataset.shot, isDragUp);
+        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
+        this.onPlayerCircularShot(btn.dataset.shot, isDragUp, pRes);
         this.dragAimBias.set(0, 0);
       };
       btn.addEventListener('pointerup', release);
@@ -1409,13 +1687,33 @@ class BadmintonGame {
       this.keys[k] = true;
       if (!document.getElementById('hud-screen').classList.contains('active')) return;
       if (e.repeat) return;
-      if (k === 'j' || k === '1') this.onPlayerCircularShot('Clear', e.shiftKey);
-      if (k === 'k' || k === '2') this.onPlayerCircularShot('Drop', e.shiftKey);
-      if (k === 'l' || k === '3') this.onPlayerCircularShot('Smash', e.shiftKey);
-      if (k === ' ' || k === 'u') this.onPlayerCircularShot('Smash', true); // Jump Smash!
-      if (k === 'i' || k === 'h' || k === '4') this.onPlayerCircularShot('Drive', e.shiftKey); // Drive / Shift+I = Dive Rescue
+      let btnType = null, dragUp = e.shiftKey;
+      if (k === 'j' || k === '1') btnType = 'Clear';
+      else if (k === 'k' || k === '2') btnType = 'Drop';
+      else if (k === 'l' || k === '3') btnType = 'Smash';
+      else if (k === ' ' || k === 'u') { btnType = 'Smash'; dragUp = true; }
+      else if (k === 'i' || k === 'h' || k === '4') btnType = 'Drive';
+      if (btnType) {
+        if (this.waitingPlayerServe) {
+          this.onPlayerCircularShot(btnType, dragUp, null);
+        } else {
+          this.kbChargeKey = k;
+          this.kbChargeBtn = btnType;
+          this.kbChargeDrag = dragUp;
+          if (this.human && this.isRallyActive) this.powerGauge.startCharge(btnType, this.human.stamina);
+        }
+      }
     });
-    window.addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('keyup', e => {
+      const k = e.key.toLowerCase();
+      this.keys[k] = false;
+      if (this.kbChargeKey && k === this.kbChargeKey) {
+        const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag;
+        this.kbChargeKey = null; this.kbChargeBtn = null;
+        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
+        this.onPlayerCircularShot(btnType, dragUp, pRes);
+      }
+    });
   }
 
   setPaused(paused) {
@@ -1645,12 +1943,21 @@ class BadmintonGame {
     this.scene.add(this.human.root, this.opp1.root);
     this.opp1.primaryOpp = this.human;
 
+    this.partnerActor = null;
+    this.opp2 = null;
+    this.doublesServeMgr.reset();
+    this.doublesTeamState = 'ATTACK';
+    this.partnerIsClaiming = false;
+    this.waitingPartnerServe = false;
+    this.powerGauge.cancel();
     if (doubles) {
       const p2 = new AthleteActor(this.assets[ATHLETE_KEYS[(Save.athleteIdx + 2) % 4]], this.assets.racket.scene, -1, false, diffStats);
       p2.isDoublesPartner = true; p2.isFrontDoubles = true; p2.primaryOpp = this.opp1;
       const o2 = new AthleteActor(this.assets[ATHLETE_KEYS[(Save.athleteIdx + 3) % 4]], this.assets.racket.scene, 1, false, diffStats);
       o2.isFrontDoubles = true; o2.primaryOpp = this.human;
       o2.partner = this.opp1; this.opp1.partner = o2;
+      this.partnerActor = p2;
+      this.opp2 = o2;
       this.athletes.push(p2, o2);
       this.scene.add(p2.root, o2.root);
     }
@@ -1720,10 +2027,53 @@ class BadmintonGame {
     this.isServeShotInFlight = false;
     this.canChallenge = false;
     this.hawkEyeActive = false;
+    this.hawkEyeTrail = [];
+    this.partnerIsClaiming = false;
+    this.waitingPartnerServe = false;
+    this.powerGauge.cancel();
     this.impactMarker.visible = false;
     document.getElementById('btn-challenge').style.display = 'none';
+    document.getElementById('hawkeye-banner').style.display = 'none';
 
     const doubles = this.mode === 'Doubles';
+    if (doubles && this.partnerActor && this.opp2) {
+      // OFFICIAL BWF 2v2 DOUBLES SERVE & 4-PLAYER STARTING FORMATION!
+      const setup = this.doublesServeMgr.getCurrentServeSetup(this.playerScore, this.oppScore);
+      this.currentServeSetup = setup;
+      const starts = this.doublesServeMgr.getStartingPositions(setup);
+      this.human.resetPos(starts.PLAYER.x, starts.PLAYER.z);
+      this.partnerActor.resetPos(starts.PARTNER.x, starts.PARTNER.z);
+      this.opp1.resetPos(starts.AI_1.x, starts.AI_1.z);
+      this.opp2.resetPos(starts.AI_2.x, starts.AI_2.z);
+
+      const boxLbl = setup.requiredSide === 'RIGHT' ? 'Ô PHẢI (CHẴN)' : 'Ô TRÁI (LẺ)';
+      const serverActor = setup.server.id === 'PLAYER' ? this.human
+        : (setup.server.id === 'PARTNER' ? this.partnerActor : (setup.server.id === 'AI_1' ? this.opp1 : this.opp2));
+      const receiverActor = setup.receiver.id === 'PLAYER' ? this.human
+        : (setup.receiver.id === 'PARTNER' ? this.partnerActor : (setup.receiver.id === 'AI_1' ? this.opp1 : this.opp2));
+
+      this.shuttleInFlight = false;
+      serverActor.setGrip('serve');
+
+      if (setup.server.id === 'PLAYER') {
+        this.shuttlePos.set(starts.PLAYER.x - 0.16, 1.02, starts.PLAYER.z + 0.30);
+        this.waitingPlayerServe = true;
+        this.showBanner(`2v2 BẠN GIAO CẦU ${boxLbl} • Ô NGẮN ĐÔI (5.94m)!`, '#35f5c6');
+      } else if (setup.server.id === 'PARTNER') {
+        this.shuttlePos.set(starts.PARTNER.x - 0.16, 1.02, starts.PARTNER.z + 0.30);
+        this.waitingPlayerServe = false;
+        this.waitingPartnerServe = true;
+        this.showBanner(`ĐỒNG ĐỘI ĐANG GIAO CẦU ${boxLbl} • BẠN BỌC LÓT SÂN SAU!`, '#4ee6ff');
+        this.triggerDoublesAIServe(this.partnerActor, receiverActor, setup, -1);
+      } else {
+        this.shuttlePos.set(serverActor.root.position.x + 0.16, 1.02, serverActor.root.position.z - 0.30);
+        this.waitingPlayerServe = false;
+        this.showBanner(`ĐỐI THỦ GIAO CẦU 2v2 (${boxLbl})...`, '#ffd65a');
+        this.triggerDoublesAIServe(serverActor, receiverActor, setup, 1);
+      }
+      return;
+    }
+
     const srvScore = this.servingTeam < 0 ? this.playerScore : this.oppScore;
     const rightBox = (srvScore % 2) === 0;
     const playerBoxX = rightBox ? -1.15 : 1.15;
@@ -1763,17 +2113,55 @@ class BadmintonGame {
     }
   }
 
+  // Automatic BWF 2v2 Tactical Serve for AI Partner (85% Low Short to T / 15% Flick Deep) or AI Opponents!
+  triggerDoublesAIServe(serverActor, receiverActor, setup, teamSide) {
+    setTimeout(() => {
+      if (this.isMatchOver || this.isMenuDemo || this.waitingPlayerServe) return;
+      const box = setup.serveTargetBox;
+      const isRushingNet = Math.abs(receiverActor.root.position.z) < 2.60;
+      const flickChance = isRushingNet ? 0.48 : 0.16;
+      const isFlick = Math.random() < flickChance;
+      const isPosBox = box.maxX > 0.1;
+      const teeX = isPosBox ? 0.32 : -0.32;
+      const wideX = isPosBox ? 2.55 : -2.55;
+      const tx = Math.random() < 0.72 ? teeX : wideX;
+      const tz = teamSide < 0
+        ? (isFlick ? box.maxZ - 0.25 : box.minZ + 0.22 + Math.random() * 0.24)
+        : (isFlick ? box.minZ + 0.25 : box.maxZ - 0.22 - Math.random() * 0.24);
+      const srvType = isFlick ? 'ServeFlick' : 'ServeShort';
+
+      serverActor.playStrokeAnim('ServeShort', false, 1.25, 'serve');
+      setTimeout(() => {
+        if (this.isMatchOver || this.isMenuDemo) return;
+        this.waitingPartnerServe = false;
+        this.isRallyActive = true;
+        this.isServeShotInFlight = true;
+        const startPos = new THREE.Vector3(
+          serverActor.root.position.x + (teamSide < 0 ? -0.16 : 0.16),
+          1.02,
+          serverActor.root.position.z + (teamSide < 0 ? 0.30 : -0.30)
+        );
+        this.launchShuttle(startPos, new THREE.Vector3(tx, 0, tz), teamSide, srvType, serverActor, false, 1.0);
+        // Set immediate 2v2 formation: Low Short -> ATTACK (Partner guards T); Flick -> DEFENSE (Side-by-Side)!
+        if (teamSide < 0) this.doublesTeamState = isFlick ? 'DEFENSE' : 'ATTACK';
+        else this.doublesTeamState = isFlick ? 'ATTACK' : 'DEFENSE';
+        this.human.playAnim('SplitStep', 0.08, 1.3);
+        this.showBanner('', '#fff');
+      }, 320);
+    }, 1050);
+  }
+
   get effectiveVt() {
     return BASE_VT * THREE.MathUtils.lerp(0.90, 1.0, Math.max(0, this.shuttleWear / 100));
   }
 
-  launchShuttle(startPos, targetPos, teamSide, shotType, hitterActor, isBackhand = false, sweetSpot = 1.0) {
+  launchShuttle(startPos, targetPos, teamSide, shotType, hitterActor, isBackhand = false, sweetSpot = 1.0, powerExtraMul = 1.0) {
     // Pure Badminton authentic physics: Backhand overhead ~86% power; Low Stamina (< 28%) weakens shot power down to 76%!
     const bhPower = (isBackhand && (shotType === 'Smash' || shotType === 'JumpSmash')) ? 0.86 : 1.0;
     const timingPower = THREE.MathUtils.lerp(0.88, 1.07, sweetSpot);
     const stamRatio = hitterActor.stamina / Math.max(1, hitterActor.attrs.maxStamina);
     const fatiguePower = stamRatio < 0.28 ? THREE.MathUtils.lerp(0.76, 1.0, stamRatio / 0.28) : 1.0;
-    const vel = solveShotVelocity(startPos, targetPos, shotType, this.effectiveVt, hitterActor.attrs.smashPower * bhPower * timingPower * fatiguePower);
+    const vel = solveShotVelocity(startPos, targetPos, shotType, this.effectiveVt, hitterActor.attrs.smashPower * bhPower * timingPower * fatiguePower * powerExtraMul);
 
     this.shuttlePos.copy(startPos);
     this.shuttleVel.copy(vel);
@@ -1783,6 +2171,21 @@ class BadmintonGame {
     this.touchedNet = false;
     this.shuttleFlightAge = 0;
     this.netResolvedThisStroke = false;
+    this.hawkEyeTrail = [startPos.clone()];
+
+    // Auto-switch 2v2 Doubles Tactical TeamState (ATTACK = Front-Back vs DEFENSE = Side-by-Side)!
+    if (this.mode === 'Doubles') {
+      if (teamSide < 0) {
+        if (shotType === 'Smash' || shotType === 'JumpSmash' || shotType === 'Drop' || shotType === 'NetShot' || shotType === 'Drive' || shotType === 'ServeShort') {
+          this.doublesTeamState = 'ATTACK';
+        } else {
+          this.doublesTeamState = 'DEFENSE';
+        }
+      } else {
+        if (shotType === 'Smash' || shotType === 'JumpSmash') this.doublesTeamState = 'DEFENSE';
+        else if (shotType === 'Drop' || shotType === 'NetShot') this.doublesTeamState = 'ATTACK';
+      }
+    }
     this.trailPoints = [startPos.clone()];
     // Tiered Trail Color & Length by Shot Power:
     // Drop / Net / Short Serve -> Soft short white | Clear / Lift -> Cyan-blue | Drive -> Light gold | Smash / JumpSmash -> Fiery red/orange!
@@ -1831,19 +2234,20 @@ class BadmintonGame {
     }
   }
 
-  // Handle 4 Authentic Badminton Circular Strokes (NO fake Backhand button — Backhand is 100% positional!)
-  onPlayerCircularShot(baseBtn, isDragUp) {
-    if (!this.human || this.isMatchOver || this.isMenuDemo) return;
+  // Handle 4 Authentic Badminton Circular Strokes + Dynamic Shot Power Gauge result!
+  onPlayerCircularShot(baseBtn, isDragUp, powerResult = null) {
+    if (!this.human || this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive) return;
 
     if (this.waitingPlayerServe) {
-      const rightBox = (this.playerScore % 2) === 0;
       const doubles = this.mode === 'Doubles';
+      const rightBox = doubles && this.currentServeSetup
+        ? (this.currentServeSetup.requiredSide === 'RIGHT')
+        : ((this.playerScore % 2) === 0);
       const maxW = doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
       const px = this.human.root.position.x;
       const pz = this.human.root.position.z;
 
       // OFFICIAL BWF SERVE FOOT FAULT CHECK:
-      // Server must not step on Short Service Line (z > -2.02), Center Line, Sideline, or Backline!
       const onShortLine = pz > -2.02;
       const wrongCenterBox = rightBox ? (px > -0.10) : (px < 0.10);
       const outSideBack = Math.abs(px) > (maxW - 0.04) || pz < -(COURT.HALF_L - 0.04);
@@ -1857,17 +2261,17 @@ class BadmintonGame {
       this.isRallyActive = true;
       this.isServeShotInFlight = true;
       const diagSignX = rightBox ? 1 : -1;
-      const tx = diagSignX * (0.78 + Math.random() * 1.1);
+      const tx = diagSignX * (doubles ? (0.45 + Math.random() * 1.65) : (0.78 + Math.random() * 1.1));
       let srvType = 'ServeShort', tz = 2.28;
       if (baseBtn === 'Clear') {
         srvType = 'ServeHigh';
-        tz = doubles ? 5.45 : 6.05;
+        tz = doubles ? 5.55 : 6.05;
       } else if (baseBtn === 'Smash' || baseBtn === 'Drive' || isDragUp) {
         srvType = 'ServeFlick';
-        tz = doubles ? 5.25 : 5.55;
+        tz = doubles ? 5.45 : 5.55;
       }
       // Enforce official BWF below-waist serve contact (<= 1.15m)!
-      const serveContact = new THREE.Vector3(px - 0.16, Math.min(this.shuttlePos.y, 1.02), pz + 0.32);
+      const serveContact = new THREE.Vector3(px - 0.16, Math.min(this.shuttlePos.y, 1.02), pz + 0.30);
       this.launchShuttle(serveContact, new THREE.Vector3(tx, 0, tz), -1, srvType, this.human, false, 1.0);
       this.human.isSwinging = true; this.human.swingTimer = 0.34;
       this.human.playStrokeAnim(srvType === 'ServeHigh' ? 'ServeHigh' : 'ServeShort', false, 1.25, 'serve');
@@ -1886,10 +2290,14 @@ class BadmintonGame {
       return;
     }
 
-    // Try hitting immediately; if slightly early (0.40s), QUEUE the shot so controls feel razor-crisp like Badminton 27 / Pure Badminton!
-    if (!this.tryExecuteHumanShot(baseBtn, isDragUp)) {
-      this.queuedShot = { baseBtn, isDragUp, ttl: 0.40, aimX: this.dragAimBias.x };
-      // Early Jump Smash anticipation leap ONLY when player has enough stamina (>= 18)!
+    // Human Override in 2v2: if player actively presses hit within 1.65m of shuttle, cancel AI Partner's ball claim!
+    if (this.partnerActor && Math.hypot(this.human.root.position.x - this.shuttlePos.x, this.human.root.position.z - this.shuttlePos.z) < 1.65) {
+      this.partnerIsClaiming = false;
+    }
+
+    // Try hitting immediately; if slightly early (0.40s), QUEUE the shot with exact charged powerResult!
+    if (!this.tryExecuteHumanShot(baseBtn, isDragUp, powerResult)) {
+      this.queuedShot = { baseBtn, isDragUp, ttl: 0.40, aimX: this.dragAimBias.x, powerResult };
       if (baseBtn === 'Smash' && isDragUp && !this.human.isJumping && this.shuttlePos.z < 2.2 && this.shuttlePos.y > 1.7) {
         if (this.human.stamina >= 18) {
           this.human.isJumping = true;
@@ -1902,7 +2310,7 @@ class BadmintonGame {
     }
   }
 
-  tryExecuteHumanShot(baseBtn, isDragUp) {
+  tryExecuteHumanShot(baseBtn, isDragUp, powerResult = null) {
     if (!this.isRallyActive || !this.shuttleInFlight || this.shuttleLastTeam === -1) return false;
     if (this.shuttlePos.z > 0.35) return false;
 
@@ -1912,6 +2320,7 @@ class BadmintonGame {
 
     this.isServeShotInFlight = false;
     this.queuedShot = null;
+    this.partnerIsClaiming = false;
 
     let shotType = baseBtn;
     if (baseBtn === 'Smash') shotType = isDragUp ? 'JumpSmash' : 'Smash';
@@ -1920,7 +2329,11 @@ class BadmintonGame {
     else if (baseBtn === 'Drive') shotType = isDragUp ? 'DiveRescue' : 'Drive';
 
     const target = this.computePlayerTarget(shotType);
-    this.executeStroke(this.human, shotType, target);
+    if (powerResult) {
+      if (powerResult.zone === 'WEAK') target.z *= powerResult.depthScale;
+      else if (powerResult.zone === 'OVERPOWER') target.z = Math.min(7.15, target.z * powerResult.depthScale);
+    }
+    this.executeStroke(this.human, shotType, target, powerResult);
     return true;
   }
 
@@ -1950,7 +2363,7 @@ class BadmintonGame {
     this._timingHide = setTimeout(() => { el.style.display = 'none'; }, 900);
   }
 
-  executeStroke(actor, reqShot, targetPos) {
+  executeStroke(actor, reqShot, targetPos, powerResult = null) {
     if (actor.swingCooldown > 0) return;
     const sPos = this.shuttlePos.clone();
 
@@ -2069,6 +2482,9 @@ class BadmintonGame {
     const isExhausted = stamRatio < 0.28;
     if (actor.isHuman && !this.isMenuDemo && shot !== 'Lift') {
       if (blockedJumpByStamina) this.showTimingFeedback('THIẾU THỂ LỰC • ĐẬP ĐỨNG!', '#ff5c4d');
+      else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'OVERPOWER') this.showTimingFeedback('QUÁ LỰC! (+24% TỐC • DỄ OUT)', '#ff4d4d');
+      else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'SWEET_SPOT') this.showTimingFeedback('PERFECT POWER • TRÚNG TÂM VỢT!', '#35f5c6');
+      else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'WEAK') this.showTimingFeedback('LỰC NHẸ • ĐIỀU CẦU', '#ffd65a');
       else if (isExhausted) this.showTimingFeedback('HẾT THỂ LỰC! LỰC ĐÁNH GIẢM', '#ff7043');
       else if (isBackhand) this.showTimingFeedback('BACKHAND • TRÁI TAY', '#4ee6ff');
       else if (sweetSpot >= 0.86) this.showTimingFeedback('PERFECT • ĐIỂM NGỌT', '#35f5c6');
@@ -2078,7 +2494,10 @@ class BadmintonGame {
     const fatigueScatter = isExhausted ? 0.28 : 0.0;
     // Worn Shuttlecock Accuracy Penalty: below 65% wear, feathers wobble & widen scatter -> swap shuttle to restore 100% accuracy!
     const wearScatter = (!this.isMenuDemo && this.shuttleWear < 65) ? ((65 - this.shuttleWear) / 65) * 0.44 : 0.0;
-    const scatter = (0.08 + (1 - sweetSpot) * 0.34 + fatigueScatter + wearScatter) / Math.max(0.6, actor.attrs.netPrecision);
+    const gaugeErr = powerResult ? powerResult.errorMargin : 0.0;
+    const gaugeSpeedMul = powerResult ? powerResult.speedMultiplier : 1.0;
+    const baseScatter = (powerResult && powerResult.zone === 'SWEET_SPOT') ? 0.04 : (0.08 + (1 - sweetSpot) * 0.34);
+    const scatter = (baseScatter + fatigueScatter + wearScatter + gaugeErr) / Math.max(0.6, actor.attrs.netPrecision);
     targetPos.x += (Math.random() - 0.5) * scatter;
     targetPos.z += (Math.random() - 0.5) * scatter;
     // Clamp Club AI shots lightly inside court so beginner AI rallies fairly without bizarre wild unforced errors!
@@ -2106,7 +2525,8 @@ class BadmintonGame {
       shot,
       targetPos: targetPos.clone(),
       isBackhand,
-      sweetSpot
+      sweetSpot,
+      powerExtraMul: gaugeSpeedMul
     });
   }
 
@@ -2118,7 +2538,7 @@ class BadmintonGame {
     // Crisp procedural badminton wrist snap (24-34 deg) at exact impact frame!
     const snapDeg = (imp.shot === 'JumpSmash' || imp.shot === 'Smash') ? 34 : (imp.shot === 'Drive' ? 28 : 22);
     imp.actor.triggerWristSnap(snapDeg, imp.isBackhand);
-    this.launchShuttle(contactPos, imp.targetPos, imp.actor.teamSide, imp.shot, imp.actor, imp.isBackhand, imp.sweetSpot);
+    this.launchShuttle(contactPos, imp.targetPos, imp.actor.teamSide, imp.shot, imp.actor, imp.isBackhand, imp.sweetSpot, imp.powerExtraMul || 1.0);
   }
 
   triggerLunge(actor, sPos, mult = 0.98) {
@@ -2146,6 +2566,68 @@ class BadmintonGame {
       actor.moveInput.set(0, 0, 0);
       return;
     }
+
+    // DEDICATED 2v2 DOUBLES PARTNER AI: Front-Back (ATTACK) & Side-by-Side (DEFENSE) + Ball Claiming!
+    if (actor.isDoublesPartner && this.human) {
+      const headingToUs = this.shuttleVel.z < -0.1 && this.shuttleLastTeam > 0;
+      if (headingToUs) {
+        const sim = simulateLanding(this.shuttlePos, this.shuttleVel, this.effectiveVt);
+        const intercept = sim.pos;
+        const pPos = this.human.root.position;
+        const aPos = actor.root.position;
+        const dPlayer = Math.hypot(pPos.x - intercept.x, pPos.z - intercept.z);
+        const dPartner = Math.hypot(aPos.x - intercept.x, aPos.z - intercept.z);
+        const humanSteppingIn = this.getScreenStick().lengthSq() > 0.05 && dPlayer < 1.55;
+
+        // Human Priority Ball Claiming: Partner claims ONLY if at least 0.72m closer (or player is far > 2.65m)!
+        this.partnerIsClaiming = !humanSteppingIn && (dPartner + 0.72 < dPlayer || (dPlayer > 2.65 && dPartner < dPlayer));
+
+        if (this.partnerIsClaiming) {
+          this.steerActor(actor, intercept.x - 0.14, intercept.z - 0.20);
+          if (actor.canReach(this.shuttlePos, 0.25) && this.shuttlePos.z < 0.15) {
+            this.isServeShotInFlight = false;
+            const hw = COURT.HALF_W_DOUBLES - 0.30;
+            const ox = this.opp1 ? this.opp1.root.position.x : 0;
+            const tx = ox > 0.3 ? -hw * 0.82 : (ox < -0.3 ? hw * 0.82 : (Math.random() > 0.5 ? hw * 0.78 : -hw * 0.78));
+            let shot = 'Drive', tz = 4.6;
+            if (this.shuttlePos.y < 1.15) {
+              shot = Math.abs(this.shuttlePos.z) < 2.2 ? 'NetShot' : 'Lift';
+              tz = shot === 'NetShot' ? 1.15 : 6.05;
+            } else if (this.shuttlePos.y > 2.05) {
+              shot = actor.stamina >= 20 ? 'JumpSmash' : 'Smash';
+              tz = 3.6 + Math.random() * 1.1;
+            } else if (Math.abs(this.shuttlePos.z) < 2.3) {
+              shot = 'Drop'; tz = 1.45;
+            }
+            this.executeStroke(actor, shot, new THREE.Vector3(tx, 0, tz));
+          }
+          return;
+        }
+      } else {
+        this.partnerIsClaiming = false;
+      }
+
+      // Dynamic Tactical Rotation when Human takes the shot or shuttle travels to opponent:
+      const pPos = this.human.root.position;
+      let tx = 0, tz = -3.8;
+      if (this.doublesTeamState === 'ATTACK') {
+        // FRONT & BACK FORMATION!
+        if (pPos.z < -3.8) {
+          tz = -1.80; // Human attacking from back -> Partner rushes T-line at net!
+          tx = THREE.MathUtils.clamp(this.shuttlePos.x * 0.5, -1.8, 1.8);
+        } else {
+          tz = -4.85; // Human pressing at net -> Partner covers deep backcourt!
+          tx = -pPos.x * 0.40;
+        }
+      } else {
+        // SIDE-BY-SIDE DEFENSE FORMATION against opponent Smash!
+        tz = -3.85;
+        tx = pPos.x < 0 ? 1.50 : -1.50;
+      }
+      this.steerActor(actor, tx, tz);
+      return;
+    }
+
     const headingToMe = (actor.teamSide > 0 && this.shuttleVel.z > 0.1) || (actor.teamSide < 0 && this.shuttleVel.z < -0.1);
     if (headingToMe && this.shuttleLastTeam !== actor.teamSide) {
       if (!actor.aiReacted || actor.aiLastHitter !== this.shuttleLastTeam) {
@@ -2311,6 +2793,10 @@ class BadmintonGame {
     }
     this.trailPoints.push(this.shuttlePos.clone());
     if (this.trailPoints.length > this.trailMaxPts) this.trailPoints.shift();
+    if (this.hawkEyeTrail.length === 0 || this.hawkEyeTrail[this.hawkEyeTrail.length - 1].distanceTo(this.shuttlePos) > 0.08) {
+      this.hawkEyeTrail.push(this.shuttlePos.clone());
+      if (this.hawkEyeTrail.length > 85) this.hawkEyeTrail.shift();
+    }
     this.updateTrailRibbon();
   }
 
@@ -2371,15 +2857,28 @@ class BadmintonGame {
     let inB = COURT.isInBounds(pos.x, pos.z, doubles);
 
     if (this.isServeShotInFlight) {
-      const srvScore = this.servingTeam < 0 ? this.playerScore : this.oppScore;
-      const srvCheck = COURT.validateServiceLanding(pos.x, pos.z, this.servingTeam, srvScore, doubles);
-      inB = srvCheck.ok;
-      if (srvCheck.ok) {
-        winner = this.servingTeam;
-        this.showBanner('ACE! GIAO CẦU ĂN ĐIỂM TRỰC TIẾP!', '#35f5c6');
+      if (doubles && this.currentServeSetup) {
+        const srvTeamStr = this.servingTeam < 0 ? 'PLAYER_TEAM' : 'AI_TEAM';
+        const dRes = DoublesServeManager.checkServeLanding(pos, srvTeamStr, this.currentServeSetup.serveTargetBox);
+        inB = dRes.isValid;
+        if (dRes.isValid) {
+          winner = this.servingTeam;
+          this.showBanner('ACE! GIAO CẦU 2v2 ĂN ĐIỂM TRỰC TIẾP!', '#35f5c6');
+        } else {
+          winner = -this.servingTeam;
+          this.showBanner(dRes.reason, '#ff5c4d');
+        }
       } else {
-        winner = -this.servingTeam;
-        this.showBanner(srvCheck.reason, '#ff5c4d');
+        const srvScore = this.servingTeam < 0 ? this.playerScore : this.oppScore;
+        const srvCheck = COURT.validateServiceLanding(pos.x, pos.z, this.servingTeam, srvScore, doubles);
+        inB = srvCheck.ok;
+        if (srvCheck.ok) {
+          winner = this.servingTeam;
+          this.showBanner('ACE! GIAO CẦU ĂN ĐIỂM TRỰC TIẾP!', '#35f5c6');
+        } else {
+          winner = -this.servingTeam;
+          this.showBanner(srvCheck.reason, '#ff5c4d');
+        }
       }
     } else if (pos.z * this.shuttleLastTeam > 0) {
       winner = -this.shuttleLastTeam;
@@ -2396,8 +2895,11 @@ class BadmintonGame {
     this.lastPointWinner = winner;
 
     const hw = doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
-    const lineDist = Math.min(Math.abs(Math.abs(pos.x) - hw), Math.abs(Math.abs(pos.z) - COURT.HALF_L));
-    this.canChallenge = (!this.isServeShotInFlight && lineDist <= 0.26 && this.challengesLeft > 0);
+    const checkZ = (this.isServeShotInFlight && doubles) ? COURT.DOUBLES_LONG_SRV_Z : COURT.HALF_L;
+    const rawLineDist = Math.min(Math.abs(Math.abs(pos.x) - hw), Math.abs(Math.abs(pos.z) - checkZ));
+    this.lastLineDistMM = Math.max(0.5, Math.abs(rawLineDist - SHUTTLE_RADIUS) * 1000);
+    // Auto-suggest Hawk-Eye Challenge for close calls within 0.26m of any line!
+    this.canChallenge = (rawLineDist <= 0.26 && this.challengesLeft > 0);
     document.getElementById('btn-challenge').style.display = this.canChallenge ? 'block' : 'none';
 
     this.awardPointAndAdvance(winner);
@@ -2423,6 +2925,9 @@ class BadmintonGame {
     const pWon = winner < 0;
     if (pWon) this.playerScore++; else this.oppScore++;
     this.servingTeam = winner;
+    if (this.mode === 'Doubles') {
+      this.doublesServeMgr.onRallyEnd(pWon ? 'PLAYER_TEAM' : 'AI_TEAM');
+    }
 
     this.sound.play(pWon ? 'win' : 'lose', 0.72);
     if (pWon) this.sound.play('cheer', 0.50);
@@ -2549,18 +3054,41 @@ class BadmintonGame {
   }
 
   triggerHawkEye() {
-    if (!this.canChallenge || this.challengesLeft <= 0) return;
+    if (!this.canChallenge || this.challengesLeft <= 0 || this.hawkEyeActive) return;
     this.canChallenge = false;
     this.hawkEyeActive = true;
+    this.replayActive = false;
+    document.getElementById('replay-overlay').style.display = 'none';
     document.getElementById('btn-challenge').style.display = 'none';
-    this.showBanner('HAWK-EYE 3D REPLAY...', '#4ee6ff');
-    setTimeout(() => {
+    this.landingGroup.visible = false;
+    this.aimReticle.visible = false;
+    this.showBanner('HAWK-EYE 3D OFFICIAL CHALLENGE...', '#00f0ff');
+
+    // Dim green court floor during Hawk-Eye so white lines & 3.2cm cork impact mark pop!
+    const savedCourtColors = [];
+    if (this.arenaScene) {
+      this.arenaScene.traverse(o => {
+        if (o.isMesh && o.material && ((o.material.name || o.name || '').toLowerCase().includes('courtsurface') || o.name === 'Court_Floor')) {
+          savedCourtColors.push([o.material, o.material.color.clone()]);
+          o.material.color.setHex(0x0a2e1a);
+        }
+      });
+    }
+
+    this.hawkEyeSystem.start({
+      trajectory: this.hawkEyeTrail,
+      landingPos: this.lastImpactPos.clone(),
+      isIn: this.lastImpactIn,
+      distanceToLineMM: this.lastLineDistMM
+    }, this.athletes, () => {
+      savedCourtColors.forEach(([m, c]) => m.color.copy(c));
       const playerWasAwarded = this.lastPointWinner < 0;
       if (!playerWasAwarded) this.challengesLeft = Math.max(0, this.challengesLeft - 1);
       this.refreshScoreboard();
-      this.showBanner(this.lastImpactIn ? 'HAWK-EYE: IN! (TRONG SÂN)' : 'HAWK-EYE: OUT! (NGOÀI SÂN)', this.lastImpactIn ? '#35f5c6' : '#ff4d4d');
-      setTimeout(() => { this.hawkEyeActive = false; this.prepareServe(); }, 1450);
-    }, 1650);
+      this.hawkEyeActive = false;
+      this.aimReticle.visible = true;
+      if (!this.isMatchOver && !this.isMenuDemo) this.prepareServe();
+    });
   }
 
   refreshScoreboard() {
@@ -2623,6 +3151,13 @@ class BadmintonGame {
       this.hitFlashMat.opacity = Math.max(0, (this.hitFlashTimer / 0.14) * 0.95);
       this.hitFlash.scale.multiplyScalar(1.06);
       if (this.hitFlashTimer <= 0) this.hitFlash.visible = false;
+    }
+
+    if (this.hawkEyeActive && this.hawkEyeSystem && this.hawkEyeSystem.isPlaying) {
+      this.hawkEyeSystem.update(dt);
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame(t => this.loop(t));
+      return;
     }
 
     if (this.replayActive) {
@@ -2731,12 +3266,12 @@ class BadmintonGame {
         }
       }
 
-      // Process 0.40s Pure Badminton / Badminton 27 Shot Input Buffer so early presses snap cleanly on arrival!
+      // Process 0.40s Pure Badminton / Badminton 27 Shot Input Buffer (carrying charged powerResult!)
       if (this.queuedShot) {
         this.queuedShot.ttl -= dt;
         const prevBiasX = this.dragAimBias.x;
         this.dragAimBias.x = this.queuedShot.aimX;
-        const fired = this.tryExecuteHumanShot(this.queuedShot.baseBtn, this.queuedShot.isDragUp);
+        const fired = this.tryExecuteHumanShot(this.queuedShot.baseBtn, this.queuedShot.isDragUp, this.queuedShot.powerResult);
         this.dragAimBias.x = prevBiasX;
         if (fired || this.queuedShot.ttl <= 0) this.queuedShot = null;
       }
@@ -2744,8 +3279,39 @@ class BadmintonGame {
       if (this.waitingPlayerServe) {
         // Allow subtle stance adjustment while preparing to serve (stepping on line triggers BWF Foot Fault on serve!)
         mx *= 0.38; mz *= 0.38;
+      } else if (this.waitingPartnerServe) {
+        // BWF 2v2: while Partner prepares to serve, keep player subtly ready in backcourt (don't cross ahead of Partner!)
+        mx *= 0.35; mz = Math.min(0, mz * 0.35);
       }
       this.human.moveInput.set(mx, 0, mz);
+
+      // Update Dynamic Curved Shot Power Gauge (appears on Hold >= 0.12s right next to athlete!)
+      this.powerGauge.update(dt);
+      const pgWrap = document.getElementById('power-gauge-wrap');
+      const showGauge = (this.powerGauge.isCharging && this.powerGauge.holdTime >= 0.12) || this.powerGauge.flashTimer > 0;
+      if (pgWrap) {
+        pgWrap.style.display = showGauge ? 'flex' : 'none';
+        if (showGauge) {
+          const { w, h } = this.getViewportSize();
+          const pHead = this.human.root.position.clone().add(new THREE.Vector3(0, 1.55, 0)).project(this.camera);
+          pgWrap.style.left = `${(pHead.x * 0.5 + 0.5) * w}px`;
+          pgWrap.style.top = `${(-pHead.y * 0.5 + 0.5) * h}px`;
+          const p = this.powerGauge.currentPower;
+          const arc = document.getElementById('power-arc-fill');
+          const lbl = document.getElementById('power-zone-lbl');
+          const sweetMax = this.human.stamina > 50 ? 0.88 : 0.78;
+          const zoneCol = this.powerGauge.flashTimer > 0 ? '#ffffff' : (p < 0.35 ? '#ffd65a' : (p <= sweetMax ? '#2ef59d' : '#ff3b30'));
+          if (arc) {
+            arc.style.strokeDashoffset = `${Math.max(0, 100 - p * 100)}`;
+            arc.style.stroke = zoneCol;
+          }
+          if (lbl) {
+            lbl.textContent = p < 0.35 ? 'NHẸ' : (p <= sweetMax ? 'CHUẨN' : 'QUÁ LỰC!');
+            lbl.style.color = zoneCol;
+          }
+          pgWrap.classList.toggle('flash-sweet', this.powerGauge.flashTimer > 0);
+        }
+      }
 
       const tgt = this.computePlayerTarget('Clear');
       this.aimReticle.position.set(tgt.x, 0.018, tgt.z);
@@ -2794,9 +3360,10 @@ class BadmintonGame {
 
       if (this.waitingPlayerServe) {
         // Keep held shuttle synced below waist (1.02m) in front of server & warn if stepping onto service line!
-        this.shuttlePos.set(this.human.root.position.x - 0.16, 1.02, this.human.root.position.z + 0.32);
-        const rightBox = (this.playerScore % 2) === 0;
-        const maxW = this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
+        this.shuttlePos.set(this.human.root.position.x - 0.16, 1.02, this.human.root.position.z + 0.30);
+        const doubles = this.mode === 'Doubles';
+        const rightBox = doubles && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
+        const maxW = doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
         const px = this.human.root.position.x, pz = this.human.root.position.z;
         const onLine = pz > -2.02 || (rightBox ? px > -0.10 : px < 0.10) || Math.abs(px) > (maxW - 0.04) || pz < -(COURT.HALF_L - 0.04);
         if (onLine) this.showBanner('⚠ CẢNH BÁO: CHÂN DẪM VẠCH GIAO CẦU (FOOT FAULT)!', '#ff5c4d');
@@ -2834,42 +3401,35 @@ class BadmintonGame {
 
       const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
 
-      // DYNAMIC CONTEXTUAL FOV & ZOOM:
-      // 1) Opponent high deep lob -> widen FOV (+5 deg) & gently pull back to cover deep landing!
-      // 2) Player Jump Smash -> subtle zoom-in (-4.5 deg) for massive impact power!
+      // DYNAMIC CONTEXTUAL FOV & ZOOM + 2v2 WIDER DOUBLES CAMERA (+5 deg FOV & +1.75m back so Partner is always in view!)
+      const isDoubles = this.mode === 'Doubles';
       const isHighDeepLob = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam > 0 &&
                             (this.shuttlePos.y > 3.5 || (predSim && predSim.pos.z < -4.8));
       const isJumpSmashing = this.human.isJumping;
-      const targetFov = this.baseFov + (isJumpSmashing ? -4.5 : (isHighDeepLob ? 5.0 : 0));
+      const doublesFov = isDoubles ? 5.0 : 0;
+      const targetFov = this.baseFov + doublesFov + (isJumpSmashing ? -4.5 : (isHighDeepLob ? 5.0 : 0));
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
         this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 5.5 * dt);
         this.camera.updateProjectionMatrix();
       }
-      const zoomZ = isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0);
+      const doublesPullZ = isDoubles ? -1.75 : 0;
+      const zoomZ = (isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0)) + doublesPullZ;
 
-      if (this.hawkEyeActive) {
-        const sx = this.lastImpactPos.x >= 0 ? 1.35 : -1.35;
-        const sz = this.lastImpactPos.z >= 0 ? 1.35 : -1.35;
-        this.camera.position.lerp(new THREE.Vector3(this.lastImpactPos.x + sx, 0.88, this.lastImpactPos.z + sz), 6 * dt);
-        this.camera.lookAt(this.lastImpactPos);
-      } else if (this.camPreset === 0) {
-        // EXACT DEPTH-READING BWF BROADCAST CAMERA:
-        // Height 4.25m, 4.75m behind near baseline (-11.45m), Pitch ~21.5°, 35% Smooth X Follow!
+      if (this.camPreset === 0) {
+        // EXACT DEPTH-READING BWF BROADCAST CAMERA (+1.75m pull in 2v2!):
         const followX = this.human.root.position.x * 0.35;
         const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.65);
-        this.camera.position.lerp(new THREE.Vector3(followX, 4.25 + portraitPull * 0.40, -11.45 - portraitPull - deepBackPull + zoomZ), 6.0 * dt);
+        this.camera.position.lerp(new THREE.Vector3(followX, 4.25 + (isDoubles ? 0.45 : 0) + portraitPull * 0.40, -11.45 - portraitPull - deepBackPull + zoomZ), 6.0 * dt);
         this.camera.lookAt(followX * 0.45, 0.72, -1.55 - deepBackPull * 0.25);
       } else if (this.camPreset === 1) {
-        // PURE ACTION (Closer behind-player 3rd person, 3.6m high)
         const p = this.human.root.position;
         const followX = p.x * 0.40;
         const cz = Math.min(-10.4, p.z - 5.2) - portraitPull * 0.7 + zoomZ;
-        this.camera.position.lerp(new THREE.Vector3(followX, 3.65 + portraitPull * 0.35, cz), 6.5 * dt);
+        this.camera.position.lerp(new THREE.Vector3(followX, 3.65 + (isDoubles ? 0.4 : 0) + portraitPull * 0.35, cz), 6.5 * dt);
         this.camera.lookAt(followX * 0.45, 1.15, 0.65);
       } else {
-        // HIGH TACTICAL (Elevated Badminton 27 full-court view)
         const followX = this.human.root.position.x * 0.30;
-        this.camera.position.lerp(new THREE.Vector3(followX, 7.6 + portraitPull * 0.5, -12.4 - portraitPull + zoomZ), 6.0 * dt);
+        this.camera.position.lerp(new THREE.Vector3(followX, 7.6 + (isDoubles ? 0.6 : 0) + portraitPull * 0.5, -12.4 - portraitPull + zoomZ), 6.0 * dt);
         this.camera.lookAt(followX * 0.35, 0.45, -0.55);
       }
 

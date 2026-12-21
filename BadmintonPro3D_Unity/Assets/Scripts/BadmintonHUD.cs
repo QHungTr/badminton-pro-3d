@@ -35,6 +35,9 @@ namespace BadmintonPro
         // HUD elements
         private Text _scorePlayerTxt, _scoreOppTxt, _setsTxt, _shuttleCondTxt, _bannerTxt, _smashSpeedTxt;
         private Image _staminaFill, _shuttleBarFill, _timingRing;
+        private GameObject _powerGaugeObj;
+        private Image _powerGaugeFill;
+        private Text _powerGaugeLbl;
         private Button _challengeBtn, _changeShuttleBtn, _assistHudBtn;
         private GameObject _replayBannerObj;
         private Text _settingsReplayTxt, _pauseReplayTxt;
@@ -125,6 +128,28 @@ namespace BadmintonPro
                     {
                         Vector3 sp = Camera.main.WorldToScreenPoint(Match.Shuttle.transform.position);
                         _timingRing.rectTransform.position = sp;
+                    }
+                }
+
+                // Dynamic Shot Power Gauge (visible when holding shot button >= 0.12s or flashing on Sweet Spot!)
+                if (_powerGaugeObj != null)
+                {
+                    bool showPg = (Match.IsPowerCharging && Match.PowerHoldTime >= 0.12f) || Match.PowerFlashTimer > 0f;
+                    _powerGaugeObj.SetActive(showPg);
+                    if (showPg && _powerGaugeFill != null)
+                    {
+                        float p = Match.CurrentPowerRatio;
+                        _powerGaugeFill.fillAmount = p;
+                        float sweetMax = Match.HumanPlayer.Stamina > 50f ? 0.88f : 0.78f;
+                        Color c = Match.PowerFlashTimer > 0f
+                            ? Color.white
+                            : (p < 0.35f ? new Color(1f, 0.84f, 0.35f) : (p <= sweetMax ? new Color(0.18f, 0.96f, 0.62f) : new Color(1f, 0.24f, 0.20f)));
+                        _powerGaugeFill.color = c;
+                        if (_powerGaugeLbl != null)
+                        {
+                            _powerGaugeLbl.text = p < 0.35f ? "NHẸ" : (p <= sweetMax ? "CHUẨN" : "QUÁ LỰC!");
+                            _powerGaugeLbl.color = c;
+                        }
                     }
                 }
 
@@ -564,25 +589,41 @@ namespace BadmintonPro
             AddTrigger(trigger, EventTriggerType.Drag, OnJoyDrag);
             AddTrigger(trigger, EventTriggerType.PointerUp, OnJoyUp);
 
-            // Right Side 4 Authentic Badminton Circular Action Buttons (Backhand triggers AUTOMATICALLY on left side!)
+            // Dynamic Shot Power Gauge right above the circular action pad!
+            _powerGaugeObj = new GameObject("ShotPowerGauge");
+            _powerGaugeObj.transform.SetParent(_hudPanel.transform, false);
+            var pgRt = _powerGaugeObj.AddComponent<RectTransform>();
+            pgRt.anchorMin = new Vector2(1, 0); pgRt.anchorMax = new Vector2(1, 0);
+            pgRt.anchoredPosition = new Vector2(-210, 420); pgRt.sizeDelta = new Vector2(210, 26);
+            _powerGaugeObj.AddComponent<Image>().color = new Color(0.04f, 0.08f, 0.16f, 0.88f);
+            var pgFillObj = new GameObject("Fill");
+            pgFillObj.transform.SetParent(_powerGaugeObj.transform, false);
+            var pgfRt = pgFillObj.AddComponent<RectTransform>();
+            pgfRt.anchorMin = Vector2.zero; pgfRt.anchorMax = Vector2.one; pgfRt.offsetMin = new Vector2(3, 3); pgfRt.offsetMax = new Vector2(-3, -3);
+            _powerGaugeFill = pgFillObj.AddComponent<Image>();
+            _powerGaugeFill.type = Image.Type.Filled; _powerGaugeFill.fillMethod = Image.FillMethod.Horizontal;
+            _powerGaugeLbl = CreateText(_powerGaugeObj.transform, "CHUẨN", 16, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0, 24), new Vector2(0, 24));
+            _powerGaugeObj.SetActive(false);
+
+            // Right Side 4 Authentic Badminton Circular Action Buttons (Zero-Lag Tap <0.12s + Power Gauge on Hold!)
             CreateCircularActionButton(_hudPanel.transform, "ĐẬP CẦU\nKÉO ↑ NHẢY", new Color(0.90f, 0.22f, 0.18f, 0.90f), new Vector2(-132, 248), 162f,
-                onTap: () => Match?.OnPlayerShotButton(ShotType.Smash, false, false, false),
-                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Smash, true, false, false),
+                onTap: () => Match?.ReleaseShotCharge(ShotType.Smash, false, false),
+                onDragUp: () => Match?.ReleaseShotCharge(ShotType.Smash, true, false),
                 dragUpBanner: "↑ NHẢY ĐẬP!");
 
             CreateCircularActionButton(_hudPanel.transform, "PHÔNG\nBỔNG [J]", new Color(0.12f, 0.54f, 0.88f, 0.88f), new Vector2(-298, 306), 138f,
-                onTap: () => Match?.OnPlayerShotButton(ShotType.Clear, false, false, false),
-                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Clear, false, false, false),
+                onTap: () => Match?.ReleaseShotCharge(ShotType.Clear, false, false),
+                onDragUp: () => Match?.ReleaseShotCharge(ShotType.Clear, false, false),
                 dragUpBanner: "↑ PHÔNG NHANH!");
 
             CreateCircularActionButton(_hudPanel.transform, "BỎ NHỎ\nLƯỚI [K]", new Color(0.12f, 0.70f, 0.44f, 0.88f), new Vector2(-290, 140), 138f,
-                onTap: () => Match?.OnPlayerShotButton(ShotType.Drop, false, false, false),
-                onDragUp: () => Match?.OnPlayerShotButton(ShotType.NetShot, false, false, false),
+                onTap: () => Match?.ReleaseShotCharge(ShotType.Drop, false, false),
+                onDragUp: () => Match?.ReleaseShotCharge(ShotType.NetShot, false, false),
                 dragUpBanner: "↑ GÀI LƯỚI SÁT!");
 
             CreateCircularActionButton(_hudPanel.transform, "TẠT CẦU\nKÉO ↑ CỨU", new Color(0.86f, 0.58f, 0.10f, 0.88f), new Vector2(-128, 96), 128f,
-                onTap: () => Match?.OnPlayerShotButton(ShotType.Drive, false, false, false),
-                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Lift, false, false, true),
+                onTap: () => Match?.ReleaseShotCharge(ShotType.Drive, false, false),
+                onDragUp: () => Match?.ReleaseShotCharge(ShotType.Lift, false, true),
                 dragUpBanner: "↑ BAY NGƯỜI CỨU CẦU!");
 
             _hudPanel.SetActive(false);
@@ -613,6 +654,7 @@ namespace BadmintonPro
                 startPos = pd.position;
                 draggedUp = false;
                 rt.localScale = Vector3.one * 0.93f;
+                Match?.StartShotCharge();
             });
             AddTrigger(et, EventTriggerType.Drag, d =>
             {

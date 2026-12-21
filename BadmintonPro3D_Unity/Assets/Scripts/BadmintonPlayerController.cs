@@ -551,7 +551,7 @@ namespace BadmintonPro
         /// <summary>
         /// Execute a biomechanically accurate badminton stroke (with explicit Jump Smash, Backhand, and Dive Rescue support)!
         /// </summary>
-        public bool TryHitShuttle(ShotType requestedShot, Vector3 targetOnCourt, float assistRadius = 0.25f, bool isJumpSmash = false, bool forceBackhand = false, bool isDive = false)
+        public bool TryHitShuttle(ShotType requestedShot, Vector3 targetOnCourt, float assistRadius = 0.25f, bool isJumpSmash = false, bool forceBackhand = false, bool isDive = false, float powerSpeedMul = 1.0f, float extraError = 0f)
         {
             if (Shuttle == null || SwingCooldown > 0f) return false;
             // Official BWF Rule: Cannot double-hit on the same team's stroke
@@ -680,12 +680,12 @@ namespace BadmintonPro
             float staminaScatterPenalty = stamRatio < 0.28f ? 0.28f : 0f;
             float wearScatterPenalty = (Shuttle != null && Shuttle.ShuttleWear < 65f) ? ((65f - Shuttle.ShuttleWear) / 65f) * 0.44f : 0f;
             float fatiguePowerMul = stamRatio < 0.28f ? Mathf.Lerp(0.76f, 1.0f, stamRatio / 0.28f) : 1.0f;
-            float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaScatterPenalty + wearScatterPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
+            float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaScatterPenalty + wearScatterPenalty + extraError) / Mathf.Max(0.5f, Attributes.netPrecision);
             Vector3 aimedTarget = targetOnCourt + new Vector3(Random.Range(-scatter, scatter), 0f, Random.Range(-scatter * 0.8f, scatter * 0.8f));
 
             float bhMul = (isBackhand && actualShot == ShotType.Smash) ? 0.86f : 1.0f;
             float timingMul = Mathf.Lerp(0.88f, 1.07f, LastSweetSpot);
-            float powerMul = Attributes.smashPower * bhMul * timingMul * fatiguePowerMul * (LastStrokeWasJumpSmash ? 1.15f : 1.0f);
+            float powerMul = Attributes.smashPower * bhMul * timingMul * fatiguePowerMul * powerSpeedMul * (LastStrokeWasJumpSmash ? 1.15f : 1.0f);
 
             // Stage synchronized impact for OnRacketHitBall() Animation Event + activate Right-Hand IK tracking!
             _pendingStroke = new PendingStroke

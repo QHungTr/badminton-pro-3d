@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#08101f" />
   <link rel="manifest" href="manifest.json" />
   <title>Badminton Pro 3D • BWF World Tour</title>
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
   <script type="importmap">
     {
       "imports": {
@@ -238,9 +238,25 @@
     <div id="smash-speed" class="smash-speed"></div>
     <div id="drag-gesture-hint" class="drag-hint">↑ NHẢY ĐẬP!</div>
     <button id="btn-challenge" class="challenge-btn" style="display:none;">HAWK-EYE CHALLENGE</button>
+    <div id="hawkeye-banner" class="hawkeye-banner" style="display:none;">
+      <div class="he-tag">HAWK-EYE OFFICIAL</div>
+      <div id="he-verdict" class="he-verdict">IN</div>
+      <div id="he-mm" class="he-mm">CÁCH VẠCH: 4.2 MM</div>
+    </div>
     <div id="replay-overlay" class="replay-overlay" style="display:none;">
       <span class="replay-pill"><span class="rec-dot"></span> REPLAY • PHA ĂN ĐIỂM</span>
       <button class="replay-skip-btn" id="btn-skip-replay">BỎ QUA ▶</button>
+    </div>
+    <!-- Dynamic Curved Shot Power & Sweet-Spot Gauge (World-to-Screen next to athlete!) -->
+    <div id="power-gauge-wrap" class="power-gauge-wrap" style="display:none;">
+      <svg class="power-arc-svg" viewBox="0 0 64 128" width="46" height="92">
+        <path class="pg-track" d="M 16 116 A 56 56 0 0 1 16 12" />
+        <path class="pg-zone-weak" d="M 16 116 A 56 56 0 0 1 28 79" />
+        <path class="pg-zone-sweet" d="M 28 79 A 56 56 0 0 1 26 27" />
+        <path class="pg-zone-over" d="M 26 27 A 56 56 0 0 1 16 12" />
+        <path id="power-arc-fill" class="pg-fill" d="M 16 116 A 56 56 0 0 1 16 12" pathLength="100" />
+      </svg>
+      <div id="power-zone-lbl" class="power-zone-lbl">CHUẨN</div>
     </div>
     <div id="timing-ring" class="timing-ring" style="display:none;"></div>
 
@@ -308,6 +324,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=14"></script>
+  <script type="module" src="game.js?v=15"></script>
 </body>
 </html>

@@ -42,6 +42,17 @@ namespace BadmintonPro
         public bool IsMenuDemo { get; private set; }
         public bool PointReplayEnabled { get; private set; } = true;
         public bool IsReplayActive { get; private set; }
+        public string DoublesTeamState { get; set; } = "ATTACK";
+        public bool PartnerIsClaiming { get; set; }
+        public bool IsWaitingForPartnerServe { get; private set; }
+        public bool IsPowerCharging { get; private set; }
+        public float PowerHoldTime { get; private set; }
+        public float CurrentPowerRatio { get; private set; } = 0.65f;
+        public float PowerFlashTimer { get; private set; }
+        public float LastLineDistMM { get; private set; } = 5.0f;
+        private bool _playerOnRight = true;
+        private bool _opp1OnRight = true;
+        private readonly System.Collections.Generic.List<Vector3> _hawkEyeTrail = new System.Collections.Generic.List<Vector3>(90);
         private float _demoServeTimer;
         public event System.Action<bool> OnPauseChanged;
         public event System.Action<bool> OnReplayStateChanged;
@@ -268,6 +279,12 @@ namespace BadmintonPro
             PlayerChallengesLeft = 2; // Official BWF: 2 challenges per set
             _intervalShownThisSet = false;
             _isCurrentStrokeServe = false;
+            _playerOnRight = true;
+            _opp1OnRight = true;
+            DoublesTeamState = "ATTACK";
+            PartnerIsClaiming = false;
+            IsWaitingForPartnerServe = false;
+            IsPowerCharging = false;
             IsMatchOver = false;
             ServingTeam = -1;
             TrainingHits = 0;
@@ -277,6 +294,7 @@ namespace BadmintonPro
             if (CamCtrl != null)
             {
                 CamCtrl.IsMenuCinematic = false;
+                CamCtrl.IsDoublesMode = (mode == GameMode.QuickMatchDoubles);
                 CamCtrl.FollowTarget = HumanPlayer.transform;
                 CamCtrl.PlayerCtrl = HumanPlayer;
                 CamCtrl.Shuttle = Shuttle;
@@ -339,6 +357,10 @@ namespace BadmintonPro
         private void HandleHumanHitImpact(ShotType shot, Vector3 impactPos, bool isJumpSmash, bool isBackhand, bool isDive)
         {
             _isCurrentStrokeServe = false;
+            if (CurrentMode == GameMode.QuickMatchDoubles)
+            {
+                DoublesTeamState = (shot == ShotType.Clear || shot == ShotType.Lift || shot == ShotType.ServeHigh) ? "DEFENSE" : "ATTACK";
+            }
             if (isJumpSmash)
             {
                 CamCtrl?.TriggerShake(0.11f, 0.10f);
@@ -416,7 +438,11 @@ namespace BadmintonPro
             if (IsMatchOver) return;
             IsRallyActive = false;
             IsReplayActive = false;
+            IsWaitingForPartnerServe = false;
+            PartnerIsClaiming = false;
+            IsPowerCharging = false;
             _replayFrames.Clear();
+            _hawkEyeTrail.Clear();
             OnReplayStateChanged?.Invoke(false);
             CamCtrl?.ExitPointReplay();
             CanChallengeLastCall = false;
@@ -427,6 +453,85 @@ namespace BadmintonPro
             bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
             int serverScore = ServingTeam < 0 ? PlayerScore : OpponentScore;
             bool rightBox = (serverScore % 2) == 0;
+
+            if (doubles && _partnerPlayer != null && _secondOpponent != null)
+            {
+                // OFFICIAL BWF 2v2 DOUBLES 4-PLAYER SERVE ROTATION & TACTICAL STARTING POSITIONS!
+                bool playerTeamServes = ServingTeam < 0;
+                bool humanIsServer = playerTeamServes && (_playerOnRight == rightBox);
+                bool partnerIsServer = playerTeamServes && !humanIsServer;
+                bool opp1IsServer = !playerTeamServes && (_opp1OnRight == rightBox);
+
+                float pSign = _playerOnRight ? 1f : -1f;
+                float partSign = -pSign;
+                float o1Sign = _opp1OnRight ? -1f : 1f;
+                float o2Sign = -o1Sign;
+
+                if (humanIsServer)
+                {
+                    HumanPlayer.ResetToPosition(new Vector3(pSign * 0.68f, 0f, -2.18f));
+                    _partnerPlayer.ResetToPosition(new Vector3(-pSign * 0.50f, 0f, -4.65f));
+                }
+                else if (partnerIsServer)
+                {
+                    _partnerPlayer.ResetToPosition(new Vector3(partSign * 0.68f, 0f, -2.18f));
+                    HumanPlayer.ResetToPosition(new Vector3(-partSign * 0.50f, 0f, -4.65f));
+                }
+                else
+                {
+                    bool humanIsRec = (_playerOnRight == rightBox);
+                    HumanPlayer.ResetToPosition(new Vector3(pSign * (humanIsRec ? 1.45f : 1.50f), 0f, humanIsRec ? -3.00f : -4.25f));
+                    _partnerPlayer.ResetToPosition(new Vector3(partSign * (!humanIsRec ? 1.45f : 1.50f), 0f, !humanIsRec ? -3.00f : -4.25f));
+                }
+
+                if (!playerTeamServes)
+                {
+                    if (opp1IsServer)
+                    {
+                        PrimaryOpponent.ResetToPosition(new Vector3(o1Sign * 0.68f, 0f, 2.18f));
+                        _secondOpponent.ResetToPosition(new Vector3(-o1Sign * 0.50f, 0f, 4.65f));
+                    }
+                    else
+                    {
+                        _secondOpponent.ResetToPosition(new Vector3(o2Sign * 0.68f, 0f, 2.18f));
+                        PrimaryOpponent.ResetToPosition(new Vector3(-o2Sign * 0.50f, 0f, 4.65f));
+                    }
+                }
+                else
+                {
+                    bool o1IsRec = (_opp1OnRight == rightBox);
+                    PrimaryOpponent.ResetToPosition(new Vector3(o1Sign * (o1IsRec ? 1.45f : 1.50f), 0f, o1IsRec ? 3.00f : 4.25f));
+                    _secondOpponent.ResetToPosition(new Vector3(o2Sign * (!o1IsRec ? 1.45f : 1.50f), 0f, !o1IsRec ? 3.00f : 4.25f));
+                }
+
+                string boxLbl = rightBox ? "Ô PHẢI (CHẴN)" : "Ô TRÁI (LẺ)";
+                if (humanIsServer)
+                {
+                    Shuttle.PlaceOnServe(new Vector3(HumanPlayer.transform.position.x + 0.18f, 1.02f, HumanPlayer.transform.position.z + 0.30f));
+                    HumanPlayer.SetRacketGrip("serve");
+                    IsWaitingForPlayerServe = true;
+                    OnBannerMessage?.Invoke($"2v2 BẠN GIAO CẦU {boxLbl} • Ô NGẮN ĐÔI (5.94m)!", new Color(0.2f, 0.92f, 0.75f));
+                }
+                else if (partnerIsServer)
+                {
+                    Shuttle.PlaceOnServe(new Vector3(_partnerPlayer.transform.position.x + 0.18f, 1.02f, _partnerPlayer.transform.position.z + 0.30f));
+                    _partnerPlayer.SetRacketGrip("serve");
+                    IsWaitingForPlayerServe = false;
+                    IsWaitingForPartnerServe = true;
+                    OnBannerMessage?.Invoke($"ĐỒNG ĐỘI GIAO CẦU {boxLbl} • BẠN BỌC LÓT SÂN SAU!", new Color(0.30f, 0.90f, 1f));
+                    StartCoroutine(DoublesPartnerServeRoutine(rightBox));
+                }
+                else
+                {
+                    var srvOpp = opp1IsServer ? PrimaryOpponent : _secondOpponent;
+                    Shuttle.PlaceOnServe(new Vector3(srvOpp.transform.position.x - 0.18f, 1.02f, srvOpp.transform.position.z - 0.30f));
+                    srvOpp.SetRacketGrip("serve");
+                    IsWaitingForPlayerServe = false;
+                    StartCoroutine(AIServeRoutine(srvOpp.transform.position.x, srvOpp));
+                }
+                return;
+            }
+
             float boxX = rightBox ? 1.15f : -1.15f;
 
             if (ServingTeam < 0)
@@ -463,19 +568,41 @@ namespace BadmintonPro
             }
         }
 
-        private IEnumerator AIServeRoutine(float farBoxX)
+        private IEnumerator DoublesPartnerServeRoutine(bool rightBox)
         {
+            yield return new WaitForSeconds(1.1f);
+            if (IsMatchOver || _partnerPlayer == null) yield break;
+            IsWaitingForPartnerServe = false;
+            bool isFlick = Random.value < 0.18f;
+            float diagX = rightBox ? -1f : 1f;
+            float tx = diagX * (Random.value < 0.72f ? 0.35f : 2.55f);
+            float tz = isFlick ? 5.60f : Random.Range(2.18f, 2.45f);
+            IsRallyActive = true;
+            _isCurrentStrokeServe = true;
+            _serveFromRightBox = rightBox;
+            DoublesTeamState = isFlick ? "DEFENSE" : "ATTACK";
+            _partnerPlayer.ExecuteServe(new Vector3(tx, 0f, tz), isFlick);
+            HumanPlayer.TriggerSplitStep();
+            OnBannerMessage?.Invoke("", Color.white);
+        }
+
+        private IEnumerator AIServeRoutine(float farBoxX, BadmintonPlayerController serverCtrl = null)
+        {
+            var srv = serverCtrl != null ? serverCtrl : PrimaryOpponent;
             OnBannerMessage?.Invoke("ĐỐI THỦ CHUẨN BỊ GIAO CẦU...", new Color(1f, 0.78f, 0.25f));
             yield return new WaitForSeconds(1.1f);
-            if (IsMatchOver) yield break;
+            if (IsMatchOver || srv == null) yield break;
 
-            bool highServe = CurrentMode != GameMode.QuickMatchDoubles && Random.value < 0.45f;
-            float targetX = -Mathf.Sign(farBoxX) * Random.Range(0.7f, 1.75f);
-            float targetZ = highServe ? Random.Range(-5.6f, -6.15f) : Random.Range(-2.2f, -2.75f);
+            bool highServe = CurrentMode != GameMode.QuickMatchDoubles ? Random.value < 0.45f : Random.value < 0.18f;
+            float targetX = -Mathf.Sign(farBoxX) * Random.Range(0.45f, 1.85f);
+            float targetZ = highServe
+                ? (CurrentMode == GameMode.QuickMatchDoubles ? -5.55f : Random.Range(-5.6f, -6.15f))
+                : Random.Range(-2.20f, -2.65f);
             IsRallyActive = true;
             _isCurrentStrokeServe = true;
             _serveFromRightBox = (OpponentScore % 2) == 0;
-            PrimaryOpponent.ExecuteServe(new Vector3(targetX, 0f, targetZ), highServe);
+            if (CurrentMode == GameMode.QuickMatchDoubles) DoublesTeamState = highServe ? "ATTACK" : "DEFENSE";
+            srv.ExecuteServe(new Vector3(targetX, 0f, targetZ), highServe);
             HumanPlayer.TriggerSplitStep();
         }
 
@@ -556,9 +683,26 @@ namespace BadmintonPro
                 return;
             }
 
-            // Record lightweight 30Hz ring-buffer during rally for automatic Point Replay!
+            // Update Dynamic Shot Power Gauge (Quick Tap < 0.12s = instant 65% Sweet Spot; Hold charges 15% -> 100%!)
+            if (PowerFlashTimer > 0f) PowerFlashTimer -= Time.deltaTime;
+            if (IsPowerCharging && HumanPlayer != null)
+            {
+                PowerHoldTime += Time.deltaTime;
+                if (PowerHoldTime >= 0.12f)
+                {
+                    float spd = HumanPlayer.Stamina < 30f ? 2.4f : 1.8f;
+                    CurrentPowerRatio = Mathf.Min(1f, CurrentPowerRatio + spd * Time.deltaTime);
+                }
+            }
+
+            // Record lightweight 30Hz ring-buffer during rally for automatic Point Replay + Hawk-Eye 3D trajectory!
             if (IsRallyActive && CurrentMode != GameMode.TrainingDrill && Shuttle != null && PrimaryOpponent != null)
             {
+                if (Shuttle.IsInFlight && (_hawkEyeTrail.Count == 0 || Vector3.Distance(_hawkEyeTrail[_hawkEyeTrail.Count - 1], Shuttle.transform.position) > 0.08f))
+                {
+                    _hawkEyeTrail.Add(Shuttle.transform.position);
+                    if (_hawkEyeTrail.Count > 85) _hawkEyeTrail.RemoveAt(0);
+                }
                 _replaySampleAccum += Time.deltaTime;
                 if (_replaySampleAccum >= 0.032f)
                 {
@@ -665,6 +809,11 @@ namespace BadmintonPro
                     if (onLine)
                         OnBannerMessage?.Invoke("⚠ CẢNH BÁO: CHÂN DẪM VẠCH GIAO CẦU (FOOT FAULT)!", new Color(1f, 0.36f, 0.30f));
                 }
+            }
+
+            else if (IsWaitingForPartnerServe)
+            {
+                moveDir = new Vector3(moveDir.x * 0.35f, 0f, Mathf.Min(0f, moveDir.z * 0.35f));
             }
 
             // OFFICIAL BWF BODY TOUCH FAULT: shuttle strikes a non-swinging opponent's torso capsule!
@@ -826,12 +975,52 @@ namespace BadmintonPro
             }
         }
 
+        public void StartShotCharge()
+        {
+            if (HumanPlayer == null || !IsRallyActive || IsWaitingForPlayerServe) return;
+            IsPowerCharging = true;
+            PowerHoldTime = 0f;
+            CurrentPowerRatio = 0.15f;
+        }
+
+        public void ReleaseShotCharge(ShotType shot, bool isJumpSmash = false, bool isDive = false)
+        {
+            float powerMul = 1.0f;
+            float extraErr = 0f;
+            if (IsPowerCharging && HumanPlayer != null)
+            {
+                bool quickTap = PowerHoldTime < 0.12f;
+                float p = CurrentPowerRatio;
+                IsPowerCharging = false;
+                PowerHoldTime = 0f;
+                if (!quickTap)
+                {
+                    float sweetMax = HumanPlayer.Stamina > 50f ? 0.88f : 0.78f;
+                    if (p < 0.35f) { powerMul = 0.78f + p * 0.40f; extraErr = 0.22f; }
+                    else if (p <= sweetMax) { powerMul = 1.02f + (p - 0.35f) * 0.32f; PowerFlashTimer = 0.14f; }
+                    else { powerMul = 1.24f; extraErr = Random.value < (HumanPlayer.Stamina < 30f ? 0.45f : 0.25f) ? 0.45f : 0.08f; }
+                }
+            }
+            _pendingPowerMul = powerMul;
+            _pendingPowerErr = extraErr;
+            OnPlayerShotButton(shot, isJumpSmash, false, isDive);
+            _pendingPowerMul = 1.0f;
+            _pendingPowerErr = 0f;
+        }
+
+        private float _pendingPowerMul = 1.0f;
+        private float _pendingPowerErr = 0f;
+
         private bool TryExecuteHumanShot(ShotType shot, bool isJumpSmash, bool isDive)
         {
             if (HumanPlayer == null || !IsRallyActive || Shuttle == null || !Shuttle.IsInFlight) return false;
             Vector3 target = ComputePlayerTarget(shot, _joystickMove);
-            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.55f, isJumpSmash, false, isDive);
-            if (hit) _hasQueuedShot = false;
+            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.55f, isJumpSmash, false, isDive, _pendingPowerMul, _pendingPowerErr);
+            if (hit)
+            {
+                _hasQueuedShot = false;
+                PartnerIsClaiming = false;
+            }
             return hit;
         }
 
@@ -885,16 +1074,16 @@ namespace BadmintonPro
 
         private IEnumerator HawkEyeSequence()
         {
-            CamCtrl?.EnterHawkEye(_lastImpactPos);
-            OnBannerMessage?.Invoke("HAWK-EYE CHECK...", new Color(0.25f, 0.85f, 1f));
-            yield return new WaitForSeconds(1.8f);
+            CamCtrl?.EnterHawkEye(_lastImpactPos, _hawkEyeTrail.ToArray());
+            OnBannerMessage?.Invoke("HAWK-EYE 3D OFFICIAL CHECK...", new Color(0.0f, 0.94f, 1f));
+            yield return new WaitForSeconds(2.9f);
             bool playerCorrect = (_lastPointWinner < 0);
             if (!playerCorrect) PlayerChallengesLeft = Mathf.Max(0, PlayerChallengesLeft - 1);
             string call = _lastImpactWasIn
-                ? $"IN! (TRONG SÂN) • CÒN {PlayerChallengesLeft} CHALLENGE"
-                : $"OUT! (NGOÀI SÂN) • CÒN {PlayerChallengesLeft} CHALLENGE";
+                ? $"HAWK-EYE: IN! (CÁCH VẠCH {LastLineDistMM:0.1f} MM) • CÒN {PlayerChallengesLeft} CHALLENGE"
+                : $"HAWK-EYE: OUT! (LỆCH VẠCH {LastLineDistMM:0.1f} MM) • CÒN {PlayerChallengesLeft} CHALLENGE";
             OnBannerMessage?.Invoke(call, _lastImpactWasIn ? new Color(0.2f, 1f, 0.45f) : new Color(1f, 0.3f, 0.3f));
-            yield return new WaitForSeconds(1.5f);
+            yield return new WaitForSeconds(1.75f);
             CamCtrl?.ExitHawkEye();
             PrepareServe();
         }
@@ -982,10 +1171,11 @@ namespace BadmintonPro
                 OnBannerMessage?.Invoke("NGOÀI SÂN!", new Color(1f, 0.45f, 0.35f));
             }
 
-            // Enable Hawk-Eye Challenge if close to boundary line
+            // Enable Hawk-Eye Challenge if close to boundary line + compute exact mm distance using 3.2cm cork radius!
             float hw = doubles ? CourtConstants.HalfWidthDoubles : CourtConstants.HalfWidthSingles;
             float lineDist = Mathf.Min(Mathf.Abs(Mathf.Abs(pos.x) - hw), Mathf.Abs(Mathf.Abs(pos.z) - CourtConstants.HalfLength));
-            CanChallengeLastCall = (lineDist <= 0.24f && PlayerChallengesLeft > 0);
+            LastLineDistMM = Mathf.Max(0.5f, Mathf.Abs(lineDist - 0.032f) * 1000f);
+            CanChallengeLastCall = (lineDist <= 0.26f && PlayerChallengesLeft > 0);
 
             _lastPointWinner = pointWinner;
             AwardPoint(pointWinner);
@@ -1011,9 +1201,16 @@ namespace BadmintonPro
 
         private void AwardPoint(int winnerTeam)
         {
+            bool sameServerScored = (winnerTeam == ServingTeam);
             bool playerWonPoint = winnerTeam < 0;
             if (playerWonPoint) PlayerScore++; else OpponentScore++;
 
+            // Official BWF 2v2 Doubles Swap Law: ONLY serving team swaps Left <-> Right when scoring!
+            if (CurrentMode == GameMode.QuickMatchDoubles && sameServerScored)
+            {
+                if (winnerTeam < 0) _playerOnRight = !_playerOnRight;
+                else _opp1OnRight = !_opp1OnRight;
+            }
             ServingTeam = winnerTeam;
             AudioManager.Instance?.PlayPointResult(playerWonPoint);
             HumanPlayer.PlayCelebrate(playerWonPoint);

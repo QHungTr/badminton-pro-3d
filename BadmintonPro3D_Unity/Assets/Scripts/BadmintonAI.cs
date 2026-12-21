@@ -65,6 +65,52 @@ namespace BadmintonPro
                 return;
             }
 
+            // DEDICATED 2v2 DOUBLES PARTNER AI: Front-Back (ATTACK) & Side-by-Side (DEFENSE) + Human-Priority Ball Claiming!
+            if (Player.IsDoublesPartner && MatchManager.Instance != null && MatchManager.Instance.HumanPlayer != null)
+            {
+                var mm = MatchManager.Instance;
+                Vector3 pPos = mm.HumanPlayer.transform.position;
+                bool headingToUs = Shuttle.Velocity.z < -0.1f && Shuttle.LastHitterTeam > 0;
+                if (headingToUs)
+                {
+                    Vector3 landP = Shuttle.PredictLanding(out _);
+                    float dPlayer = Vector2.Distance(new Vector2(pPos.x, pPos.z), new Vector2(landP.x, landP.z));
+                    float dMe = Vector2.Distance(new Vector2(transform.position.x, transform.position.z), new Vector2(landP.x, landP.z));
+                    bool humanSteppingIn = mm.HumanPlayer.Velocity.sqrMagnitude > 0.6f && dPlayer < 1.55f;
+
+                    // Human Priority: Partner claims ONLY if at least 0.72m closer (or player is far > 2.65m)!
+                    bool claim = !humanSteppingIn && (dMe + 0.72f < dPlayer || (dPlayer > 2.65f && dMe < dPlayer));
+                    mm.PartnerIsClaiming = claim;
+                    if (claim)
+                    {
+                        MoveToward(new Vector3(landP.x - 0.14f, 0f, landP.z - 0.22f));
+                        if (Player.CanReachShuttle(Shuttle.transform.position, 0.25f) && Shuttle.transform.position.z < 0.15f)
+                            ChooseAndExecuteTacticalShot(Shuttle.transform.position);
+                        return;
+                    }
+                }
+                else
+                {
+                    mm.PartnerIsClaiming = false;
+                }
+
+                // Dynamic Tactical Rotation (ATTACK = Front & Back | DEFENSE = Side-by-Side)
+                Vector3 rotTarget;
+                if (mm.DoublesTeamState == "ATTACK")
+                {
+                    if (pPos.z < -3.8f)
+                        rotTarget = new Vector3(Mathf.Clamp(Shuttle.transform.position.x * 0.5f, -1.8f, 1.8f), 0f, -1.80f);
+                    else
+                        rotTarget = new Vector3(-pPos.x * 0.40f, 0f, -4.85f);
+                }
+                else
+                {
+                    rotTarget = new Vector3(pPos.x < 0f ? 1.50f : -1.50f, 0f, -3.85f);
+                }
+                MoveToward(rotTarget);
+                return;
+            }
+
             bool shuttleHeadingToMySide = (Player.TeamSide > 0 && Shuttle.Velocity.z > 0.1f) ||
                                           (Player.TeamSide < 0 && Shuttle.Velocity.z < -0.1f);
 

@@ -16,9 +16,12 @@ namespace BadmintonPro
         public BadmintonPlayerController PlayerCtrl;
         public CameraPreset Preset = CameraPreset.ProBroadcast;
         public bool IsMenuCinematic = true;
+        public bool IsDoublesMode = false;
 
         private Camera _cam;
         private Vector3 _hawkEyeFocus;
+        private Vector3[] _hawkEyeTrail;
+        private float _hawkEyeElapsed;
         private bool _hawkEyeActive;
         private bool _replayActive;
         private Transform _replayTarget;
@@ -36,9 +39,11 @@ namespace BadmintonPro
             _shakeTimer = duration;
         }
 
-        public void EnterHawkEye(Vector3 impactPos)
+        public void EnterHawkEye(Vector3 impactPos, Vector3[] trail = null)
         {
             _hawkEyeFocus = impactPos;
+            _hawkEyeTrail = trail;
+            _hawkEyeElapsed = 0f;
             _hawkEyeActive = true;
         }
 
@@ -105,22 +110,37 @@ namespace BadmintonPro
 
             if (_hawkEyeActive)
             {
-                if (_cam != null) _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 42f, 6f * dt);
-                Vector3 sideDir = new Vector3(_hawkEyeFocus.x >= 0 ? 1.4f : -1.4f, 0.95f, _hawkEyeFocus.z >= 0 ? 1.4f : -1.4f);
-                Vector3 camPos = _hawkEyeFocus + sideDir;
-                transform.position = Vector3.Lerp(transform.position, camPos, 6f * dt);
-                transform.LookAt(_hawkEyeFocus + Vector3.up * 0.06f);
+                _hawkEyeElapsed += dt;
+                float prog = Mathf.Clamp01(_hawkEyeElapsed / 3.0f);
+                if (prog < 0.5f && _hawkEyeTrail != null && _hawkEyeTrail.Length >= 2)
+                {
+                    if (_cam != null) _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 42f, 6f * dt);
+                    float fIdx = (prog / 0.5f) * (_hawkEyeTrail.Length - 1);
+                    int i0 = Mathf.Clamp(Mathf.FloorToInt(fIdx), 0, _hawkEyeTrail.Length - 2);
+                    Vector3 p = Vector3.Lerp(_hawkEyeTrail[i0], _hawkEyeTrail[i0 + 1], fIdx - i0);
+                    Vector3 lowCam = new Vector3(p.x + (p.x >= 0f ? 0.65f : -0.65f), Mathf.Max(0.28f, p.y + 0.35f), p.z + (p.z >= 0f ? -0.85f : 0.85f));
+                    transform.position = Vector3.Lerp(transform.position, lowCam, 8f * dt);
+                    transform.LookAt(p);
+                }
+                else
+                {
+                    // Phase 2: Dramatic 90-degree Top-Down Close-Up straight onto white line & 3.2cm impact mark!
+                    if (_cam != null) _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 34f, 6f * dt);
+                    Vector3 topCam = new Vector3(_hawkEyeFocus.x, 0.58f, _hawkEyeFocus.z + 0.015f);
+                    transform.position = Vector3.Lerp(transform.position, topCam, 7f * dt);
+                    transform.LookAt(_hawkEyeFocus + Vector3.up * 0.02f);
+                }
                 return;
             }
 
-            // Dynamic Contextual FOV & Zoom:
-            // 1) Opponent high deep lob -> widen FOV (50 -> 55) & gently pull back
-            // 2) Player Jump Smash -> zoom in slightly (50 -> 45.5) for impact drama!
+            // Dynamic Contextual FOV & Zoom + 2v2 Wider Doubles Camera (+5 deg FOV & +1.75m back!)
             bool isHighDeepLob = Shuttle != null && Shuttle.IsInFlight && Shuttle.LastHitterTeam > 0 && Shuttle.transform.position.y > 3.5f;
             bool isJumpSmashing = PlayerCtrl != null && PlayerCtrl.IsJumping;
-            float targetFov = baseFov + (isJumpSmashing ? -4.5f : (isHighDeepLob ? 5.0f : 0f));
+            float doublesFov = IsDoublesMode ? 5.0f : 0f;
+            float targetFov = baseFov + doublesFov + (isJumpSmashing ? -4.5f : (isHighDeepLob ? 5.0f : 0f));
             if (_cam != null) _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, targetFov, 5.5f * dt);
-            float zoomZ = isJumpSmashing ? 0.75f : (isHighDeepLob ? -0.90f : 0f);
+            float zoomZ = (isJumpSmashing ? 0.75f : (isHighDeepLob ? -0.90f : 0f)) + (IsDoublesMode ? -1.75f : 0f);
+            float doublesY = IsDoublesMode ? 0.45f : 0f;
 
             float portraitPull = aspect < 1.1f ? (1.1f - aspect) * 2.5f : 0f;
             Vector3 desiredPos;
@@ -128,10 +148,10 @@ namespace BadmintonPro
 
             if (Preset == CameraPreset.ProBroadcast)
             {
-                // Height 4.25m, 4.75m behind near baseline (-11.45m), Pitch ~21.5°, 35% Smooth X Follow!
+                // Height 4.25m (+0.45m in 2v2), 4.75m behind near baseline (-11.45m, -13.2m in 2v2), 35% Smooth X Follow!
                 float followX = FollowTarget != null ? FollowTarget.position.x * 0.35f : 0f;
                 float deepBackPull = FollowTarget != null ? Mathf.Max(0f, (-FollowTarget.position.z - 5.5f) * 0.65f) : 0f;
-                desiredPos = new Vector3(followX, 4.25f + portraitPull * 0.40f, -11.45f - portraitPull - deepBackPull + zoomZ);
+                desiredPos = new Vector3(followX, 4.25f + doublesY + portraitPull * 0.40f, -11.45f - portraitPull - deepBackPull + zoomZ);
                 lookTarget = new Vector3(followX * 0.45f, 0.72f, -1.55f - deepBackPull * 0.25f);
             }
             else if (Preset == CameraPreset.PureAction)
@@ -139,13 +159,13 @@ namespace BadmintonPro
                 Vector3 p = FollowTarget != null ? FollowTarget.position : new Vector3(0f, 0f, -4f);
                 float followX = p.x * 0.40f;
                 float cz = Mathf.Min(-10.4f, p.z - 5.2f) - portraitPull * 0.7f + zoomZ;
-                desiredPos = new Vector3(followX, 3.65f + portraitPull * 0.35f, cz);
+                desiredPos = new Vector3(followX, 3.65f + doublesY + portraitPull * 0.35f, cz);
                 lookTarget = new Vector3(followX * 0.45f, 1.15f, 0.65f);
             }
             else
             {
                 float followX = FollowTarget != null ? FollowTarget.position.x * 0.30f : 0f;
-                desiredPos = new Vector3(followX, 7.6f + portraitPull * 0.5f, -12.4f - portraitPull + zoomZ);
+                desiredPos = new Vector3(followX, 7.6f + doublesY + portraitPull * 0.5f, -12.4f - portraitPull + zoomZ);
                 lookTarget = new Vector3(followX * 0.35f, 0.45f, -0.55f);
             }
 
