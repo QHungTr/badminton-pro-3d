@@ -330,33 +330,54 @@ namespace BadmintonPro
             Vector3 horiz = new Vector3(targetPos.x - startPos.x, 0f, targetPos.z - startPos.z);
             float dist = Mathf.Max(0.5f, horiz.magnitude);
             Vector3 dirXZ = horiz / dist;
+            float netH = CourtConstants.GetNetHeightAtX((startPos.x + targetPos.x) * 0.5f);
 
-            // Choose biomechanical elevation angle & base speed per shot type
+            // 1. SMASH: Pure steep downward laser (NO rainbow sky-arc!)
+            if (shotType == ShotType.Smash)
+            {
+                bool isHigh = startPos.y > 1.75f;
+                float smashTime = (startPos.y > 2.35f ? 0.36f : 0.45f) / Mathf.Clamp(Mathf.Sqrt(powerMultiplier), 0.85f, 1.25f);
+                float dragK = Gravity / (vt * vt);
+                float vx = (horiz.x / smashTime) * (1f + dragK * dist * 1.15f);
+                float vz = (horiz.z / smashTime) * (1f + dragK * dist * 1.15f);
+                float vy = (targetPos.y - startPos.y) / smashTime + 0.32f * Gravity * smashTime;
+                if (isHigh) vy = Mathf.Min(vy, startPos.y > 2.35f ? -5.6f : -3.2f);
+                Vector3 bestV = new Vector3(vx, vy, vz);
+                float lo = 0.30f, hi = 1.55f;
+                for (int it = 0; it < 12; it++)
+                {
+                    float m = (lo + hi) * 0.5f;
+                    Vector3 simLand = SimulateLanding(startPos, new Vector3(vx * m, vy, vz * m), vt, out _, out _);
+                    float achieved = Vector3.Dot(new Vector3(simLand.x - startPos.x, 0f, simLand.z - startPos.z), dirXZ);
+                    bestV = new Vector3(vx * m, vy, vz * m);
+                    if (achieved < dist) lo = m; else hi = m;
+                }
+                SimulateLanding(startPos, bestV, vt, out _, out float cY);
+                if (cY > -10f && cY < netH + 0.03f)
+                    bestV.y += (netH + 0.06f - cY) * 3.8f;
+                return bestV;
+            }
+
+            // Choose biomechanical elevation angle & base speed per distinct shot trajectory
             float elevDeg;
             float minSpeed, maxSpeed;
 
             switch (shotType)
             {
-                case ShotType.Smash:
-                    // Steep downward smash if hit high, flatter power drive-smash if lower
-                    elevDeg = startPos.y > 2.35f ? -9.5f : (startPos.y > 1.95f ? -2.0f : 5.5f);
-                    minSpeed = 38f;
-                    maxSpeed = 84f * powerMultiplier;
-                    break;
                 case ShotType.Drive:
-                    elevDeg = startPos.y > 1.7f ? 2.5f : 9.0f;
-                    minSpeed = 24f;
-                    maxSpeed = 58f * powerMultiplier;
+                    elevDeg = startPos.y > 1.65f ? 2.0f : 8.0f;
+                    minSpeed = 28f;
+                    maxSpeed = 75f * powerMultiplier;
                     break;
                 case ShotType.Drop:
-                    elevDeg = startPos.y > 2.1f ? 4.0f : 14.0f;
-                    minSpeed = 10f;
+                    elevDeg = startPos.y > 1.9f ? 2.5f : 14.0f;
+                    minSpeed = 8f;
                     maxSpeed = 34f;
                     break;
                 case ShotType.NetShot:
-                    elevDeg = 34f;
-                    minSpeed = 6f;
-                    maxSpeed = 22f;
+                    elevDeg = 40f;
+                    minSpeed = 5.5f;
+                    maxSpeed = 24f;
                     break;
                 case ShotType.Lift:
                     elevDeg = 54f;

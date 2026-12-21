@@ -833,49 +833,82 @@ function simulateLanding(startPos, startVel, vt) {
   return { pos: p, time: t, netClearY };
 }
 
+// DISTINCT PEAK-HEIGHT TRAJECTORY SOLVER (Clear = soaring 5.0m drop; Smash = laser downward vy < 0; Drop = net-skim 1.65m; Drive = flat!)
 function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult = 1.0) {
   const dx = targetPos.x - startPos.x;
   const dz = targetPos.z - startPos.z;
   const dist = Math.max(0.45, Math.hypot(dx, dz));
   const dirX = dx / dist;
   const dirZ = dz / dist;
+  const netH = COURT.getNetHeight((startPos.x + targetPos.x) * 0.5);
 
-  let elevDeg, minS, maxS;
-  switch (shotType) {
-    case 'JumpSmash':
-      elevDeg = startPos.y > 2.45 ? -13.0 : -6.5;
-      minS = 46; maxS = 96 * powerMult; break;
-    case 'Smash':
-      elevDeg = startPos.y > 2.20 ? -8.0 : (startPos.y > 1.85 ? -1.0 : 5.5);
-      minS = 36; maxS = 82 * powerMult; break;
-    case 'Drive':
-      elevDeg = startPos.y > 1.65 ? 2.5 : 8.5;
-      minS = 24; maxS = 58 * powerMult; break;
-    case 'AttackClear':
-      elevDeg = 32; minS = 24; maxS = 60 * powerMult; break;
-    case 'Drop':
-      elevDeg = startPos.y > 2.0 ? 3.5 : 13.5;
-      minS = 10; maxS = 32; break;
-    case 'NetShot':
-      elevDeg = 32; minS = 5.5; maxS = 20; break;
-    case 'Lift':
-      elevDeg = 55; minS = 16; maxS = 48; break;
-    case 'ServeShort':
-      elevDeg = 18; minS = 9; maxS = 24; break;
-    case 'ServeFlick':
-      elevDeg = 36; minS = 18; maxS = 42; break;
-    case 'ServeHigh':
-      elevDeg = 60; minS = 20; maxS = 52; break;
-    default:
-      elevDeg = 46; minS = 18; maxS = 54 * powerMult; break;
+  // 1. SMASH / JUMP_SMASH: Straight steep downward laser (NO rainbow sky-arc!)
+  if (shotType === 'JumpSmash' || shotType === 'Smash') {
+    const isJS = (shotType === 'JumpSmash');
+    const smashTime = (isJS ? 0.36 : 0.45) / THREE.MathUtils.clamp(Math.sqrt(powerMult), 0.85, 1.25);
+    // Estimate drag compensation cleanly with quadratic terminal velocity vt
+    const dragK = GRAVITY / (vt * vt);
+    let vx = (dx / smashTime) * (1 + dragK * dist * 1.15);
+    let vz = (dz / smashTime) * (1 + dragK * dist * 1.15);
+    let vy = (targetPos.y - startPos.y) / smashTime + 0.32 * GRAVITY * smashTime;
+    // Enforce negative downward vy when struck above net tape so shuttle visibly dives!
+    if (startPos.y > 1.75) {
+      vy = Math.min(vy, isJS ? -5.6 : -3.2);
+    }
+    // Refine horizontal speed slightly so real quadratic drag still hits target cleanly
+    let bestVel = new THREE.Vector3(vx, vy, vz);
+    let lo = 0.30, hi = 1.55;
+    for (let it = 0; it < 12; it++) {
+      const m = (lo + hi) * 0.5;
+      const sim = simulateLanding(startPos, { x: vx * m, y: vy, z: vz * m }, vt);
+      const achieved = (sim.pos.x - startPos.x) * dirX + (sim.pos.z - startPos.z) * dirZ;
+      bestVel.set(vx * m, vy, vz * m);
+      if (achieved < dist) lo = m; else hi = m;
+    }
+    // Guarantee clearance above net tape if struck close to tape height without ballooning into a Clear!
+    const chk = simulateLanding(startPos, bestVel, vt);
+    if (chk.netClearY > -10 && chk.netClearY < netH + 0.03) {
+      bestVel.y += (netH + 0.06 - chk.netClearY) * 3.8;
+    }
+    return bestVel;
   }
 
-  for (let aTry = 0; aTry < 6; aTry++) {
+  // 2. DISTINCT PEAK-HEIGHT ANALYTICAL SEED + EXACT DRAG REFINEMENT FOR ALL OTHER STROKES
+  let peakY, minS, maxS, elevSeed;
+  switch (shotType) {
+    case 'Drop':
+      peakY = Math.max(startPos.y + 0.06, 1.66); // razor-low net skimmer (~11cm over 1.55m net!)
+      elevSeed = startPos.y > 1.9 ? 2.5 : 14.0;
+      minS = 8; maxS = 34; break;
+    case 'NetShot':
+      peakY = Math.max(startPos.y + 0.05, 1.66); // ultra-tight hairpin (~11cm over net!)
+      elevSeed = 40; minS = 5.5; maxS = 24; break;
+    case 'ServeShort':
+      peakY = 1.64; elevSeed = 22; minS = 9; maxS = 26; break;
+    case 'Drive':
+      peakY = Math.max(startPos.y + 0.04, 1.72); // blistering flat drive!
+      elevSeed = startPos.y > 1.65 ? 2.0 : 8.0;
+      minS = 28; maxS = 75 * powerMult; break;
+    case 'AttackClear':
+      peakY = 3.35; // fast punching offensive clear
+      elevSeed = 26; minS = 24; maxS = 72 * powerMult; break;
+    case 'ServeFlick':
+      peakY = 3.85; elevSeed = 34; minS = 20; maxS = 54; break;
+    case 'Lift':
+      peakY = 4.45; elevSeed = 44; minS = 18; maxS = 65; break;
+    case 'ServeHigh':
+      peakY = 5.65; elevSeed = 46; minS = 22; maxS = 68; break;
+    default: // Clear: high soaring 5.5-5.9m arc -> aerodynamic drag drops it vertically near back baseline!
+      peakY = 5.60; elevSeed = 36; minS = 20; maxS = 75 * powerMult; break;
+  }
+
+  let elevDeg = elevSeed;
+  const margin = (shotType === 'NetShot' || shotType === 'ServeShort' || shotType === 'Drop') ? 0.03 : 0.08;
+  for (let aTry = 0; aTry < 7; aTry++) {
     const rad = elevDeg * Math.PI / 180;
     const ux = dirX * Math.cos(rad);
     const uy = Math.sin(rad);
     const uz = dirZ * Math.cos(rad);
-
     let lo = minS, hi = maxS, bestS = (lo + hi) * 0.5, bestClearY = 0;
     for (let it = 0; it < 14; it++) {
       const mid = (lo + hi) * 0.5;
@@ -884,12 +917,10 @@ function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult = 1.0) {
       bestS = mid; bestClearY = sim.netClearY;
       if (achieved < dist) lo = mid; else hi = mid;
     }
-    const margin = (shotType === 'NetShot' || shotType === 'ServeShort') ? 0.03 : 0.06;
-    const reqH = COURT.getNetHeight((startPos.x + targetPos.x) * 0.5) + margin;
-    if (bestClearY >= reqH || bestClearY < -10) {
+    if (bestClearY >= netH + margin || bestClearY < -10) {
       return new THREE.Vector3(ux * bestS, uy * bestS, uz * bestS);
     }
-    elevDeg += (shotType === 'JumpSmash' || shotType === 'Smash' || shotType === 'Drive') ? 3.2 : 4.8;
+    elevDeg += (shotType === 'Drive') ? 2.5 : 4.2;
   }
   const rad = elevDeg * Math.PI / 180;
   const spd = (minS + maxS) * 0.55;
@@ -930,6 +961,7 @@ class AthleteActor {
 
     let rightHand = null;
     let headBone = null;
+    this.headBone = null;
     this.rightArmBone = null;
     this.rightForeArmBone = null;
     this.rightHandBone = null;
@@ -955,7 +987,7 @@ class AthleteActor {
       else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
       else if (b.name === 'Spine1') this.spine1Bone = b;
-      else if (b.name === 'Head') headBone = b;
+      else if (b.name === 'Head') { headBone = b; this.headBone = b; }
       else if (FINGER_RE.test(b.name)) {
         const m = b.name.match(FINGER_RE);
         const seg = +b.name.slice(-1) - 1;
@@ -1435,6 +1467,35 @@ class AthleteActor {
     return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.05;
   }
 
+  // PRECISE 3-AXIS LOCAL OBB HITBOX + HEIGHT AUTO-DOWNGRADE (inspired by SoloShuttlePose / real racket reach!)
+  // Prevents hitting shuttle far behind back, 2m sideways, or Jump-Smashing a ground-skimming ball!
+  checkPreciseHitbox(shuttleWorldPos, requestedShot, reachScale = 1.0) {
+    const lp = this.root.worldToLocal(shuttleWorldPos.clone());
+    const maxSideX = 1.22 * reachScale;
+    const maxFrontZ = 1.12 * reachScale;
+    const maxBackZ = -0.38 * reachScale;
+    const withinXZ = Math.abs(lp.x) <= maxSideX && lp.z <= maxFrontZ && lp.z >= maxBackZ;
+    if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > 3.25) {
+      return { canHit: false, resolvedShot: requestedShot, localOffset: lp };
+    }
+    let finalShot = requestedShot;
+    if ((requestedShot === 'Smash' || requestedShot === 'JumpSmash') && shuttleWorldPos.y < 1.65) {
+      finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
+    }
+    return { canHit: true, resolvedShot: finalShot, localOffset: lp };
+  }
+
+  // Smooth athlete Head/Gaze tracking toward live 3D shuttlecock (Pure Badminton / SoloShuttlePose style!)
+  updateHeadTracking(shuttleWorldPos) {
+    if (!this.headBone || !shuttleWorldPos) return;
+    const lp = this.root.worldToLocal(shuttleWorldPos.clone());
+    const horiz = Math.max(0.25, Math.hypot(lp.x, lp.z));
+    const yaw = THREE.MathUtils.clamp(Math.atan2(lp.x, Math.max(0.15, lp.z)), -0.65, 0.65);
+    const pitch = THREE.MathUtils.clamp(-Math.atan2(lp.y - 1.55, horiz), -0.62, 0.35);
+    this.headBone.rotation.y += yaw * 0.45;
+    this.headBone.rotation.x += pitch * 0.45;
+  }
+
   update(dt, soundBank, isMenuDemo = false) {
     if (this.swingCooldown > 0) this.swingCooldown -= dt;
     if (this.ikTimer > 0) this.ikTimer -= dt;
@@ -1891,10 +1952,12 @@ class BadmintonGame {
     this.scene.add(arena);
     this.buildStadiumOfficialsAndCrowd();
 
-    // High-visibility luminous snow-white feather shuttlecock (pops cleanly against dark BWF arenas!)
-    this.shuttleObj = this.assets.shuttle.scene;
-    this.shuttleObj.scale.setScalar(1.68);
-    this.shuttleObj.traverse(o => {
+    // High-visibility luminous snow-white feather shuttlecock (wrap inner +Y cork model rotated +90° X so cork nose points straight along +Z for lookAt!)
+    this.shuttleObj = new THREE.Group();
+    const shuttleInner = this.assets.shuttle.scene;
+    shuttleInner.rotation.x = Math.PI / 2;
+    shuttleInner.scale.setScalar(1.68);
+    shuttleInner.traverse(o => {
       if (o.isMesh && o.material) {
         o.material = o.material.clone();
         o.material.emissive = new THREE.Color(0x64748b);
@@ -1902,6 +1965,7 @@ class BadmintonGame {
         o.material.roughness = 0.45;
       }
     });
+    this.shuttleObj.add(shuttleInner);
     this.scene.add(this.shuttleObj);
 
     this.applyArenaTheme(this.arenaThemeIdx);
@@ -2982,8 +3046,19 @@ class BadmintonGame {
       this.partnerIsClaiming = false;
     }
 
-    // Try hitting immediately; if slightly early (0.40s), QUEUE the shot with exact charged powerResult!
+    // Try hitting immediately; if slightly early (0.40s) queue it — if way too far (>2.65m), anti-spam whiff swing + 0.35s cooldown!
+    const distToBall = Math.hypot(this.human.root.position.x - this.shuttlePos.x, this.human.root.position.z - this.shuttlePos.z);
+    if (this.human.swingCooldown > 0) return;
     if (!this.tryExecuteHumanShot(baseBtn, isDragUp, powerResult)) {
+      if (distToBall > 2.65 || this.shuttlePos.z > 2.2) {
+        this.human.isSwinging = true;
+        this.human.swingCooldown = 0.35;
+        this.human.swingTimer = 0.30;
+        this.human.playStrokeAnim(baseBtn === 'Drop' ? 'ForehandNetDrop' : 'ForehandDrive', false, 1.45, 'forehand');
+        this.sound.playRacketWhoosh(1.0, false);
+        this.showTimingFeedback('HỤT CẦU • BẤM SỚM!', '#ff9a52');
+        return;
+      }
       this.queuedShot = { baseBtn, isDragUp, ttl: 0.40, aimX: this.dragAimBias.x, powerResult };
       if (baseBtn === 'Smash' && isDragUp && !this.human.isJumping && this.shuttlePos.z < 2.2 && this.shuttlePos.y > 1.7) {
         if (this.human.stamina >= 18) {
@@ -3002,20 +3077,26 @@ class BadmintonGame {
     if (this.shuttlePos.z > 0.35) return false;
 
     const isDiveRescue = (baseBtn === 'Drive' && isDragUp);
-    const reachBonus = isDiveRescue ? 0.95 : (baseBtn === 'Smash' && isDragUp ? 0.65 : 0.55);
-    if (!this.human.canReach(this.shuttlePos, reachBonus)) return false;
-
-    this.isServeShotInFlight = false;
-    this.queuedShot = null;
-    this.partnerIsClaiming = false;
-
+    const reachScale = isDiveRescue ? 1.38 : (baseBtn === 'Smash' && isDragUp ? 1.18 : 1.06);
     let shotType = baseBtn;
     if (baseBtn === 'Smash') shotType = isDragUp ? 'JumpSmash' : 'Smash';
     else if (baseBtn === 'Clear') shotType = isDragUp ? 'AttackClear' : 'Clear';
     else if (baseBtn === 'Drop') shotType = isDragUp ? 'NetShot' : 'Drop';
     else if (baseBtn === 'Drive') shotType = isDragUp ? 'DiveRescue' : 'Drive';
 
+    const hitChk = this.human.checkPreciseHitbox(this.shuttlePos, shotType, reachScale);
+    if (!hitChk.canHit) return false;
+    shotType = hitChk.resolvedShot;
+
+    this.isServeShotInFlight = false;
+    this.queuedShot = null;
+    this.partnerIsClaiming = false;
+
     const target = this.computePlayerTarget(shotType);
+    // High-contact Drop (Fast Drop slice from backcourt) lands slightly deeper (2.05-2.45m) so it cleanly clears net tape!
+    if (shotType === 'Drop' && this.shuttlePos.y > 1.90) {
+      target.z = Math.max(target.z, 2.08 + Math.random() * 0.35);
+    }
     if (powerResult) {
       if (powerResult.zone === 'WEAK') target.z *= powerResult.depthScale;
       else if (powerResult.zone === 'OVERPOWER') target.z = Math.min(7.15, target.z * powerResult.depthScale);
@@ -3230,7 +3311,11 @@ class BadmintonGame {
   onRacketHitBall(imp) {
     if (!this.isRallyActive && !this.isMenuDemo) return;
     let contactPos = this.shuttlePos.clone();
-    if (imp.shot === 'JumpSmash') contactPos.y = Math.max(contactPos.y, 2.58);
+    // Clamp biomechanical contact height per shot type (no hitting a knee-high ball on JumpSmash!)
+    if (imp.shot === 'JumpSmash') contactPos.y = THREE.MathUtils.clamp(contactPos.y, 2.42, 2.75);
+    else if (imp.shot === 'Smash' || imp.shot === 'Clear' || imp.shot === 'AttackClear') {
+      if (contactPos.y >= 1.65) contactPos.y = THREE.MathUtils.clamp(contactPos.y, 1.98, 2.28);
+    }
     contactPos = imp.actor.getRacketHeadWorldPos(contactPos);
     // Crisp procedural badminton wrist snap (24-34 deg) at exact impact frame!
     const snapDeg = (imp.shot === 'JumpSmash' || imp.shot === 'Smash') ? 34 : (imp.shot === 'Drive' ? 28 : 22);
@@ -3945,12 +4030,10 @@ class BadmintonGame {
           showLanding = true;
           const doubles = this.mode === 'Doubles';
           const willBeIn = COURT.isInBounds(predSim.pos.x, predSim.pos.z, doubles, 0.04);
-          const distToLand = Math.hypot(predSim.pos.x - this.human.root.position.x, predSim.pos.z - this.human.root.position.z);
-          const inReach = distToLand <= 1.25;
-
-          // Color code like Pure Badminton / Badminton 27:
-          // Emerald = You're in sweet-spot range! | Gold = IN bounds, move here! | Red = Going OUT (leave it!)
-          const markerHex = !willBeIn ? 0xff4d4d : (inReach ? 0x2ef59d : 0xffd65a);
+          const inHitbox = this.human.checkPreciseHitbox(this.shuttlePos, 'Clear', 1.06).canHit;
+          // Color code with exact 3-axis OBB Hitbox:
+          // Bright Green = INSIDE Hitbox, hit NOW! | Gold = IN bounds, move here! | Red = Going OUT (leave it!)
+          const markerHex = !willBeIn ? 0xff4d4d : (inHitbox ? 0x2ef59d : 0xffd65a);
           this.landingOuterMat.color.setHex(markerHex);
           this.landingFillMat.color.setHex(markerHex);
           this.landingDotMat.color.setHex(markerHex);
@@ -4061,6 +4144,7 @@ class BadmintonGame {
           if (!a.isSwinging) a.resetBodyOrientation(this.shuttlePos);
         }
         a.update(dt, this.sound, false);
+        if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
       });
       this.stepShuttlePhysics(dt);
 
