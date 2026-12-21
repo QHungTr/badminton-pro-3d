@@ -28,10 +28,11 @@ def make_mocap_action(arm, clip_name, json_path):
     import math
     from mathutils import Matrix
 
-    # Existing mocap JSONs stored (-mp.x, -mp.y, -mp.z) which has det=-1 (X-mirrored!).
-    # Restore proper right-handed chirality (+mp.x, -mp.y, -mp.z), det=+1 BEFORE yaw alignment!
+    # Respect source coordinate space: GVHMR SMPL-X is already proper RH Y-up (det=+1)!
+    # Legacy MediaPipe JSONs stored (-mp.x, -mp.y, -mp.z) (det=-1) so need X unmirror.
+    is_smplx = (data.get("space") == "smplx_rh_yup")
     def unmirror(pt):
-        return Vector((-pt[0], pt[1], pt[2]))
+        return Vector(pt) if is_smplx else Vector((-pt[0], pt[1], pt[2]))
 
     # Align clip's average horizontal hip line (l_hip -> r_hip) onto rig's local -X axis
     # (rig has RightArm/RightUpLeg at -X, LeftArm/LeftUpLeg at +X, facing +Z toward net).
@@ -181,13 +182,17 @@ def export_animated_athlete(model_fbx, glb_name):
         "ServeHigh":        [(0, bba.POSE_SERVE_HIGH_PREP), (9, bba.POSE_SERVE_HIGH_PREP), (16, bba.POSE_SERVE_HIGH_FOLLOW), (27, bba.POSE_READY)],
     }
 
-    # Only retarget clips visually verified zero-twist & full-body in Blender QA renders.
-    # JumpSmash & ForehandOverhead stay on clean biomechanical keyframes until GVHMR (SMPL-X) runs.
+    # Prefer world-grounded GVHMR SMPL-X 3D mocap JSONs (gravity-aligned, zero sliding)!
+    VERIFIED_GVHMR_CLIPS = {"SplitStep", "BackhandClear", "DiveRescue", "ForehandOverhead", "ForehandNetDrop"}
     VERIFIED_MOCAP_CLIPS = {"SplitStep", "BackhandClear", "DiveRescue", "ForehandNetDrop"}
     for cname, kfs in biomech_clips.items():
+        gvhmr_json = os.path.join(MOCAP_DIR, f"gvhmr_{cname}.json")
         mocap_json = os.path.join(MOCAP_DIR, f"{cname}.json")
         act = None
-        if cname in VERIFIED_MOCAP_CLIPS and os.path.exists(mocap_json):
+        if cname in VERIFIED_GVHMR_CLIPS and os.path.exists(gvhmr_json):
+            print(f"Using GVHMR SMPL-X 3D mocap for {cname}: {gvhmr_json}")
+            act = make_mocap_action(main_arm, cname, gvhmr_json)
+        elif cname in VERIFIED_MOCAP_CLIPS and os.path.exists(mocap_json):
             print(f"Using REAL YouTube MediaPipe mocap for {cname}: {mocap_json}")
             act = make_mocap_action(main_arm, cname, mocap_json)
         if act is None:
