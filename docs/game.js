@@ -970,10 +970,14 @@ class AthleteActor {
     this.fingerBones = [];
     this.thumbBones = [];
     this.leftFingerBones = [];
+    this.leftThumbBones = [];
+    this.leftPinchNode = null;
+    this.isHoldingServeShuttle = false;
     // Wolf3D rig: 4 phalanx bones per finger (1..4), palm faces local +Z, so +X rotation curls fingers INTO the palm.
     const FINGER_RE = /^RightHand(Index|Middle|Ring|Pinky)[1234]$/;
     const LFINGER_RE = /^LeftHand(Index|Middle|Ring|Pinky)[1234]$/;
     const THUMB_RE = /^RightHandThumb[123]$/;
+    const LTHUMB_RE = /^LeftHandThumb[123]$/;
     // Curl angles (deg) per finger & segment: Index braces the handle (looser), Pinky wraps tightest.
     const CURL = {
       Index:  [30, 42, 26, 16],
@@ -987,7 +991,14 @@ class AthleteActor {
       if (b.name === 'RightArm') this.rightArmBone = b;
       else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
-      else if (b.name === 'LeftHand') this.leftHandBone = b;
+      else if (b.name === 'LeftHand') {
+        this.leftHandBone = b;
+        // Exact Left Thumb-Index pinch fingertip point (NOT the wrist joint!)
+        this.leftPinchNode = new THREE.Object3D();
+        this.leftPinchNode.name = 'LeftServePinchNode';
+        this.leftPinchNode.position.set(-2.6, 13.0, 3.8);
+        b.add(this.leftPinchNode);
+      }
       else if (b.name === 'Spine1') this.spine1Bone = b;
       else if (b.name === 'Head') {
         headBone = b;
@@ -1013,7 +1024,16 @@ class AthleteActor {
       } else if (LFINGER_RE.test(b.name)) {
         const seg = +b.name.slice(-1) - 1;
         b.userData.gripQ = b.quaternion.clone().multiply(curlQ([22, 32, 22, 12][seg]));
+        // Pinch pose for Left Index finger while holding serve shuttlecock by the feather rim!
+        b.userData.pinchQ = b.name.includes('Index')
+          ? b.quaternion.clone().multiply(curlQ([46, 58, 40, 22][seg]))
+          : b.quaternion.clone().multiply(curlQ([18, 26, 16, 10][seg]));
         this.leftFingerBones.push(b);
+      } else if (LTHUMB_RE.test(b.name)) {
+        const seg = +b.name.slice(-1);
+        b.userData.restQ = b.quaternion.clone();
+        b.userData.pinchQ = b.quaternion.clone().multiply(curlQ(seg === 1 ? 36 : (seg === 2 ? 44 : 28)));
+        this.leftThumbBones.push(b);
       }
     });
 
@@ -1278,8 +1298,14 @@ class AthleteActor {
     // Absolute pose (bind rotation * curl) applied post-mixer: overrides any open-hand keys in the clips.
     for (let i = 0; i < this.fingerBones.length; i++) this.fingerBones[i].quaternion.copy(this.fingerBones[i].userData.gripQ);
     for (let i = 0; i < this.thumbBones.length; i++) this.thumbBones[i].quaternion.copy(this.thumbBones[i].userData.gripQ);
-    // Non-racket hand: relaxed half-closed fist instead of stiff open palm pointing at the sky.
-    for (let i = 0; i < this.leftFingerBones.length; i++) this.leftFingerBones[i].quaternion.copy(this.leftFingerBones[i].userData.gripQ);
+    // Non-racket hand: pinch feather skirt neatly with thumb + index while serving; otherwise relaxed side fist!
+    if (this.isHoldingServeShuttle) {
+      for (let i = 0; i < this.leftFingerBones.length; i++) this.leftFingerBones[i].quaternion.copy(this.leftFingerBones[i].userData.pinchQ);
+      for (let i = 0; i < this.leftThumbBones.length; i++) this.leftThumbBones[i].quaternion.copy(this.leftThumbBones[i].userData.pinchQ);
+    } else {
+      for (let i = 0; i < this.leftFingerBones.length; i++) this.leftFingerBones[i].quaternion.copy(this.leftFingerBones[i].userData.gripQ);
+      for (let i = 0; i < this.leftThumbBones.length; i++) this.leftThumbBones[i].quaternion.copy(this.leftThumbBones[i].userData.restQ);
+    }
   }
 
   // Continuous Pre-Swing Grip anticipation (locks once isSwinging == true so face never flips mid-swing!)
@@ -4248,24 +4274,31 @@ class BadmintonGame {
       }
 
       if (this.waitingPlayerServe) {
-        // Hold shuttlecock right inside the server's LEFT hand (below waist BWF rule)!
-        if (this.human.leftHandBone) {
+        // Pinch the shuttlecock by the feather rim with Left Thumb + Index fingertips (NOT stabbed into wrist!)
+        this.human.isHoldingServeShuttle = true;
+        if (this.human.currentUpperAction !== this.human.upperActions['ServeShort']) {
+          this.human.playUpperAnim('ServeShort', 0.14, 0.08);
+        }
+        if (this.human.leftPinchNode) {
           this.human.root.updateMatrixWorld(true);
-          this.human.leftHandBone.getWorldPosition(this.shuttlePos);
-          this.shuttlePos.y = Math.min(this.shuttlePos.y + 0.04, 1.05);
-          this.shuttlePos.z += 0.06;
+          this.human.leftPinchNode.getWorldPosition(this.shuttlePos);
+          // Offset shuttle center forward/down from feather-rim pinch so cork hangs cleanly toward racket face!
+          this.shuttlePos.x -= 0.042;
+          this.shuttlePos.y = Math.min(this.shuttlePos.y - 0.068, 1.04);
+          this.shuttlePos.z += 0.036;
         } else {
           this.shuttlePos.set(this.human.root.position.x + 0.14, 1.02, this.human.root.position.z + 0.28);
         }
-        // Hold gentle serve-ready pose while waiting to serve
-        this.human.playUpperAnim('ServeShort', 0.12, 0.15);
-        this.shuttleObj.rotation.set(-Math.PI / 2, 0, 0);
+        // Cork tip angled downward & toward right racket strings (real BWF serve grip!)
+        this.shuttleObj.rotation.set(Math.PI * 0.34, -0.28, 0);
         const doubles = this.mode === 'Doubles';
         const rightBox = doubles && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
         const maxW = doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
         const px = this.human.root.position.x, pz = this.human.root.position.z;
         const onLine = pz > -2.02 || (rightBox ? px > -0.10 : px < 0.10) || Math.abs(px) > (maxW - 0.04) || pz < -(COURT.HALF_L - 0.04);
         if (onLine) this.showBanner('⚠ CẢNH BÁO: CHÂN DẪM VẠCH GIAO CẦU (FOOT FAULT)!', '#ff5c4d');
+      } else {
+        this.human.isHoldingServeShuttle = false;
       }
 
       this.shuttleObj.position.copy(this.shuttlePos);
