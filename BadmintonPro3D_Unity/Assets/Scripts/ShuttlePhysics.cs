@@ -203,8 +203,8 @@ namespace BadmintonPro
             {
                 ShadowBlob.position = new Vector3(transform.position.x, 0.012f, transform.position.z);
                 float h = Mathf.Clamp(transform.position.y, 0f, 8f);
-                float s = Mathf.Lerp(0.18f, 0.48f, h / 8f);
-                ShadowBlob.localScale = new Vector3(s, s, s);
+                float s = Mathf.Lerp(0.18f, 0.42f, h / 8f);
+                ShadowBlob.localScale = new Vector3(s, 0.004f, s);
             }
         }
 

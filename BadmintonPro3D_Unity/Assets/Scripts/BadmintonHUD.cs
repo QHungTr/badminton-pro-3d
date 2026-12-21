@@ -19,6 +19,9 @@ namespace BadmintonPro
         private Font _font;
         private Sprite _circleSprite;
         private Canvas _canvas;
+        private RectTransform _safeRoot;
+        private Rect _lastSafeArea;
+        private Vector2Int _lastScreenSize;
 
         // Screens
         private GameObject _menuPanel;
@@ -81,6 +84,7 @@ namespace BadmintonPro
 
         private void Update()
         {
+            ApplySafeAreaIfChanged();
             if (Match == null) return;
             if (_hudPanel.activeSelf && Match.HumanPlayer != null)
             {
@@ -137,6 +141,13 @@ namespace BadmintonPro
             scaler.matchWidthOrHeight = 0.5f;
             cObj.AddComponent<GraphicRaycaster>();
 
+            GameObject safeObj = new GameObject("SafeAreaRoot");
+            safeObj.transform.SetParent(_canvas.transform, false);
+            _safeRoot = safeObj.AddComponent<RectTransform>();
+            _safeRoot.anchorMin = Vector2.zero; _safeRoot.anchorMax = Vector2.one;
+            _safeRoot.offsetMin = Vector2.zero; _safeRoot.offsetMax = Vector2.zero;
+            ApplySafeAreaIfChanged();
+
             BuildMainMenu();
             BuildCareerPanel();
             BuildShopPanel();
@@ -145,10 +156,33 @@ namespace BadmintonPro
             BuildEndPanel();
         }
 
+        private void ApplySafeAreaIfChanged()
+        {
+            if (_safeRoot == null) return;
+            Rect sa = Screen.safeArea;
+            Vector2Int sz = new Vector2Int(Screen.width, Screen.height);
+            if (sa == _lastSafeArea && sz == _lastScreenSize) return;
+            _lastSafeArea = sa;
+            _lastScreenSize = sz;
+            if (sz.x <= 0 || sz.y <= 0) return;
+
+            var scaler = _canvas != null ? _canvas.GetComponent<CanvasScaler>() : null;
+            if (scaler != null)
+            {
+                bool portrait = sz.y > sz.x;
+                scaler.referenceResolution = portrait ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+                scaler.matchWidthOrHeight = portrait ? 0.25f : 0.5f;
+            }
+            _safeRoot.anchorMin = new Vector2(sa.x / sz.x, sa.y / sz.y);
+            _safeRoot.anchorMax = new Vector2((sa.x + sa.width) / sz.x, (sa.y + sa.height) / sz.y);
+            _safeRoot.offsetMin = Vector2.zero;
+            _safeRoot.offsetMax = Vector2.zero;
+        }
+
         private GameObject CreatePanel(string name, Color bg)
         {
             GameObject p = new GameObject(name);
-            p.transform.SetParent(_canvas.transform, false);
+            p.transform.SetParent(_safeRoot != null ? _safeRoot : _canvas.transform, false);
             var rt = p.AddComponent<RectTransform>();
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
@@ -190,20 +224,29 @@ namespace BadmintonPro
 
         private void BuildMainMenu()
         {
-            _menuPanel = CreatePanel("MenuPanel", new Color(0.05f, 0.09f, 0.16f, 0.92f));
-            CreateText(_menuPanel.transform, "BADMINTON PRO 3D", 72, new Color(0.18f, 0.95f, 0.78f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -110), new Vector2(1100, 100));
-            CreateText(_menuPanel.transform, "GIẢI ĐẤU CẦU LÔNG CHUYÊN NGHIỆP • CHUẨN KỸ THUẬT BWF", 28, new Color(0.85f, 0.9f, 0.98f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -175), new Vector2(1100, 50));
+            // Transparent overlay so the live animated 3D BWF exhibition rally shines behind the floating menu!
+            _menuPanel = CreatePanel("MenuPanel", new Color(0.03f, 0.06f, 0.12f, 0.34f));
 
-            _coinsTxt = CreateText(_menuPanel.transform, "XU: 500", 30, new Color(1f, 0.85f, 0.25f), TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(180, -60), new Vector2(300, 50));
-            _rankTxt = CreateText(_menuPanel.transform, "HẠNG TG: #150", 30, new Color(0.35f, 0.88f, 1f), TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-190, -60), new Vector2(320, 50));
+            GameObject dock = new GameObject("MenuGlassDock");
+            dock.transform.SetParent(_menuPanel.transform, false);
+            var dRt = dock.AddComponent<RectTransform>();
+            dRt.anchorMin = new Vector2(0.5f, 0.5f); dRt.anchorMax = new Vector2(0.5f, 0.5f);
+            dRt.anchoredPosition = new Vector2(0, -25); dRt.sizeDelta = new Vector2(980, 620);
+            dock.AddComponent<Image>().color = new Color(0.04f, 0.08f, 0.16f, 0.68f);
 
-            CreateButton(_menuPanel.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.08f, 0.58f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, 145), new Vector2(440, 86), () => StartPlay(GameMode.QuickMatchSingles, AIDifficulty.National));
-            CreateButton(_menuPanel.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.12f, 0.45f, 0.78f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, 145), new Vector2(440, 86), () => StartPlay(GameMode.QuickMatchDoubles, AIDifficulty.National));
-            CreateButton(_menuPanel.transform, "GIẢI LOẠI TRỰC TIẾP (KNOCKOUT)", new Color(0.78f, 0.18f, 0.28f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, 40), new Vector2(440, 86), () => StartPlay(GameMode.KnockoutTournament, AIDifficulty.WorldTop10));
-            CreateButton(_menuPanel.transform, "SỰ NGHIỆP (CAREER TOUR)", new Color(0.85f, 0.42f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, 40), new Vector2(440, 86), () => { _menuPanel.SetActive(false); RefreshCareerPanel(); _careerPanel.SetActive(true); });
-            CreateButton(_menuPanel.transform, "LUYỆN TẬP (TRÁI TAY & ĐẬP)", new Color(0.45f, 0.28f, 0.75f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, -65), new Vector2(440, 86), () => StartPlay(GameMode.TrainingDrill, AIDifficulty.National, 0, TrainingType.BackhandMastery));
-            CreateButton(_menuPanel.transform, "CỬA HÀNG & NÂNG CẤP", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, -65), new Vector2(440, 86), () => { _menuPanel.SetActive(false); RefreshShopPanel(); _shopPanel.SetActive(true); });
-            CreateButton(_menuPanel.transform, "CÀI ĐẶT (SETTINGS)", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -170), new Vector2(440, 80), () => { _menuPanel.SetActive(false); _settingsPanel.SetActive(true); });
+            CreateText(_menuPanel.transform, "BADMINTON PRO 3D", 62, new Color(0.21f, 0.96f, 0.78f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -112), new Vector2(1020, 82));
+            CreateText(_menuPanel.transform, "LIVE BWF ARENA • PURE BADMINTON • TỰ ĐỘNG THUẬN/TRÁI TAY", 22, new Color(0.88f, 0.94f, 1f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -164), new Vector2(1020, 40));
+
+            _coinsTxt = CreateText(_menuPanel.transform, "XU: 500", 26, new Color(1f, 0.85f, 0.28f), TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(155, -42), new Vector2(260, 42));
+            _rankTxt = CreateText(_menuPanel.transform, "HẠNG TG: #150", 26, new Color(0.32f, 0.9f, 1f), TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-165, -42), new Vector2(280, 42));
+
+            CreateButton(dock.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.06f, 0.60f, 0.45f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, 185), new Vector2(436, 94), () => StartPlay(GameMode.QuickMatchSingles, AIDifficulty.National), 27);
+            CreateButton(dock.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.11f, 0.46f, 0.82f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(232, 185), new Vector2(436, 94), () => StartPlay(GameMode.QuickMatchDoubles, AIDifficulty.National), 27);
+            CreateButton(dock.transform, "GIẢI LOẠI TRỰC TIẾP (KNOCKOUT)", new Color(0.84f, 0.54f, 0.08f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, 72), new Vector2(436, 94), () => StartPlay(GameMode.KnockoutTournament, AIDifficulty.WorldTop10), 25);
+            CreateButton(dock.transform, "SỰ NGHIỆP (CAREER TOUR)", new Color(0.85f, 0.38f, 0.10f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(232, 72), new Vector2(436, 94), () => { _menuPanel.SetActive(false); RefreshCareerPanel(); _careerPanel.SetActive(true); }, 27);
+            CreateButton(dock.transform, "LUYỆN TẬP (ÉP TRÁI & ĐẬP)", new Color(0.46f, 0.28f, 0.78f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, -41), new Vector2(436, 94), () => StartPlay(GameMode.TrainingDrill, AIDifficulty.National, 0, TrainingType.BackhandMastery), 26);
+            CreateButton(dock.transform, "CỬA HÀNG & NÂNG CẤP", new Color(0.16f, 0.24f, 0.36f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(232, -41), new Vector2(436, 94), () => { _menuPanel.SetActive(false); RefreshShopPanel(); _shopPanel.SetActive(true); }, 27);
+            CreateButton(dock.transform, "CÀI ĐẶT (SETTINGS)", new Color(0.15f, 0.22f, 0.34f, 0.92f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -152), new Vector2(540, 82), () => { _menuPanel.SetActive(false); _settingsPanel.SetActive(true); }, 26);
         }
 
         private void BuildCareerPanel()
@@ -320,26 +363,37 @@ namespace BadmintonPro
         {
             _hudPanel = CreatePanel("MatchHUD", new Color(0, 0, 0, 0));
 
-            // Top TV-Broadcast Scoreboard
+            // Top-Left Sleek BWF Broadcast Scoreboard + Integrated Micro-Meters
             GameObject sb = new GameObject("Scoreboard");
             sb.transform.SetParent(_hudPanel.transform, false);
             var sbRt = sb.AddComponent<RectTransform>();
-            sbRt.anchorMin = new Vector2(0.5f, 1f); sbRt.anchorMax = new Vector2(0.5f, 1f);
-            sbRt.anchoredPosition = new Vector2(0, -52); sbRt.sizeDelta = new Vector2(620, 76);
-            sb.AddComponent<Image>().color = new Color(0.06f, 0.09f, 0.15f, 0.88f);
+            sbRt.anchorMin = new Vector2(0f, 1f); sbRt.anchorMax = new Vector2(0f, 1f);
+            sbRt.anchoredPosition = new Vector2(360, -56); sbRt.sizeDelta = new Vector2(680, 92);
+            sb.AddComponent<Image>().color = new Color(0.04f, 0.08f, 0.16f, 0.84f);
 
-            _scorePlayerTxt = CreateText(sb.transform, "BẠN  0", 34, new Color(0.25f, 0.95f, 0.75f), TextAnchor.MiddleLeft, new Vector2(0, 0), new Vector2(0.4f, 1), new Vector2(20, 0), Vector2.zero);
-            _setsTxt = CreateText(sb.transform, "SET 0 - 0", 24, Color.white, TextAnchor.MiddleCenter, new Vector2(0.38f, 0), new Vector2(0.62f, 1), Vector2.zero, Vector2.zero);
-            _scoreOppTxt = CreateText(sb.transform, "0  ĐỐI THỦ", 34, new Color(1f, 0.55f, 0.3f), TextAnchor.MiddleRight, new Vector2(0.6f, 0), new Vector2(1, 1), new Vector2(-20, 0), Vector2.zero);
+            // Team color accent stripes
+            GameObject s1 = new GameObject("StripeP1"); s1.transform.SetParent(sb.transform, false);
+            var s1Rt = s1.AddComponent<RectTransform>(); s1Rt.anchorMin = new Vector2(0, 0.35f); s1Rt.anchorMax = new Vector2(0, 0.92f);
+            s1Rt.anchoredPosition = new Vector2(8, 0); s1Rt.sizeDelta = new Vector2(8, 0);
+            s1.AddComponent<Image>().color = new Color(0.21f, 0.96f, 0.78f);
 
-            // Stamina Bar (Top Left)
-            CreateText(_hudPanel.transform, "THỂ LỰC", 20, Color.white, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(120, -35), new Vector2(180, 30));
+            GameObject s2 = new GameObject("StripeP2"); s2.transform.SetParent(sb.transform, false);
+            var s2Rt = s2.AddComponent<RectTransform>(); s2Rt.anchorMin = new Vector2(1, 0.35f); s2Rt.anchorMax = new Vector2(1, 0.92f);
+            s2Rt.anchoredPosition = new Vector2(-8, 0); s2Rt.sizeDelta = new Vector2(8, 0);
+            s2.AddComponent<Image>().color = new Color(1f, 0.48f, 0.25f);
+
+            _scorePlayerTxt = CreateText(sb.transform, "BẠN  0", 30, new Color(0.21f, 0.96f, 0.78f), TextAnchor.MiddleLeft, new Vector2(0, 0.32f), new Vector2(0.42f, 1f), new Vector2(24, 0), Vector2.zero);
+            _setsTxt = CreateText(sb.transform, "SET 0 - 0", 20, new Color(0.82f, 0.90f, 1f), TextAnchor.MiddleCenter, new Vector2(0.40f, 0.32f), new Vector2(0.60f, 1f), Vector2.zero, Vector2.zero);
+            _scoreOppTxt = CreateText(sb.transform, "0  ĐỐI THỦ", 30, new Color(1f, 0.56f, 0.32f), TextAnchor.MiddleRight, new Vector2(0.58f, 0.32f), new Vector2(1f, 1f), new Vector2(-24, 0), Vector2.zero);
+
+            // Integrated slim Stamina & Shuttle micro-bars inside bottom of Broadcast strip
+            CreateText(sb.transform, "STAMINA", 14, new Color(0.72f, 0.82f, 0.94f), TextAnchor.MiddleLeft, new Vector2(0, 0), new Vector2(0.14f, 0.32f), new Vector2(16, 0), Vector2.zero);
             GameObject stBg = new GameObject("StaminaBg");
-            stBg.transform.SetParent(_hudPanel.transform, false);
+            stBg.transform.SetParent(sb.transform, false);
             var stRt = stBg.AddComponent<RectTransform>();
-            stRt.anchorMin = new Vector2(0, 1); stRt.anchorMax = new Vector2(0, 1);
-            stRt.anchoredPosition = new Vector2(150, -64); stRt.sizeDelta = new Vector2(240, 22);
-            stBg.AddComponent<Image>().color = new Color(0.1f, 0.12f, 0.18f, 0.85f);
+            stRt.anchorMin = new Vector2(0.14f, 0.10f); stRt.anchorMax = new Vector2(0.47f, 0.24f);
+            stRt.offsetMin = Vector2.zero; stRt.offsetMax = Vector2.zero;
+            stBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.14f);
             GameObject stFill = new GameObject("StaminaFill");
             stFill.transform.SetParent(stBg.transform, false);
             var sfRt = stFill.AddComponent<RectTransform>();
@@ -347,25 +401,30 @@ namespace BadmintonPro
             _staminaFill = stFill.AddComponent<Image>();
             _staminaFill.type = Image.Type.Filled; _staminaFill.fillMethod = Image.FillMethod.Horizontal;
 
-            // Shuttle Wear Bar (Top Right)
-            _shuttleCondTxt = CreateText(_hudPanel.transform, "100%", 20, Color.white, TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-130, -35), new Vector2(200, 30));
+            _shuttleCondTxt = CreateText(sb.transform, "100%", 14, new Color(0.72f, 0.82f, 0.94f), TextAnchor.MiddleRight, new Vector2(0.50f, 0), new Vector2(0.64f, 0.32f), Vector2.zero, Vector2.zero);
             GameObject shBg = new GameObject("ShuttleBg");
-            shBg.transform.SetParent(_hudPanel.transform, false);
+            shBg.transform.SetParent(sb.transform, false);
             var shRt = shBg.AddComponent<RectTransform>();
-            shRt.anchorMin = new Vector2(1, 1); shRt.anchorMax = new Vector2(1, 1);
-            shRt.anchoredPosition = new Vector2(-160, -64); shRt.sizeDelta = new Vector2(220, 22);
-            shBg.AddComponent<Image>().color = new Color(0.1f, 0.12f, 0.18f, 0.85f);
+            shRt.anchorMin = new Vector2(0.66f, 0.10f); shRt.anchorMax = new Vector2(0.97f, 0.24f);
+            shRt.offsetMin = Vector2.zero; shRt.offsetMax = Vector2.zero;
+            shBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.14f);
             GameObject shFill = new GameObject("ShuttleFill");
             shFill.transform.SetParent(shBg.transform, false);
             var shfRt = shFill.AddComponent<RectTransform>();
             shfRt.anchorMin = Vector2.zero; shfRt.anchorMax = Vector2.one; shfRt.offsetMin = Vector2.zero; shfRt.offsetMax = Vector2.zero;
             _shuttleBarFill = shFill.AddComponent<Image>();
-            _shuttleBarFill.color = new Color(0.35f, 0.82f, 1f);
+            _shuttleBarFill.color = new Color(0.32f, 0.88f, 1f);
             _shuttleBarFill.type = Image.Type.Filled; _shuttleBarFill.fillMethod = Image.FillMethod.Horizontal;
 
-            CreateButton(_hudPanel.transform, "MENU", new Color(0.25f, 0.25f, 0.32f, 0.85f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-65, -120), new Vector2(100, 44), ShowMenu, 20);
-            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.15f, 0.55f, 0.72f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-205, -120), new Vector2(140, 44), () => Match?.RequestShuttleChange(), 20);
-            _challengeBtn = CreateButton(_hudPanel.transform, "CHALLENGE!", new Color(0.92f, 0.52f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(260, 72), () => Match?.TriggerHawkEyeChallenge(), 28);
+            // Compact Top-Right Utility Pills
+            CreateButton(_hudPanel.transform, "MENU", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-68, -42), new Vector2(104, 48), ShowMenu, 20);
+            CreateButton(_hudPanel.transform, "CAM", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-182, -42), new Vector2(96, 48), () =>
+            {
+                if (CamCtrl != null)
+                    CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
+            }, 20);
+            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-315, -42), new Vector2(142, 48), () => Match?.RequestShuttleChange(), 20);
+            _challengeBtn = CreateButton(_hudPanel.transform, "HAWK-EYE CHALLENGE", new Color(0.92f, 0.50f, 0.12f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(310, 68), () => Match?.TriggerHawkEyeChallenge(), 24);
 
             _bannerTxt = CreateText(_hudPanel.transform, "", 40, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(1450, 70));
             _bannerTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -405,25 +464,25 @@ namespace BadmintonPro
             AddTrigger(trigger, EventTriggerType.Drag, OnJoyDrag);
             AddTrigger(trigger, EventTriggerType.PointerUp, OnJoyUp);
 
-            // Right Side Badminton 27-style Circular Action Buttons (Press + Drag UP on Smash = Jump Smash!)
-            CreateCircularActionButton(_hudPanel.transform, "ĐẬP CẦU\nKÉO ↑ NHẢY", new Color(0.92f, 0.22f, 0.18f, 0.94f), new Vector2(-135, 255), 164f,
+            // Right Side 4 Authentic Badminton Circular Action Buttons (Backhand triggers AUTOMATICALLY on left side!)
+            CreateCircularActionButton(_hudPanel.transform, "ĐẬP CẦU\nKÉO ↑ NHẢY", new Color(0.90f, 0.22f, 0.18f, 0.90f), new Vector2(-132, 248), 162f,
                 onTap: () => Match?.OnPlayerShotButton(ShotType.Smash, false, false, false),
                 onDragUp: () => Match?.OnPlayerShotButton(ShotType.Smash, true, false, false),
                 dragUpBanner: "↑ NHẢY ĐẬP!");
 
-            CreateCircularActionButton(_hudPanel.transform, "PHÔNG\nTHỦ [J]", new Color(0.12f, 0.55f, 0.88f, 0.92f), new Vector2(-305, 315), 140f,
+            CreateCircularActionButton(_hudPanel.transform, "PHÔNG\nBỔNG [J]", new Color(0.12f, 0.54f, 0.88f, 0.88f), new Vector2(-298, 306), 138f,
                 onTap: () => Match?.OnPlayerShotButton(ShotType.Clear, false, false, false),
                 onDragUp: () => Match?.OnPlayerShotButton(ShotType.Clear, false, false, false),
-                dragUpBanner: "↑ PHÔNG TẤN CÔNG!");
+                dragUpBanner: "↑ PHÔNG NHANH!");
 
-            CreateCircularActionButton(_hudPanel.transform, "BỎ NHỎ\nLƯỚI [K]", new Color(0.14f, 0.72f, 0.44f, 0.92f), new Vector2(-295, 145), 140f,
+            CreateCircularActionButton(_hudPanel.transform, "BỎ NHỎ\nLƯỚI [K]", new Color(0.12f, 0.70f, 0.44f, 0.88f), new Vector2(-290, 140), 138f,
                 onTap: () => Match?.OnPlayerShotButton(ShotType.Drop, false, false, false),
                 onDragUp: () => Match?.OnPlayerShotButton(ShotType.NetShot, false, false, false),
                 dragUpBanner: "↑ GÀI LƯỚI SÁT!");
 
-            CreateCircularActionButton(_hudPanel.transform, "TRÁI TAY\nCỨU [H]", new Color(0.54f, 0.28f, 0.88f, 0.92f), new Vector2(-130, 100), 130f,
-                onTap: () => Match?.OnPlayerShotButton(ShotType.Clear, false, true, false),
-                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Lift, false, true, true),
+            CreateCircularActionButton(_hudPanel.transform, "TẠT CẦU\nKÉO ↑ CỨU", new Color(0.86f, 0.58f, 0.10f, 0.88f), new Vector2(-128, 96), 128f,
+                onTap: () => Match?.OnPlayerShotButton(ShotType.Drive, false, false, false),
+                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Lift, false, false, true),
                 dragUpBanner: "↑ BAY NGƯỜI CỨU CẦU!");
 
             _hudPanel.SetActive(false);
@@ -558,6 +617,7 @@ namespace BadmintonPro
             _endPanel.SetActive(false);
             if (_coinsTxt != null) _coinsTxt.text = $"XU: {CareerAndProgression.Coins}";
             if (_rankTxt != null) _rankTxt.text = $"HẠNG TG: #{CareerAndProgression.WorldRank}";
+            Match?.StartMenuExhibition();
         }
 
         private void RefreshHUD()

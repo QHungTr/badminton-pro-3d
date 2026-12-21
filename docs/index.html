@@ -3,226 +3,268 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Badminton Pro 3D — BWF World Tour</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#08101f" />
+  <title>Badminton Pro 3D • BWF World Tour</title>
+  <link rel="stylesheet" href="style.css?v=7" />
   <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
     }
-  }
   </script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
 
   <!-- LOADING OVERLAY -->
-  <div id="loading-screen" class="overlay active">
+  <div id="loading-screen" class="overlay solid-backdrop active">
     <div class="glass-card center-box">
-      <div class="bwf-badge">BWF SUPER 1000 EDITION</div>
+      <div class="bwf-badge">BWF SUPER 1000 • PURE SIMULATION</div>
       <h1 class="brand-title">BADMINTON PRO 3D</h1>
-      <p class="subtitle">Đang tải nhà thi đấu, vợt Carbon, cầu lông vũ &amp; VĐV 3D...</p>
+      <p class="subtitle">Đang khởi tạo sân vận động 3D, vật lý cầu lông & âm thanh thực...</p>
       <div class="progress-track"><div id="loading-bar" class="progress-fill"></div></div>
       <div id="loading-status" class="status-note">0%</div>
     </div>
   </div>
 
-  <!-- MAIN MENU -->
-  <div id="menu-screen" class="overlay">
-    <div class="top-bar">
-      <div class="pill gold" id="menu-coins">XU: 500</div>
-      <div class="pill cyan" id="menu-rank">HẠNG TG: #150</div>
+  <!-- LIVE ANIMATED ARENA MAIN MENU (No opaque wall — showcases live 3D exhibition rally!) -->
+  <div id="menu-screen" class="overlay menu-live-overlay">
+    <div class="menu-topbar">
+      <div class="brand-lockup">
+        <span class="live-dot"></span>
+        <span class="live-tag">LIVE ARENA • BWF SUPER 1000</span>
+      </div>
+      <div class="topbar-right">
+        <div class="stat-pill gold" id="menu-coins">XU: 500</div>
+        <div class="stat-pill cyan" id="menu-rank">HẠNG TG: #150</div>
+        <button class="icon-pill" id="btn-menu-fs" title="Toàn màn hình">⛶</button>
+      </div>
     </div>
-    <div class="menu-hero">
-      <div class="bwf-badge">BWF OFFICIAL LAWS • 3D PRO PHYSICS</div>
-      <h1 class="brand-title">BADMINTON PRO 3D</h1>
-      <p class="subtitle">NHẢY ĐẬP KÉO LÊN • TRÁI TAY &amp; CỨU CẦU • LUẬT BWF ĐẦY ĐỦ</p>
+
+    <div class="menu-dock">
+      <div class="hero-header">
+        <h1 class="brand-title compact">BADMINTON PRO 3D</h1>
+        <p class="hero-sub">Cơ chế vật lý & âm thanh chuẩn Pure Badminton • Tự động thuận/trái tay theo vị trí cầu</p>
+      </div>
+
       <div class="menu-grid">
-        <button class="btn primary" id="btn-singles">ĐẤU NHANH 1v1<small>Singles • 4 Cấp độ AI</small></button>
-        <button class="btn blue" id="btn-doubles">ĐÁNH ĐÔI 2v2<small>Doubles • Phối hợp đồng đội</small></button>
-        <button class="btn gold-btn" id="btn-knockout">GIẢI ĐẤU LOẠI TRỰC TIẾP<small>8 VĐV • Tứ Kết → Chung Kết</small></button>
-        <button class="btn orange" id="btn-career">SỰ NGHIỆP BWF TOUR<small>8 Giải Đấu • Leo Rank Thế Giới</small></button>
-        <button class="btn purple" id="btn-training">HỌC VIỆN LUYỆN TẬP<small>Đập cầu • Lưới • Phòng thủ • Trái tay</small></button>
-        <button class="btn dark" id="btn-shop">CỬA HÀNG VỢT &amp; VĐV<small>Nâng cấp chỉ số &amp; Trang bị</small></button>
-        <button class="btn dark full-span" id="btn-settings">CÀI ĐẶT &amp; HƯỚNG DẪN KỸ THUẬT<small>Camera • Hỗ trợ di chuyển • Phím tắt PC &amp; Mobile</small></button>
+        <button class="mode-card emerald" id="btn-singles">
+          <span class="mc-title">ĐẤU NHANH 1v1</span>
+          <span class="mc-sub">Luật BWF 21 điểm • 4 cấp độ AI</span>
+        </button>
+        <button class="mode-card sky" id="btn-doubles">
+          <span class="mc-title">ĐÁNH ĐÔI 2v2</span>
+          <span class="mc-sub">Phối hợp đồng đội • Biên đôi</span>
+        </button>
+        <button class="mode-card gold" id="btn-knockout">
+          <span class="mc-title">GIẢI LOẠI TRỰC TIẾP</span>
+          <span class="mc-sub">Nhánh 8 VĐV • Tứ kết → Chung kết</span>
+        </button>
+        <button class="mode-card amber" id="btn-career">
+          <span class="mc-title">SỰ NGHIỆP BWF TOUR</span>
+          <span class="mc-sub">8 giải đấu quốc tế & BXH Thế giới</span>
+        </button>
+        <button class="mode-card violet" id="btn-training">
+          <span class="mc-title">HỌC VIỆN LUYỆN TẬP</span>
+          <span class="mc-sub">Nhảy đập • Gài lưới • Phòng thủ • Ép trái</span>
+        </button>
+        <button class="mode-card slate" id="btn-shop">
+          <span class="mc-title">CỬA HÀNG & VĐV</span>
+          <span class="mc-sub">Vợt Carbon Pro • 4 VĐV • Nâng cấp</span>
+        </button>
+        <button class="mode-card slate full-span compact-row" id="btn-settings">
+          <span class="mc-title">CÀI ĐẶT & HƯỚNG DẪN ĐIỀU KHIỂN</span>
+        </button>
       </div>
     </div>
   </div>
 
   <!-- DIFFICULTY MODAL -->
-  <div id="diff-screen" class="overlay">
+  <div id="diff-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box">
       <div class="modal-head">
-        <h2 id="diff-title">CHỌN TRÌNH ĐỘ ĐỐI THỦ</h2>
-        <button class="btn-sm" data-back="menu">QUAY LẠI</button>
+        <h2 id="diff-title">CHỌN TRÌNH ĐỘ AI</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
       <div class="list-grid">
-        <button class="btn primary" data-diff="0">CÂU LẠC BỘ (CLUB)<small>Nhịp độ vừa phải, dễ tập kỹ thuật</small></button>
-        <button class="btn blue" data-diff="1">QUỐC GIA (NATIONAL)<small>Phản xạ tốt, biết bỏ nhỏ &amp; phông góc</small></button>
-        <button class="btn orange" data-diff="2">TOP 10 THẾ GIỚI<small>Nhảy đập mạnh, ép trái tay sắc bén</small></button>
-        <button class="btn red" data-diff="3">HUYỀN THOẠI (LEGEND)<small>Tốc độ tối đa, chiến thuật BWF đỉnh cao</small></button>
+        <button class="mode-card emerald" data-diff="0"><span class="mc-title">CÂU LẠC BỘ</span><span class="mc-sub">Tốc độ vừa phải • Làm quen nhịp cầu</span></button>
+        <button class="mode-card sky" data-diff="1"><span class="mc-title">QUỐC GIA</span><span class="mc-sub">Phản xạ nhanh • Ép trái & điều cầu</span></button>
+        <button class="mode-card amber" data-diff="2"><span class="mc-title">TOP 10 THẾ GIỚI</span><span class="mc-sub">Nhảy đập uy lực • Gài lưới kín</span></button>
+        <button class="mode-card crimson" data-diff="3"><span class="mc-title">HUYỀN THOẠI BWF</span><span class="mc-sub">Siêu thực • Tốc độ & chiến thuật đỉnh cao</span></button>
       </div>
     </div>
   </div>
 
-  <!-- KNOCKOUT TOURNAMENT BRACKET MODAL -->
-  <div id="knockout-screen" class="overlay">
+  <!-- KNOCKOUT TOURNAMENT BRACKET -->
+  <div id="knockout-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box wide">
       <div class="modal-head">
-        <h2>GIẢI ĐẤU LOẠI TRỰC TIẾP — BWF CUP (8 VĐV)</h2>
-        <button class="btn-sm" data-back="menu">QUAY LẠI</button>
+        <h2>GIẢI ĐẤU LOẠI TRỰC TIẾP • BWF CUP</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
       <div id="bracket-view" class="bracket-grid"></div>
-      <div style="text-align:center;margin-top:16px;display:flex;gap:12px;justify-content:center;">
+      <div class="athlete-row">
         <button class="btn primary" id="btn-ko-play">VÀO TRẬN TIẾP THEO</button>
         <button class="btn dark" id="btn-ko-reset">TẠO GIẢI MỚI</button>
       </div>
     </div>
   </div>
 
-  <!-- TRAINING SELECT MODAL -->
-  <div id="training-screen" class="overlay">
-    <div class="glass-card modal-box">
-      <div class="modal-head">
-        <h2>HỌC VIỆN LUYỆN TẬP KỸ THUẬT</h2>
-        <button class="btn-sm" data-back="menu">QUAY LẠI</button>
-      </div>
-      <div class="list-grid">
-        <button class="btn red" data-train="SmashTarget">NHẢY ĐẬP MỤC TIÊU<small>Kéo nút Đập lên để Nhảy Đập vào vòng vàng</small></button>
-        <button class="btn primary" data-train="NetPrecision">BỎ NHỎ &amp; GÀI LƯỚI<small>Luyện bỏ nhỏ sát mép lưới chính xác</small></button>
-        <button class="btn blue" data-train="DefenseSurvival">PHÒNG THỦ CỨU ĐẬP<small>Đỡ liên tiếp các pha đập tốc độ cao</small></button>
-        <button class="btn purple" data-train="BackhandMastery">LÀM CHỦ TRÁI TAY<small>Luyện phông &amp; tạt trái tay góc sâu</small></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- CAREER MODAL -->
-  <div id="career-screen" class="overlay">
+  <!-- CAREER TOUR -->
+  <div id="career-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box wide">
       <div class="modal-head">
-        <h2>BWF WORLD TOUR — SỰ NGHIỆP</h2>
-        <button class="btn-sm" data-back="menu">QUAY LẠI</button>
+        <h2>SỰ NGHIỆP • BWF WORLD TOUR</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
       <div id="career-list" class="list-grid"></div>
     </div>
   </div>
 
-  <!-- SHOP & UPGRADES MODAL -->
-  <div id="shop-screen" class="overlay">
-    <div class="glass-card modal-box wide">
+  <!-- TRAINING ACADEMY -->
+  <div id="training-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box">
       <div class="modal-head">
-        <h2>CỬA HÀNG VỢT CARBON &amp; NÂNG CẤP VĐV</h2>
-        <button class="btn-sm" data-back="menu">QUAY LẠI</button>
+        <h2>HỌC VIỆN LUYỆN TẬP CHUYÊN SÂU</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
-      <div id="shop-coins" class="pill gold" style="margin-bottom:12px;display:inline-block;">XU: 500</div>
-      <div id="shop-stats" class="list-grid"></div>
-      <div class="athlete-row">
-        <button class="btn dark" id="btn-cycle-athlete">ĐỔI VĐV: Minh Quân (Đỏ VN)</button>
-        <button class="btn gold-btn" id="btn-upgrade-racket">VỢT: Club Carbon (Lv.1)</button>
+      <div class="list-grid">
+        <button class="mode-card crimson" data-train="SmashTarget"><span class="mc-title">NHẢY ĐẬP MỤC TIÊU</span><span class="mc-sub">Kéo nút Đập ↑ để tung cú Jump Smash</span></button>
+        <button class="mode-card emerald" data-train="NetPrecision"><span class="mc-title">BỎ NHỎ & GÀI LƯỚI</span><span class="mc-sub">Cắt cầu & gài sát mép lưới</span></button>
+        <button class="mode-card sky" data-train="DefenseSurvival"><span class="mc-title">PHÒNG THỦ CỨU ĐẬP</span><span class="mc-sub">Đỡ smash liên tiếp & tạt phản công</span></button>
+        <button class="mode-card violet" data-train="BackhandMastery"><span class="mc-title">XỬ LÝ ÉP TRÁI (BACKHAND)</span><span class="mc-sub">AI ép sang góc trái → Tự động đánh trái tay</span></button>
       </div>
     </div>
   </div>
 
-  <!-- SETTINGS MODAL -->
-  <div id="settings-screen" class="overlay">
+  <!-- PRO SHOP -->
+  <div id="shop-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box wide">
+      <div class="modal-head">
+        <h2>CỬA HÀNG TRANG BỊ & VĐV</h2>
+        <span class="stat-pill gold" id="shop-coins">XU: 500</span>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
+      </div>
+      <div id="shop-stats" class="list-grid"></div>
+      <div class="athlete-row">
+        <button class="btn blue" id="btn-cycle-athlete">ĐỔI VĐV</button>
+        <button class="btn gold-btn" id="btn-upgrade-racket">NÂNG CẤP VỢT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div id="settings-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box">
       <div class="modal-head">
-        <h2>CÀI ĐẶT &amp; KỸ THUẬT ĐIỀU KHIỂN</h2>
-        <button class="btn-sm" data-back="menu">QUAY LẠI</button>
+        <h2>CÀI ĐẶT & HƯỚNG DẪN</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
       <div class="list-grid">
         <button class="btn blue" id="btn-toggle-cam">CAMERA: TV BROADCAST</button>
-        <button class="btn primary" id="btn-toggle-assist">TỰ HỖ TRỢ CHÂN KHI ĐỨNG YÊN: TẮT (0%)</button>
-        <button class="btn dark" id="btn-toggle-sfx">ÂM THANH: BẬT</button>
+        <button class="btn primary" id="btn-toggle-assist">TỰ HỖ TRỢ CHÂN: TẮT (0%)</button>
+        <button class="btn dark full-span" id="btn-toggle-sfx">ÂM THANH PURE BADMINTON: BẬT</button>
       </div>
       <p class="controls-help">
-        <b>Cách đánh trên Điện thoại (Nút tròn kiểu Badminton 27):</b><br/>
-        • <b>Joystick trái</b>: Di chuyển tự do 360° cực nhạy (không bị kéo loạn).<br/>
-        • <b>Nút ĐẬP (Đỏ)</b>: Bấm nhanh = Đập/Tạt • <b>Bấm giữ &amp; Kéo LÊN (↑) = NHẢY ĐẬP CẦU!</b><br/>
-        • <b>Nút PHÔNG (Xanh)</b>: Phông sâu / Thủ cao • Kéo lên = Phông tấn công.<br/>
-        • <b>Nút BỎ NHỎ (Lục)</b>: Chém bỏ nhỏ • Kéo lên = Gài lưới sát mép.<br/>
-        • <b>Nút TRÁI TAY (Tím)</b>: Chủ động đánh Trái Tay (hoặc tự động trái tay khi cầu bên trái) • Kéo lên = Bay cứu cầu!<br/>
-        <b>Phím tắt Máy tính:</b> <b>W A S D</b> / Mũi tên chuẩn hướng màn hình • <b>J</b> Phông • <b>K</b> Bỏ nhỏ • <b>L</b> Đập/Tạt • <b>Space / U</b> Nhảy Đập • <b>H / E</b> Trái Tay / Cứu Cầu.
+        <b>Cơ chế Pure Badminton:</b><br/>
+        • <b>Thuận tay / Trái tay hoàn toàn tự động:</b> Khi cầu bay sang bên trái thân người (phía tay không cầm vợt), mọi nút đánh sẽ tự động xoay người đánh <b>Trái tay (Backhand)</b> chuẩn kỹ thuật!<br/>
+        • <b>Di chuyển:</b> Joystick trái (Điện thoại) hoặc <b>W A S D / Phím mũi tên</b> (PC). Hướng di chuyển đồng thời điều hướng cầu chéo sân / dọc biên.<br/>
+        • <b>Đập & Nhảy đập:</b> Chạm nút <b>ĐẬP CẦU</b> để đập đứng • <b>Bấm giữ + Kéo LÊN (↑)</b> để <b>NHẢY ĐẬP</b> (PC: <b>Space / U</b>).<br/>
+        • <b>Phím PC:</b> <b>J</b> (Phông/Bổng), <b>K</b> (Bỏ nhỏ/Lưới), <b>L</b> (Đập cầu), <b>Space/U</b> (Nhảy đập), <b>I/H</b> (Tạt nhanh / Bay cứu cầu).
       </p>
     </div>
   </div>
 
-  <!-- IN-GAME HUD -->
+  <!-- SLEEK BWF TV-BROADCAST IN-GAME HUD -->
   <div id="hud-screen" class="hud-layer">
     <div class="hud-top">
-      <div class="meter-box left">
-        <div class="meter-label">THỂ LỰC</div>
-        <div class="meter-track"><div id="stamina-fill" class="meter-fill green"></div></div>
-        <div class="challenge-dots" id="challenge-dots">CHALLENGE: ● ●</div>
+      <!-- BWF Broadcast Scoreboard + Integrated Micro-Meters -->
+      <div class="bwf-board">
+        <div class="bwf-row">
+          <div class="bwf-team p1">
+            <span class="team-stripe"></span>
+            <span class="srv-ind" id="srv-player"></span>
+            <span class="team-code">BẠN</span>
+            <span class="set-pip" id="sets-player">0</span>
+            <span class="pts-num" id="score-player">0</span>
+          </div>
+          <div class="bwf-vs" id="score-sets">SET 1</div>
+          <div class="bwf-team p2">
+            <span class="pts-num" id="score-opp">0</span>
+            <span class="set-pip" id="sets-opp">0</span>
+            <span class="team-code" id="label-opp">ĐỐI THỦ</span>
+            <span class="srv-ind" id="srv-opp"></span>
+            <span class="team-stripe"></span>
+          </div>
+        </div>
+        <div class="bwf-subbar">
+          <div class="micro-meter">
+            <span>STAMINA</span>
+            <div class="micro-track"><div id="stamina-fill" class="micro-fill green"></div></div>
+          </div>
+          <div class="challenge-badge" id="challenge-dots">CHALLENGE ●●</div>
+          <div class="micro-meter">
+            <span>CẦU <b id="shuttle-pct">100%</b></span>
+            <div class="micro-track"><div id="shuttle-fill" class="micro-fill cyan"></div></div>
+          </div>
+        </div>
       </div>
 
-      <div class="scoreboard">
-        <div class="team player-side">
-          <span class="srv-dot" id="srv-player">●</span>
-          <span class="team-name" id="label-player">BẠN</span>
-          <span class="score-num" id="score-player">0</span>
-        </div>
-        <div class="set-box" id="score-sets">SET 0 - 0</div>
-        <div class="team opp-side">
-          <span class="score-num" id="score-opp">0</span>
-          <span class="team-name" id="label-opp">ĐỐI THỦ</span>
-          <span class="srv-dot" id="srv-opp"></span>
-        </div>
-      </div>
-
-      <div class="meter-box right">
-        <div class="meter-label">LÔNG CẦU <span id="shuttle-pct">100%</span></div>
-        <div class="meter-track"><div id="shuttle-fill" class="meter-fill cyan"></div></div>
-        <div class="hud-actions-inline">
-          <button class="btn-xs cyan-btn" id="btn-change-shuttle" style="display:none;">ĐỔI CẦU</button>
-          <button class="btn-xs" id="btn-hud-cam">CAM</button>
-          <button class="btn-xs" id="btn-hud-menu">MENU</button>
-        </div>
+      <!-- Compact Right Utility Pills -->
+      <div class="hud-utils">
+        <button class="util-btn accent" id="btn-change-shuttle" style="display:none;">ĐỔI CẦU</button>
+        <button class="util-btn" id="btn-hud-fs" title="Toàn màn hình">⛶</button>
+        <button class="util-btn" id="btn-hud-cam">CAM</button>
+        <button class="util-btn" id="btn-hud-menu">☰</button>
       </div>
     </div>
 
     <div id="umpire-call" class="umpire-call"></div>
     <div id="banner-msg" class="banner-msg"></div>
+    <div id="timing-badge" class="timing-badge"></div>
     <div id="smash-speed" class="smash-speed"></div>
     <div id="drag-gesture-hint" class="drag-hint">↑ NHẢY ĐẬP!</div>
-    <button id="btn-challenge" class="challenge-btn" style="display:none;">HAWK-EYE CHALLENGE!</button>
+    <button id="btn-challenge" class="challenge-btn" style="display:none;">HAWK-EYE CHALLENGE</button>
     <div id="timing-ring" class="timing-ring" style="display:none;"></div>
 
-    <!-- Left Touch Joystick -->
+    <!-- Left Virtual Touch Joystick -->
     <div id="joystick-zone" class="joystick-zone">
       <div id="joystick-bg" class="joystick-bg">
         <div id="joystick-knob" class="joystick-knob"></div>
       </div>
     </div>
 
-    <!-- Right Circular Action Pad (Badminton 27 style: Tap or Press & Drag UP!) -->
+    <!-- Right Sleek Frosted Circular Action Pad (4 Authentic Badminton Strokes — NO fake Backhand button!) -->
     <div class="circle-pad">
-      <div class="circle-btn backhand" data-shot="Backhand" data-drag-label="↑ BAY CỨU CẦU">
-        <span class="c-icon">↺</span>
-        <span class="c-title">TRÁI TAY</span>
-        <span class="c-sub">CỨU [H]</span>
-      </div>
-      <div class="circle-btn smash main-btn" data-shot="Smash" data-drag-label="↑ NHẢY ĐẬP!">
-        <span class="c-arrow">▲</span>
+      <div class="circle-btn smash" data-shot="Smash" data-drag-label="↑ NHẢY ĐẬP!">
+        <span class="c-glyph">▲</span>
         <span class="c-title">ĐẬP CẦU</span>
         <span class="c-sub">KÉO ↑ NHẢY</span>
       </div>
       <div class="circle-btn clear" data-shot="Clear" data-drag-label="↑ PHÔNG NHANH">
-        <span class="c-icon">⤴</span>
+        <span class="c-glyph">⤴</span>
         <span class="c-title">PHÔNG</span>
-        <span class="c-sub">THỦ [J]</span>
+        <span class="c-sub">BỔNG [J]</span>
       </div>
       <div class="circle-btn drop" data-shot="Drop" data-drag-label="↑ GÀI LƯỚI">
-        <span class="c-icon">⤵</span>
+        <span class="c-glyph">⤵</span>
         <span class="c-title">BỎ NHỎ</span>
         <span class="c-sub">LƯỚI [K]</span>
+      </div>
+      <div class="circle-btn drive" data-shot="Drive" data-drag-label="↑ BAY CỨU CẦU">
+        <span class="c-glyph">⚡</span>
+        <span class="c-title">TẠT CẦU</span>
+        <span class="c-sub">KÉO ↑ CỨU</span>
       </div>
     </div>
   </div>
 
   <!-- MATCH END OVERLAY -->
-  <div id="end-screen" class="overlay">
+  <div id="end-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box center-box">
       <h1 id="end-title" class="brand-title">CHIẾN THẮNG!</h1>
       <p id="end-detail" class="subtitle"></p>
@@ -234,6 +276,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=5"></script>
+  <script type="module" src="game.js?v=6"></script>
 </body>
 </html>

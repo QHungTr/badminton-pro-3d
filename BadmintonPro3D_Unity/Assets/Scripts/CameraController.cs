@@ -13,11 +13,18 @@ namespace BadmintonPro
         public Transform FollowTarget;
         public ShuttlePhysics Shuttle;
         public CameraPreset Preset = CameraPreset.ProBroadcast;
+        public bool IsMenuCinematic = true;
 
+        private Camera _cam;
         private Vector3 _hawkEyeFocus;
         private bool _hawkEyeActive;
         private float _shakeTimer;
         private float _shakeAmp;
+
+        private void Awake()
+        {
+            _cam = GetComponent<Camera>();
+        }
 
         public void TriggerShake(float amplitude = 0.08f, float duration = 0.16f)
         {
@@ -39,6 +46,39 @@ namespace BadmintonPro
         private void LateUpdate()
         {
             float dt = Time.deltaTime;
+            float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
+
+            // Adaptive FOV so full badminton court width fits cleanly on Portrait, 16:9, 20:9 & Tablets!
+            if (_cam != null)
+            {
+                float targetFov;
+                if (aspect < 1.35f)
+                {
+                    float hFovRad = 60f * Mathf.Deg2Rad;
+                    float vFovRad = 2f * Mathf.Atan(Mathf.Tan(hFovRad * 0.5f) / Mathf.Max(0.45f, aspect));
+                    targetFov = Mathf.Clamp(vFovRad * Mathf.Rad2Deg, 46f, 74f);
+                }
+                else if (aspect > 2.05f)
+                {
+                    targetFov = 42f;
+                }
+                else
+                {
+                    targetFov = 45f;
+                }
+                _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, targetFov, 10f * dt);
+            }
+
+            if (IsMenuCinematic)
+            {
+                float t = Time.time * 0.24f;
+                float pull = aspect < 1.0f ? 2.2f : 0f;
+                Vector3 desiredMenu = new Vector3(Mathf.Sin(t) * 6.2f + 1.2f, 4.7f + Mathf.Sin(t * 1.3f) * 0.6f, -9.6f - pull + Mathf.Cos(t) * 1.5f);
+                transform.position = Vector3.Lerp(transform.position, desiredMenu, 3.5f * dt);
+                transform.LookAt(new Vector3(-0.3f, 1.15f, 0.3f));
+                return;
+            }
+
             if (_hawkEyeActive)
             {
                 Vector3 sideDir = new Vector3(_hawkEyeFocus.x >= 0 ? 1.4f : -1.4f, 0.95f, _hawkEyeFocus.z >= 0 ? 1.4f : -1.4f);
@@ -48,22 +88,21 @@ namespace BadmintonPro
                 return;
             }
 
+            float portraitPull = aspect < 1.1f ? (1.1f - aspect) * 2.8f : 0f;
             Vector3 desiredPos;
             Vector3 lookTarget;
 
             if (Preset == CameraPreset.ProBroadcast)
             {
-                // Crisp elevated behind-court broadcast angle (shows full court & shuttle depth clearly!)
-                float px = FollowTarget != null ? FollowTarget.position.x * 0.25f : 0f;
-                float sx = Shuttle != null && Shuttle.IsInFlight ? Shuttle.transform.position.x * 0.15f : 0f;
-                desiredPos = new Vector3(px + sx, 6.2f, -10.8f);
-                lookTarget = new Vector3((px + sx) * 0.5f, 0.9f, 0.4f);
+                float px = FollowTarget != null ? FollowTarget.position.x * 0.22f : 0f;
+                float sx = Shuttle != null && Shuttle.IsInFlight ? Shuttle.transform.position.x * 0.14f : 0f;
+                desiredPos = new Vector3(px + sx, 6.1f + portraitPull * 0.45f, -10.8f - portraitPull);
+                lookTarget = new Vector3((px + sx) * 0.45f, 0.9f, 0.45f);
             }
             else
             {
-                // Dynamic close behind-player action camera
                 Vector3 p = FollowTarget != null ? FollowTarget.position : new Vector3(0f, 0f, -4f);
-                desiredPos = new Vector3(p.x * 0.65f, 3.65f, p.z - 4.8f);
+                desiredPos = new Vector3(p.x * 0.65f, 3.65f + portraitPull * 0.35f, p.z - 4.8f - portraitPull * 0.7f);
                 lookTarget = new Vector3(p.x * 0.4f, 1.25f, 1.8f);
             }
 

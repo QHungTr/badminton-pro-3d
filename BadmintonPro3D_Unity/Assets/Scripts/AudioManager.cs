@@ -9,8 +9,11 @@ namespace BadmintonPro
         public AudioSource sfxSource;
         public AudioSource ambientSource;
 
+        public AudioClip jumpSmashClip;
         public AudioClip smashClip;
+        public AudioClip driveClip;
         public AudioClip clearClip;
+        public AudioClip backhandClip;
         public AudioClip dropClip;
         public AudioClip netHitClip;
         public AudioClip shoeSqueakClip;
@@ -65,16 +68,16 @@ namespace BadmintonPro
             PlayerPrefs.SetFloat("AmbientVolume", amb);
         }
 
-        public void PlayHit(ShotType shot)
+        public void PlayHit(ShotType shot, bool isJumpSmash = false, bool isBackhand = false)
         {
-            AudioClip clip = shot switch
-            {
-                ShotType.Smash => smashClip,
-                ShotType.Drop or ShotType.NetShot or ShotType.ServeShort => dropClip,
-                _ => clearClip
-            };
+            AudioClip clip;
+            if (isJumpSmash && jumpSmashClip != null) clip = jumpSmashClip;
+            else if (shot == ShotType.Smash) clip = (isBackhand && backhandClip != null) ? backhandClip : smashClip;
+            else if (shot == ShotType.Drive) clip = (isBackhand && backhandClip != null) ? backhandClip : (driveClip != null ? driveClip : clearClip);
+            else if (shot == ShotType.Drop || shot == ShotType.NetShot || shot == ShotType.ServeShort) clip = dropClip;
+            else clip = (isBackhand && backhandClip != null) ? backhandClip : clearClip;
             if (clip == null) return;
-            sfxSource.pitch = Random.Range(0.94f, 1.07f);
+            sfxSource.pitch = Random.Range(0.95f, 1.06f);
             sfxSource.PlayOneShot(clip, sfxVolume);
         }
 

@@ -35,7 +35,8 @@ namespace BadmintonPro
         public bool IsMatchOver { get; private set; }
         public int TrainingHits { get; private set; }
         public int TrainingAttempts { get; private set; }
-        public int KnockoutRound { get; private set; } = 0; // 0: QF, 1: SF, 2: Final
+        public bool IsMenuDemo { get; private set; }
+        private float _demoServeTimer;
 
         public BadmintonPlayerController HumanPlayer { get; private set; }
         public BadmintonPlayerController PrimaryOpponent { get; private set; }
@@ -88,8 +89,38 @@ namespace BadmintonPro
             PlayerPrefs.SetFloat("FootworkAssist", _footworkAssist);
         }
 
+        public int KnockoutRound { get; private set; } = 0; // 0: QF, 1: SF, 2: Final
+
+        public void StartMenuExhibition()
+        {
+            IsMenuDemo = true;
+            IsMatchOver = false;
+            IsWaitingForPlayerServe = false;
+            ClearSpawnedPlayers();
+
+            HumanPlayer = SpawnAthlete(0, new Vector3(0.7f, 0f, -3.4f), -1, false, "DemoPlayerA");
+            PrimaryOpponent = SpawnAthlete(1, new Vector3(-0.7f, 0f, 3.4f), 1, false, "DemoPlayerB");
+
+            var aiA = HumanPlayer.gameObject.AddComponent<BadmintonAI>();
+            aiA.Player = HumanPlayer; aiA.Shuttle = Shuttle; aiA.PrimaryOpponent = PrimaryOpponent;
+            aiA.ConfigureDifficulty(AIDifficulty.WorldTop10);
+
+            var aiB = PrimaryOpponent.gameObject.AddComponent<BadmintonAI>();
+            aiB.Player = PrimaryOpponent; aiB.Shuttle = Shuttle; aiB.PrimaryOpponent = HumanPlayer;
+            aiB.ConfigureDifficulty(AIDifficulty.WorldTop10);
+
+            if (AimReticle != null) AimReticle.gameObject.SetActive(false);
+            if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
+            if (TrainingTargetRing != null) TrainingTargetRing.gameObject.SetActive(false);
+            if (CamCtrl != null) { CamCtrl.IsMenuCinematic = true; CamCtrl.Shuttle = Shuttle; }
+
+            IsRallyActive = true;
+            _demoServeTimer = 0.25f;
+        }
+
         public void StartGame(GameMode mode, AIDifficulty diff, int tourIdx = 0, TrainingType trainType = TrainingType.SmashTarget)
         {
+            IsMenuDemo = false;
             CurrentMode = mode;
             CurrentDifficulty = diff;
             CurrentTourIndex = tourIdx;
@@ -116,6 +147,7 @@ namespace BadmintonPro
 
             if (CamCtrl != null)
             {
+                CamCtrl.IsMenuCinematic = false;
                 CamCtrl.FollowTarget = HumanPlayer.transform;
                 CamCtrl.Shuttle = Shuttle;
                 CamCtrl.ExitHawkEye();
@@ -301,6 +333,22 @@ namespace BadmintonPro
 
         private void Update()
         {
+            if (IsMenuDemo)
+            {
+                if (Shuttle != null && !Shuttle.IsInFlight && HumanPlayer != null)
+                {
+                    _demoServeTimer -= Time.deltaTime;
+                    if (_demoServeTimer <= 0f)
+                    {
+                        _demoServeTimer = 1.2f;
+                        HumanPlayer.ResetToPosition(new Vector3(0.6f, 0f, -2.9f));
+                        PrimaryOpponent.ResetToPosition(new Vector3(-0.6f, 0f, 3.5f));
+                        Shuttle.ResetShuttleCondition();
+                        HumanPlayer.ExecuteServe(new Vector3(-0.85f, 0f, 5.1f), true);
+                    }
+                }
+                return;
+            }
             if (HumanPlayer == null || IsMatchOver) return;
 
             // Combine Mobile Joystick + Keyboard WASD/Arrows
@@ -340,13 +388,12 @@ namespace BadmintonPro
                 AimReticle.position = Vector3.Lerp(AimReticle.position, retPos, 14f * Time.deltaTime);
             }
 
-            // PC Keyboard shortcut bindings for testing & desktop play
+            // PC Keyboard shortcut bindings (Backhand is automatic based on shuttle position!)
             if (Input.GetKeyDown(KeyCode.J) || Input.GetKeyDown(KeyCode.Alpha1)) OnPlayerShotButton(ShotType.Clear);
             if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.Alpha2)) OnPlayerShotButton(ShotType.Drop);
             if (Input.GetKeyDown(KeyCode.L) || Input.GetKeyDown(KeyCode.Alpha3)) OnPlayerShotButton(ShotType.Smash);
             if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.U)) OnPlayerShotButton(ShotType.Smash, true, false, false);
-            if (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.E)) OnPlayerShotButton(ShotType.Clear, false, true, false);
-            if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Alpha4)) OnPlayerShotButton(ShotType.Drive);
+            if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.Alpha4)) OnPlayerShotButton(ShotType.Drive);
 
             // Training drill shuttle feeder
             if (CurrentMode == GameMode.TrainingDrill && !Shuttle.IsInFlight)
@@ -477,6 +524,7 @@ namespace BadmintonPro
 
         private void HandleFloorImpact(Vector3 pos, bool hitNet)
         {
+            if (IsMenuDemo) { _demoServeTimer = 0.85f; return; }
             if (IsMatchOver) return;
             _lastImpactPos = pos;
 

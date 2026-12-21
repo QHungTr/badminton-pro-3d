@@ -418,8 +418,11 @@ namespace BadmintonPro.Editor
             // 6. AudioManager
             var audioGo = new GameObject("AudioManager");
             var am = audioGo.AddComponent<AudioManager>();
+            am.jumpSmashClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_jumpsmash.wav");
             am.smashClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_smash.wav");
+            am.driveClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_drive.wav");
             am.clearClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_clear.wav");
+            am.backhandClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_backhand.wav");
             am.dropClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_drop.wav");
             am.netHitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_net_hit.wav");
             am.shoeSqueakClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_shoe_squeak.wav");
@@ -459,10 +462,12 @@ namespace BadmintonPro.Editor
             PlayerSettings.companyName = "BadmintonProStudio";
             PlayerSettings.productName = "Badminton Pro 3D";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.badmintonpro.vn3d");
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortrait = true;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.Android.renderOutsideSafeArea = true;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
