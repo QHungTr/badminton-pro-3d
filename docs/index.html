@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="style.css?v=38" />
   <script type="importmap">
     {
       "imports": {
@@ -65,7 +65,7 @@
           <span class="mc-title">ĐÁNH ĐÔI 2v2</span>
           <span class="mc-sub">Phối hợp đồng đội • Biên đôi</span>
         </button>
-        <button class="mode-card cyan-multi full-span" id="btn-social">
+        <button class="mode-card cyan-multi full-span" id="btn-mp-lobby">
           <span class="mc-title">👥 KẾT BẠN • MULTI & CO-OP (1v1 / 2v2) <span id="menu-friend-badge" class="notif-badge" style="display:none;">0</span></span>
           <span class="mc-sub">Add Friend bằng mã BP-XXXX • Mời đánh 1v1 đối kháng hoặc Co-op 2v2 cùng đội</span>
         </button>
@@ -154,12 +154,12 @@
     </div>
   </div>
 
-  <!-- FRIENDS & MULTIPLAYER / CO-OP (1v1 & 2v2) MODAL -->
-  <div id="social-screen" class="overlay modal-backdrop">
-    <div class="glass-card modal-box wide social-box">
+  <!-- FRIENDS & MULTIPLAYER / CO-OP (1v1 & 2v2) MODAL (Ad-blocker-safe IDs/classes) -->
+  <div id="mp-lobby-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box wide mp-lobby-card">
       <div class="modal-head">
         <h2>👥 KẾT BẠN • MULTIPLAYER & CO-OP</h2>
-        <span class="net-pill" id="social-net-status">🟡 Đang kết nối P2P...</span>
+        <span class="net-pill" id="mp-net-status">🟡 Đang kết nối Cloud...</span>
         <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
 
@@ -171,31 +171,31 @@
           <button class="btn-mini cyan" id="btn-copy-id">📋 SAO CHÉP</button>
         </div>
         <div class="my-name-box">
-          <input type="text" id="my-nickname-input" class="social-input" maxlength="18" placeholder="Tên hiển thị..." />
+          <input type="text" id="my-nickname-input" class="mp-input" maxlength="18" placeholder="Tên hiển thị..." />
           <button class="btn-mini green" id="btn-save-name">LƯU TÊN</button>
         </div>
       </div>
 
       <!-- Add Friend Input Bar -->
       <div class="add-friend-bar">
-        <input type="text" id="input-friend-code" class="social-input" maxlength="10" placeholder="Nhập mã bạn bè (VD: BP-4821)..." />
-        <input type="text" id="input-friend-note" class="social-input short" maxlength="18" placeholder="Tên gợi nhớ (tuỳ chọn)" />
+        <input type="text" id="input-friend-code" class="mp-input" maxlength="10" placeholder="Nhập mã bạn bè (VD: BP-4821)..." />
+        <input type="text" id="input-friend-note" class="mp-input short" maxlength="18" placeholder="Tên gợi nhớ (tuỳ chọn)" />
         <button class="btn primary small-btn" id="btn-add-friend">➕ KẾT BẠN</button>
       </div>
 
       <!-- Incoming Friend Requests & Match Invites -->
-      <div id="friend-requests-list" class="social-list" style="display:none;"></div>
+      <div id="friend-requests-list" class="mp-list" style="display:none;"></div>
 
-      <div class="social-split">
+      <div class="mp-split">
         <!-- Left: Friends List -->
-        <div class="social-col">
-          <div class="social-col-title">DANH SÁCH BẠN BÈ</div>
-          <div id="friends-list" class="social-list scroll-list"></div>
+        <div class="mp-col">
+          <div class="mp-col-title">DANH SÁCH BẠN BÈ</div>
+          <div id="friends-list" class="mp-list scroll-list"></div>
         </div>
 
         <!-- Right: Multiplayer / Co-op 1v1 & 2v2 Room -->
-        <div class="social-col">
-          <div class="social-col-title">PHÒNG MULTIPLAYER & CO-OP</div>
+        <div class="mp-col">
+          <div class="mp-col-title">PHÒNG MULTIPLAYER & CO-OP</div>
           <div id="room-create-panel" class="room-create-panel">
             <div class="room-btn-grid">
               <button class="btn blue small-btn" id="btn-room-1v1">⚔ TẠO PHÒNG 1v1</button>
@@ -203,7 +203,7 @@
               <button class="btn gold-btn small-btn full-span" id="btn-room-2v2">🏆 TẠO PHÒNG 2v2 (4 NGƯỜI)</button>
             </div>
             <div class="join-room-row">
-              <input type="text" id="input-room-code" class="social-input" maxlength="10" placeholder="Nhập mã phòng (RM-XXXX)..." />
+              <input type="text" id="input-room-code" class="mp-input" maxlength="10" placeholder="Nhập mã phòng (RM-XXXX)..." />
               <button class="btn orange small-btn" id="btn-join-room">VÀO PHÒNG</button>
             </div>
           </div>
@@ -337,8 +337,8 @@
       </div>
     </div>
 
-    <div id="umpire-call" class="umpire-call"></div>
-    <div id="banner-msg" class="banner-msg"></div>
+    <div id="umpire-call" class="umpire-call" style="display:none !important;"></div>
+    <div id="banner-msg" class="banner-msg" style="display:none !important;"></div>
     <div id="timing-badge" class="timing-badge" style="display:none;"></div>
     <!-- Compact BWF TV-Broadcast Speed Box (Bottom-Right!) -->
     <div id="bwf-speed-box" class="bwf-speed-box">
@@ -442,6 +442,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=37"></script>
+  <script type="module" src="game.js?v=38"></script>
 </body>
 </html>

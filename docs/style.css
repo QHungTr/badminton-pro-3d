@@ -437,22 +437,11 @@ html, body {
   text-overflow: ellipsis;
 }
 
-/* FLOATING BROADCAST CALLOUTS */
-.umpire-call {
-  position: absolute; top: calc(68px + var(--sat)); left: 50%; transform: translateX(-50%);
-  font-size: clamp(11px, 1.5vw, 15px); font-weight: 800; letter-spacing: 0.6px; color: #ffd65a;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.9); white-space: nowrap;
-}
-.banner-msg {
-  position: absolute; top: calc(92px + var(--sat)); left: 50%; transform: translateX(-50%);
-  font-size: clamp(14px, 2.2vw, 24px); font-weight: 800; letter-spacing: 0.4px;
-  text-shadow: 0 3px 14px rgba(0,0,0,0.92); text-align: center; white-space: nowrap;
-}
+/* FLOATING BROADCAST CALLOUTS (Hidden per user preference: clean court, all stroke tags beside power gauge!) */
+.umpire-call,
+.banner-msg,
 .timing-badge {
-  position: absolute; top: calc(126px + var(--sat)); left: 50%; transform: translateX(-50%);
-  font-size: clamp(11px, 1.4vw, 14px); font-weight: 800; letter-spacing: 1px;
-  padding: 3px 12px; border-radius: 99px; display: none;
-  background: rgba(8, 16, 30, 0.82); border: 1px solid rgba(255,255,255,0.25);
+  display: none !important;
 }
 /* COMPACT BWF TV-BROADCAST SPEED BOX (BOTTOM-RIGHT) */
 .bwf-speed-box {
@@ -827,7 +816,12 @@ html, body {
   border-radius: 99px; background: #ff3b30; color: #fff;
   font-size: 11px; font-weight: 800; box-shadow: 0 0 10px rgba(255, 59, 48, 0.7);
 }
-.social-box { max-width: min(820px, 95vw); }
+.mp-lobby-card {
+  width: min(840px, 94vw);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
 .net-pill {
   font-size: 11px; font-weight: 700; color: #c7e4ff;
   background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
@@ -844,28 +838,30 @@ html, body {
   font-size: 16px; font-weight: 800; letter-spacing: 1px; color: #4ee6ff;
   background: rgba(8, 16, 31, 0.85); padding: 4px 10px; border-radius: 8px;
   border: 1px solid rgba(78, 230, 255, 0.45);
+  user-select: text; -webkit-user-select: text;
 }
 .add-friend-bar {
   display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
 }
-.social-input {
+.mp-input {
   flex: 1; min-width: 140px; padding: 9px 12px; border-radius: 10px;
   border: 1px solid rgba(255,255,255,0.2); background: rgba(6, 12, 24, 0.85);
   color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; outline: none;
+  user-select: text; -webkit-user-select: text; touch-action: auto;
 }
-.social-input:focus { border-color: #4ee6ff; box-shadow: 0 0 0 2px rgba(78, 230, 255, 0.22); }
-.social-input.short { max-width: 190px; }
-.social-split {
+.mp-input:focus { border-color: #4ee6ff; box-shadow: 0 0 0 2px rgba(78, 230, 255, 0.22); }
+.mp-input.short { max-width: 190px; }
+.mp-split {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
 }
-@media (max-width: 680px) { .social-split { grid-template-columns: 1fr; } }
-.social-col {
+@media (max-width: 680px) { .mp-split { grid-template-columns: 1fr; } }
+.mp-col {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
   border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
 }
-.social-col-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.6px; color: #ffd65a; }
-.social-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
-.scroll-list { max-height: 220px; overflow-y: auto; padding-right: 2px; }
+.mp-col-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.6px; color: #ffd65a; }
+.mp-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
+.scroll-list { max-height: 220px; overflow-y: auto; padding-right: 2px; touch-action: pan-y; }
 .empty-friends { font-size: 12.5px; color: #9ab3d1; padding: 14px 8px; text-align: center; }
 .friend-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

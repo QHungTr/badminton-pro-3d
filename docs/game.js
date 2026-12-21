@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './social.js?v=37';
-import { getLang, setLang, t } from './i18n.js?v=37';
+import { SocialMultiManager } from './multiplayer.js?v=38';
+import { getLang, setLang, t } from './i18n.js?v=38';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -432,7 +432,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=37';
+    const V = '?v=38';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -2165,7 +2165,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=37';
+    const V = '?v=38';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -2520,7 +2520,7 @@ class BadmintonGame {
 
     $('btn-singles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Singles'; $('diff-title').textContent = (this.lang === 'en') ? 'QUICK MATCH 1v1 • SELECT AI' : 'ĐẤU NHANH 1v1 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
     $('btn-doubles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Doubles'; $('diff-title').textContent = (this.lang === 'en') ? 'DOUBLES 2v2 • SELECT AI' : 'ĐÁNH ĐÔI 2v2 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
-    $('btn-social').onclick = () => { this.sound.play('click'); this.social.renderUI(); this.social.pingAllFriends(); showOnly('social-screen'); };
+    $('btn-mp-lobby').onclick = () => { this.sound.play('click'); this.social.renderUI(); this.social.pingAllFriends(); showOnly('mp-lobby-screen'); };
     $('btn-knockout').onclick = () => { this.sound.play('click'); if (!this.koBracket) this.initKnockout(); this.renderKnockout(); showOnly('knockout-screen'); };
 
     // Friends / Add Friend / Multi 1v1 & Co-op 2v2 UI wiring
@@ -2560,7 +2560,7 @@ class BadmintonGame {
     if ($('btn-leave-room')) $('btn-leave-room').onclick = () => { this.sound.play('click'); this.social.leaveRoom(); };
     if ($('btn-room-start')) $('btn-room-start').onclick = () => { this.sound.play('click'); this.social.startNetMatch(); };
     // Delegated clicks for Friend Requests, Invites & Friend List actions
-    if ($('social-screen')) $('social-screen').addEventListener('click', (e) => {
+    if ($('mp-lobby-screen')) $('mp-lobby-screen').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
       if (btn.dataset.acceptReq) { this.sound.play('click'); this.social.acceptFriendRequest(btn.dataset.acceptReq); }
@@ -2917,13 +2917,13 @@ class BadmintonGame {
     // Main Menu cards
     setT('#btn-singles .mc-title', 'singlesTitle'); setT('#btn-singles .mc-sub', 'singlesSub');
     setT('#btn-doubles .mc-title', 'doublesTitle'); setT('#btn-doubles .mc-sub', 'doublesSub');
-    const sCard = document.querySelector('#btn-social .mc-title');
+    const sCard = document.querySelector('#btn-mp-lobby .mc-title');
     if (sCard) {
       const badge = document.getElementById('menu-friend-badge');
       sCard.childNodes[0].nodeValue = t('socialTitle', l) + ' ';
       if (badge) sCard.appendChild(badge);
     }
-    setT('#btn-social .mc-sub', 'socialSub');
+    setT('#btn-mp-lobby .mc-sub', 'socialSub');
     setT('#btn-knockout .mc-title', 'koTitle'); setT('#btn-knockout .mc-sub', 'koSub');
     setT('#btn-career .mc-title', 'careerTitle'); setT('#btn-career .mc-sub', 'careerSub');
     setT('#btn-training .mc-title', 'trainTitle'); setT('#btn-training .mc-sub', 'trainSub');
@@ -2947,13 +2947,13 @@ class BadmintonGame {
     setT('#shop-screen h2', 'shopHead');
     setT('#btn-cycle-athlete', 'shopCycle'); setT('#btn-upgrade-racket', 'shopRacket'); setT('#btn-upgrade-shoes', 'shopShoes');
 
-    // Social modal
-    setT('#social-screen h2', 'socialHead');
+    // Multiplayer / Friends modal
+    setT('#mp-lobby-screen h2', 'socialHead');
     setT('.mp-lbl', 'myCodeLbl');
     setT('#btn-copy-id', 'copyBtn');
     setT('#btn-save-name', 'saveNameBtn');
     setT('#btn-add-friend', 'addFriendBtn');
-    const colTitles = document.querySelectorAll('.social-col-title');
+    const colTitles = document.querySelectorAll('.mp-col-title');
     if (colTitles[0]) colTitles[0].textContent = t('friendsCol', l);
     if (colTitles[1]) colTitles[1].textContent = t('roomsCol', l);
     setT('#btn-room-1v1', 'room1v1'); setT('#btn-room-coop', 'roomCoop'); setT('#btn-room-2v2', 'room2v2');
@@ -4702,13 +4702,12 @@ class BadmintonGame {
     document.getElementById('srv-opp').classList.toggle('on', this.servingTeam > 0);
   }
 
-  showBanner(msg, col) {
-    const b = document.getElementById('banner-msg');
-    b.textContent = msg; b.style.color = col;
+  showBanner() {
+    // Intentionally hidden — clean unobstructed court (all stroke/skill tags show cleanly beside the Power Gauge!)
   }
 
-  showUmpireCall(msg) {
-    document.getElementById('umpire-call').textContent = msg;
+  showUmpireCall() {
+    // Intentionally hidden — clean unobstructed court!
   }
 
   loop(now) {
