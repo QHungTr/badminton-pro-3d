@@ -317,8 +317,9 @@ html, body {
 .micro-meter { display: flex; align-items: center; gap: 6px; flex: 1; }
 .micro-meter span { font-size: 9px; font-weight: 800; letter-spacing: 0.4px; color: #adc2df; white-space: nowrap; }
 .micro-track { flex: 1; height: 5px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
-.micro-fill { width: 100%; height: 100%; transition: width 0.08s linear; }
+.micro-fill { width: 100%; height: 100%; transition: width 0.08s linear, background 0.2s ease; }
 .micro-fill.green { background: linear-gradient(90deg, #1fe08a, #35f5c6); }
+.micro-fill.low-stamina { background: linear-gradient(90deg, #ff3b30, #ff9500); }
 .micro-fill.cyan  { background: linear-gradient(90deg, #32b4ff, #5ef0ff); }
 .challenge-badge { font-size: 9px; font-weight: 900; color: #ffd65a; letter-spacing: 0.5px; white-space: nowrap; }
 

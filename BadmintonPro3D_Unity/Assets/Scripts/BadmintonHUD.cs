@@ -38,6 +38,8 @@ namespace BadmintonPro
         private Button _challengeBtn, _changeShuttleBtn, _assistHudBtn;
         private Text _endTitleTxt, _endDetailTxt;
         private Text _coinsTxt, _rankTxt;
+        private Text _shopSpeedTxt, _shopSmashTxt, _shopStaminaTxt, _shopControlTxt;
+        private Text _shopRacketTxt, _shopShoeTxt, _shopAthleteTxt;
 
         // Joystick
         private RectTransform _joyBg, _joyKnob;
@@ -92,7 +94,15 @@ namespace BadmintonPro
             {
                 float sRatio = Match.HumanPlayer.Stamina / Mathf.Max(1f, Match.HumanPlayer.Attributes.maxStamina);
                 _staminaFill.fillAmount = sRatio;
-                _staminaFill.color = sRatio < 0.25f ? new Color(1f, 0.35f, 0.15f) : new Color(0.15f, 0.9f, 0.55f);
+                if (sRatio < 0.28f)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f);
+                    _staminaFill.color = Color.Lerp(new Color(0.96f, 0.18f, 0.16f), new Color(1f, 0.58f, 0.15f), pulse);
+                }
+                else
+                {
+                    _staminaFill.color = new Color(0.15f, 0.9f, 0.55f);
+                }
 
                 if (Match.Shuttle != null)
                 {
@@ -292,19 +302,43 @@ namespace BadmintonPro
         private void BuildShopPanel()
         {
             _shopPanel = CreatePanel("ShopPanel", new Color(0.05f, 0.08f, 0.14f, 0.96f));
-            CreateText(_shopPanel.transform, "NÂNG CẤP VĐV & TRANG BỊ", 48, new Color(0.25f, 0.95f, 0.78f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(1100, 70));
-            CreateButton(_shopPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
+            CreateText(_shopPanel.transform, "CỬA HÀNG RPG • VỢT, GIÀY & VĐV", 46, new Color(0.25f, 0.95f, 0.78f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -68), new Vector2(1150, 70));
+            CreateButton(_shopPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -68), new Vector2(220, 65), ShowMenu, 26);
 
-            CreateButton(_shopPanel.transform, "LỰC ĐẬP CẦU (SMASH)", new Color(0.72f, 0.25f, 0.15f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 120), new Vector2(520, 90), () => UpgradeStat("Smash"), 26);
-            CreateButton(_shopPanel.transform, "TỐC ĐỘ DI CHUYỂN", new Color(0.15f, 0.52f, 0.72f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, 120), new Vector2(520, 90), () => UpgradeStat("Speed"), 26);
-            CreateButton(_shopPanel.transform, "THỂ LỰC (STAMINA)", new Color(0.15f, 0.62f, 0.38f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 0), new Vector2(520, 90), () => UpgradeStat("Stamina"), 26);
-            CreateButton(_shopPanel.transform, "ĐỘ CHUẨN BỎ NHỎ", new Color(0.52f, 0.32f, 0.72f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, 0), new Vector2(520, 90), () => UpgradeStat("Net"), 26);
+            _shopSpeedTxt   = CreateButton(_shopPanel.transform, "TỐC ĐỘ (SPEED)", new Color(0.15f, 0.52f, 0.72f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 165), new Vector2(540, 86), () => UpgradeStat("Speed"), 24).GetComponentInChildren<Text>();
+            _shopSmashTxt   = CreateButton(_shopPanel.transform, "LỰC ĐẬP (SMASH)", new Color(0.72f, 0.25f, 0.15f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, 165), new Vector2(540, 86), () => UpgradeStat("Smash"), 24).GetComponentInChildren<Text>();
+            _shopStaminaTxt = CreateButton(_shopPanel.transform, "THỂ LỰC (STAMINA)", new Color(0.15f, 0.62f, 0.38f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 58), new Vector2(540, 86), () => UpgradeStat("Stamina"), 24).GetComponentInChildren<Text>();
+            _shopControlTxt = CreateButton(_shopPanel.transform, "ĐỘ CHUẨN (CONTROL)", new Color(0.52f, 0.32f, 0.72f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, 58), new Vector2(540, 86), () => UpgradeStat("Net"), 24).GetComponentInChildren<Text>();
 
-            CreateButton(_shopPanel.transform, "ĐỔI VĐV (NAM ĐỎ / NAM XANH / NỮ VÀNG / NỮ NGỌC)", new Color(0.22f, 0.28f, 0.38f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -135), new Vector2(900, 85), () =>
+            _shopRacketTxt = CreateButton(_shopPanel.transform, "NÂNG CẤP VỢT", new Color(0.84f, 0.56f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, -58), new Vector2(540, 86), () =>
+            {
+                int next = CareerAndProgression.RacketTier + 1;
+                if (next < CareerAndProgression.RacketCosts.Length && CareerAndProgression.Coins >= CareerAndProgression.RacketCosts[next])
+                {
+                    CareerAndProgression.Coins -= CareerAndProgression.RacketCosts[next];
+                    CareerAndProgression.RacketTier = next;
+                    AudioManager.Instance?.PlayPointResult(true);
+                    RefreshShopPanel();
+                }
+            }, 22).GetComponentInChildren<Text>();
+
+            _shopShoeTxt = CreateButton(_shopPanel.transform, "NÂNG CẤP GIÀY", new Color(0.12f, 0.66f, 0.58f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(300, -58), new Vector2(540, 86), () =>
+            {
+                int next = CareerAndProgression.ShoeTier + 1;
+                if (next < CareerAndProgression.ShoeCosts.Length && CareerAndProgression.Coins >= CareerAndProgression.ShoeCosts[next])
+                {
+                    CareerAndProgression.Coins -= CareerAndProgression.ShoeCosts[next];
+                    CareerAndProgression.ShoeTier = next;
+                    AudioManager.Instance?.PlayPointResult(true);
+                    RefreshShopPanel();
+                }
+            }, 22).GetComponentInChildren<Text>();
+
+            _shopAthleteTxt = CreateButton(_shopPanel.transform, "ĐỔI VĐV", new Color(0.22f, 0.28f, 0.38f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -172), new Vector2(960, 84), () =>
             {
                 CareerAndProgression.SelectedAthleteIndex = (CareerAndProgression.SelectedAthleteIndex + 1) % 4;
                 RefreshShopPanel();
-            }, 26);
+            }, 25).GetComponentInChildren<Text>();
 
             _shopPanel.SetActive(false);
         }
@@ -330,16 +364,30 @@ namespace BadmintonPro
 
         private void RefreshShopPanel()
         {
-            var btns = _shopPanel.GetComponentsInChildren<Button>(true);
-            if (btns.Length >= 6)
+            if (_shopSpeedTxt != null) _shopSpeedTxt.text = $"SPEED (TỐC ĐỘ) Lv.{CareerAndProgression.SpeedLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.SpeedLevel)} Xu)";
+            if (_shopSmashTxt != null) _shopSmashTxt.text = $"SMASH (LỰC ĐẬP) Lv.{CareerAndProgression.SmashLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.SmashLevel)} Xu)";
+            if (_shopStaminaTxt != null) _shopStaminaTxt.text = $"STAMINA (THỂ LỰC) Lv.{CareerAndProgression.StaminaLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.StaminaLevel)} Xu)";
+            if (_shopControlTxt != null) _shopControlTxt.text = $"CONTROL (CHUẨN XÁC) Lv.{CareerAndProgression.NetLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.NetLevel)} Xu)";
+
+            int rt = CareerAndProgression.RacketTier;
+            if (_shopRacketTxt != null)
             {
-                btns[1].GetComponentInChildren<Text>().text = $"LỰC ĐẬP Lv.{CareerAndProgression.SmashLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.SmashLevel)} Xu)";
-                btns[2].GetComponentInChildren<Text>().text = $"TỐC ĐỘ Lv.{CareerAndProgression.SpeedLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.SpeedLevel)} Xu)";
-                btns[3].GetComponentInChildren<Text>().text = $"THỂ LỰC Lv.{CareerAndProgression.StaminaLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.StaminaLevel)} Xu)";
-                btns[4].GetComponentInChildren<Text>().text = $"KỸ THUẬT LƯỚI Lv.{CareerAndProgression.NetLevel}/10 ({CareerAndProgression.GetUpgradeCost(CareerAndProgression.NetLevel)} Xu)";
-                string[] names = { "VĐV: Minh Quân (Đỏ VN)", "VĐV: Alex (Xanh Pro)", "VĐV: Linh Chi (Vàng)", "VĐV: Hana (Ngọc)" };
-                btns[5].GetComponentInChildren<Text>().text = $"{names[CareerAndProgression.SelectedAthleteIndex]}  •  Xu: {CareerAndProgression.Coins}";
+                _shopRacketTxt.text = rt < 3
+                    ? $"VỢT: {CareerAndProgression.RacketNames[rt]} → {CareerAndProgression.RacketNames[rt + 1]} ({CareerAndProgression.RacketCosts[rt + 1]} Xu)"
+                    : $"VỢT TỐI THƯỢNG: {CareerAndProgression.RacketNames[rt]} (MAX)";
             }
+
+            int st = CareerAndProgression.ShoeTier;
+            if (_shopShoeTxt != null)
+            {
+                _shopShoeTxt.text = st < 3
+                    ? $"GIÀY: {CareerAndProgression.ShoeNames[st]} → {CareerAndProgression.ShoeNames[st + 1]} ({CareerAndProgression.ShoeCosts[st + 1]} Xu)"
+                    : $"GIÀY TỐI THƯỢNG: {CareerAndProgression.ShoeNames[st]} (MAX)";
+            }
+
+            string[] names = { "VĐV: Minh Quân (Đỏ VN)", "VĐV: Alex (Xanh Pro)", "VĐV: Linh Chi (Vàng)", "VĐV: Hana (Ngọc)" };
+            if (_shopAthleteTxt != null)
+                _shopAthleteTxt.text = $"{names[CareerAndProgression.SelectedAthleteIndex]}  •  Xu: {CareerAndProgression.Coins}";
         }
 
         private void BuildSettingsPanel()

@@ -68,10 +68,21 @@ namespace BadmintonPro
             set { PlayerPrefs.SetInt("Stat_Net", Mathf.Clamp(value, 1, 10)); PlayerPrefs.Save(); }
         }
 
+        public static readonly string[] RacketNames = { "Club Carbon 77", "AeroSpeed 90 Pro", "Astrox 100ZZ Tour", "Dragon Gold BWF" };
+        public static readonly int[] RacketCosts = { 0, 450, 1100, 2400 };
+        public static readonly string[] ShoeNames = { "Court Grip 50", "PowerCushion 65Z", "Aerus Z2 Feather", "BWF Carbon Pro X" };
+        public static readonly int[] ShoeCosts = { 0, 400, 950, 2100 };
+
         public static int RacketTier
         {
             get => PlayerPrefs.GetInt("RacketTier", 0); // 0..3
             set { PlayerPrefs.SetInt("RacketTier", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); }
+        }
+
+        public static int ShoeTier
+        {
+            get => PlayerPrefs.GetInt("ShoeTier", 0); // 0..3
+            set { PlayerPrefs.SetInt("ShoeTier", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); }
         }
 
         public static int GetUpgradeCost(int currentLevel) => 150 + currentLevel * 120;
@@ -80,12 +91,16 @@ namespace BadmintonPro
         {
             float racketPowerBonus = RacketTier * 0.06f;
             float racketPrecisionBonus = RacketTier * 0.05f;
+            float[] shoeSpeedBonuses = { 0f, 0.22f, 0.44f, 0.68f };
+            float[] shoeRecBonuses = { 1.0f, 1.15f, 1.32f, 1.50f };
+            int st = Mathf.Clamp(ShoeTier, 0, 3);
             return new PlayerAttributes
             {
-                moveSpeed = 4.45f + (SpeedLevel - 1) * 0.15f,
+                moveSpeed = 4.45f + (SpeedLevel - 1) * 0.15f + shoeSpeedBonuses[st],
                 smashPower = 0.96f + (SmashLevel - 1) * 0.035f + racketPowerBonus,
                 netPrecision = 0.95f + (NetLevel - 1) * 0.05f + racketPrecisionBonus,
-                maxStamina = 100f + (StaminaLevel - 1) * 10f
+                maxStamina = 100f + (StaminaLevel - 1) * 10f,
+                staminaRecovery = shoeRecBonuses[st]
             };
         }
     }

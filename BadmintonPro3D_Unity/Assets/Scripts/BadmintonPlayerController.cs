@@ -35,6 +35,8 @@ namespace BadmintonPro
         public bool LastStrokeWasJumpSmash { get; private set; }
         public bool LastStrokeWasDive { get; private set; }
         public float LastSweetSpot { get; private set; } = 1f;
+        public bool HasPendingStroke => _pendingStroke.active;
+        public float StaminaRatio => Stamina / Mathf.Max(1f, Attributes.maxStamina);
         public event System.Action<ShotType, Vector3, bool, bool, bool> OnHitImpact; // shot, impactPos, isJumpSmash, isBackhand, isDive
 
         private struct PendingStroke
@@ -65,8 +67,16 @@ namespace BadmintonPro
         private float _footOffsetY = 0.96f;
         private float _swingTrailTimer;
         private Transform _headBone;
+        private Transform _racketHolder;
         private Transform _racketInstance;
+        private Quaternion _targetGripRot;
         private Vector3 _prevDir;
+
+        // Anatomically calibrated RacketHolder bevel rotations for Mixamo bare-hand animations!
+        private static readonly Quaternion GripReady    = Quaternion.Euler(-82f, 0f, 0f);
+        private static readonly Quaternion GripForehand = Quaternion.Euler(-84f, 10f, 6f);
+        private static readonly Quaternion GripBackhand = Quaternion.Euler(-76f, -72f, -18f);
+        private static readonly Quaternion GripServe    = Quaternion.Euler(-68f, -54f, -12f);
 
         private static readonly int HashLocX = Animator.StringToHash("LocomotionX");
         private static readonly int HashLocZ = Animator.StringToHash("LocomotionZ");
@@ -114,12 +124,21 @@ namespace BadmintonPro
             Transform hand = Anim.isHuman ? Anim.GetBoneTransform(HumanBodyBones.RightHand) : RacketMount;
             if (hand == null) hand = transform;
 
-            GameObject go = Instantiate(RacketPrefab, hand);
-            go.name = "EquippedProRacket";
+            // Create dedicated empty RacketHolder anchor child under RightHand for clean Forehand/Backhand/Serve grip rotation!
             float invScale = 1f / Mathf.Max(0.001f, hand.lossyScale.x);
-            go.transform.localScale = Vector3.one * invScale;
-            go.transform.localPosition = new Vector3(0.0f, 0.04f * invScale, 0.02f * invScale);
-            go.transform.localRotation = Quaternion.Euler(-82f, 0f, 0f);
+            GameObject holder = new GameObject("RacketHolder");
+            holder.transform.SetParent(hand, false);
+            holder.transform.localScale = Vector3.one * invScale;
+            holder.transform.localPosition = new Vector3(0.0f, 0.04f * invScale, 0.02f * invScale);
+            holder.transform.localRotation = GripReady;
+            _racketHolder = holder.transform;
+            _targetGripRot = GripReady;
+
+            GameObject go = Instantiate(RacketPrefab, _racketHolder);
+            go.name = "EquippedProRacket";
+            go.transform.localScale = Vector3.one;
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
             _racketInstance = go.transform;
 
             if (RacketSwingTrail == null)
@@ -137,6 +156,23 @@ namespace BadmintonPro
                 RacketSwingTrail.endColor = new Color(1f, 1f, 1f, 0f);
             }
         }
+
+        public void SetRacketGrip(string gripMode)
+        {
+            _targetGripRot = gripMode switch
+            {
+                "backhand" => GripBackhand,
+                "forehand" => GripForehand,
+                "serve" => GripServe,
+                _ => GripReady
+            };
+        }
+
+        // Animation Event hooks for direct wrist/RacketHolder bevel switching inside animation clips
+        public void OnSetForehandGrip() => SetRacketGrip("forehand");
+        public void OnSetBackhandGrip() => SetRacketGrip("backhand");
+        public void OnSetServeGrip() => SetRacketGrip("serve");
+        public void OnSetReadyGrip() => SetRacketGrip("ready");
 
         public void SetMoveInput(Vector3 worldMoveDir)
         {
@@ -159,16 +195,19 @@ namespace BadmintonPro
             _pendingStroke.active = false;
             _ikTimer = 0f;
             SwingCooldown = 0f;
+            SetRacketGrip("ready");
+            if (_racketHolder != null) _racketHolder.localRotation = GripReady;
             transform.position = new Vector3(pos.x, _baseY, pos.z);
             transform.rotation = Quaternion.LookRotation(TeamSide < 0 ? Vector3.forward : Vector3.back, Vector3.up);
         }
 
         public void StartJumpAnticipation()
         {
-            if (!IsJumping && Stamina >= 10f)
+            if (!IsJumping && Stamina >= 18f)
             {
                 IsJumping = true;
                 _verticalVel = 5.0f;
+                SetRacketGrip("forehand");
                 if (Anim != null) Anim.SetTrigger("TrigJumpSmash");
             }
         }
@@ -215,8 +254,14 @@ namespace BadmintonPro
                     RacketSwingTrail.emitting = false;
             }
 
-            // Stamina modifier when exhausted (< 25%)
-            float staminaFactor = Stamina < 25f ? Mathf.Lerp(0.72f, 1.0f, Stamina / 25f) : 1.0f;
+            if (_racketHolder != null)
+            {
+                _racketHolder.localRotation = Quaternion.Slerp(_racketHolder.localRotation, _targetGripRot, 22f * dt);
+            }
+
+            // Stamina pacing fatigue penalty when exhausted (< 28%): speed drops smoothly down to 68%!
+            float stamRatio = StaminaRatio;
+            float staminaFactor = stamRatio < 0.28f ? Mathf.Lerp(0.68f, 1.0f, stamRatio / 0.28f) : 1.0f;
             float maxSpd = Attributes.moveSpeed * staminaFactor;
 
             Vector3 targetVel = _moveInput * maxSpd;
@@ -265,12 +310,13 @@ namespace BadmintonPro
             Quaternion targetRot = Quaternion.LookRotation(faceDir, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 12f * dt);
 
-            // Stamina drain / recovery
+            // Stamina drain / recovery (Pro Shoes boost staminaRecovery multiplier!)
             float moveRatio = Velocity.magnitude / Mathf.Max(0.1f, Attributes.moveSpeed);
+            float recMul = Mathf.Max(0.5f, Attributes.staminaRecovery);
             if (moveRatio > 0.72f)
-                Stamina = Mathf.Max(0f, Stamina - 5.5f * dt);
+                Stamina = Mathf.Max(0f, Stamina - 5.2f * dt);
             else
-                Stamina = Mathf.Min(Attributes.maxStamina, Stamina + 13.5f * dt);
+                Stamina = Mathf.Min(Attributes.maxStamina, Stamina + 13.8f * recMul * dt);
 
             // Drive Animator locomotion parameters in character-local space
             if (Anim != null)
@@ -321,8 +367,9 @@ namespace BadmintonPro
             var ps = _pendingStroke;
             _pendingStroke.active = false;
 
+            // Official BWF Serve Law: shuttle contact strictly below waist (y = 1.02m <= 1.15m)!
             Vector3 launchPos = ps.isServe
-                ? transform.position + new Vector3(0.18f * -TeamSide, 1.05f, 0.35f * -TeamSide)
+                ? new Vector3(transform.position.x + 0.18f * -TeamSide, 1.02f, transform.position.z + 0.32f * -TeamSide)
                 : Shuttle.transform.position;
 
             if (!ps.isServe)
@@ -430,6 +477,7 @@ namespace BadmintonPro
             ShotType actualShot = requestedShot;
             string trigName;
             bool useFullBody = false;
+            float stamCost = 3.2f;
             LastStrokeWasBackhand = isBackhand;
             LastStrokeWasJumpSmash = false;
             LastStrokeWasDive = false;
@@ -437,34 +485,44 @@ namespace BadmintonPro
             if (isDive)
             {
                 actualShot = ShotType.Lift;
-                trigName = "TrigDiveRescue";
-                useFullBody = true;
-                LastStrokeWasDive = true;
-                TriggerLungeToward(sPos);
-                Stamina = Mathf.Max(0f, Stamina - 9f);
+                if (Stamina >= 8f)
+                {
+                    trigName = "TrigDiveRescue";
+                    useFullBody = true;
+                    LastStrokeWasDive = true;
+                    stamCost = 22f; // Heavy stamina drain for full-court Dive Rescue!
+                    TriggerLungeToward(sPos);
+                }
+                else
+                {
+                    trigName = isBackhand ? "TrigBHNet" : "TrigLift";
+                    stamCost = 6f;
+                }
             }
             else if (actualShot == ShotType.Smash)
             {
-                if (isJumpSmash && localBallPos.y >= 1.55f && localBallPos.x >= -0.35f)
+                if (isJumpSmash && localBallPos.y >= 1.55f && localBallPos.x >= -0.35f && Stamina >= 18f)
                 {
                     trigName = "TrigJumpSmash";
                     useFullBody = true;
                     LastStrokeWasJumpSmash = true;
-                    if (!IsJumping && Stamina >= 10f)
+                    stamCost = 18f; // Heavy stamina cost prevents infinite Jump Smash spamming!
+                    if (!IsJumping)
                     {
                         IsJumping = true;
                         _verticalVel = 5.2f;
-                        Stamina = Mathf.Max(0f, Stamina - 12f);
                     }
                 }
                 else if (isHigh)
                 {
                     trigName = isBackhand ? "TrigBHClear" : "TrigOverhead";
+                    stamCost = 9.5f;
                 }
                 else
                 {
                     actualShot = ShotType.Drive;
                     trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
+                    stamCost = 4.2f;
                 }
             }
             else if (actualShot == ShotType.Drop || actualShot == ShotType.NetShot)
@@ -473,6 +531,7 @@ namespace BadmintonPro
                 {
                     actualShot = ShotType.NetShot;
                     trigName = isBackhand ? "TrigBHNet" : "TrigFHNet";
+                    stamCost = 8f; // Lunge forward to net costs extra stamina
                     TriggerLungeToward(sPos);
                 }
                 else if (isHigh)
@@ -490,6 +549,7 @@ namespace BadmintonPro
                 {
                     actualShot = ShotType.Lift;
                     trigName = isBackhand ? "TrigBHNet" : "TrigLift";
+                    stamCost = 8f; // Defensive lunge lift costs extra stamina
                     TriggerLungeToward(sPos);
                 }
                 else if (isHigh)
@@ -508,14 +568,16 @@ namespace BadmintonPro
                 trigName = isLow ? (isBackhand ? "TrigBHNet" : "TrigLift") : (isBackhand ? "TrigBHDrive" : "TrigFHDrive");
             }
 
-            // Sweet-Spot timing scatter & realistic backhand overhead power scaling
-            float staminaPenalty = Stamina < 25f ? 0.25f : 0f;
-            float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
+            // Sweet-Spot timing scatter + Stamina exhaustion penalties (< 28% stamina weakens power down to 76% & widens scatter!)
+            float stamRatio = StaminaRatio;
+            float staminaScatterPenalty = stamRatio < 0.28f ? 0.28f : 0f;
+            float fatiguePowerMul = stamRatio < 0.28f ? Mathf.Lerp(0.76f, 1.0f, stamRatio / 0.28f) : 1.0f;
+            float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaScatterPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
             Vector3 aimedTarget = targetOnCourt + new Vector3(Random.Range(-scatter, scatter), 0f, Random.Range(-scatter * 0.8f, scatter * 0.8f));
 
             float bhMul = (isBackhand && actualShot == ShotType.Smash) ? 0.86f : 1.0f;
             float timingMul = Mathf.Lerp(0.88f, 1.07f, LastSweetSpot);
-            float powerMul = Attributes.smashPower * bhMul * timingMul * (LastStrokeWasJumpSmash ? 1.15f : 1.0f);
+            float powerMul = Attributes.smashPower * bhMul * timingMul * fatiguePowerMul * (LastStrokeWasJumpSmash ? 1.15f : 1.0f);
 
             // Stage synchronized impact for OnRacketHitBall() Animation Event + activate Right-Hand IK tracking!
             _pendingStroke = new PendingStroke
@@ -534,8 +596,10 @@ namespace BadmintonPro
             _ikTimer = 0.22f;
             if (useFullBody) { _isFullBodyOverride = true; _fullBodyTimer = 0.55f; }
 
+            // Rotate RacketHolder grip cleanly for Forehand vs Backhand Thumb Grip!
+            SetRacketGrip(isBackhand ? "backhand" : "forehand");
             TriggerSwingAnim(trigName);
-            Stamina = Mathf.Max(0f, Stamina - (actualShot == ShotType.Smash ? 6f : 2.5f));
+            Stamina = Mathf.Max(0f, Stamina - stamCost);
             return true;
         }
 
@@ -555,6 +619,7 @@ namespace BadmintonPro
                 isDive = false,
                 isServe = true
             };
+            SetRacketGrip("serve");
             TriggerSwingAnim(trig);
         }
 
@@ -579,8 +644,9 @@ namespace BadmintonPro
 
         private IEnumerator ClearSwingFlag()
         {
-            yield return new WaitForSeconds(0.26f);
+            yield return new WaitForSeconds(0.32f);
             IsSwinging = false;
+            SetRacketGrip("ready");
         }
     }
 }

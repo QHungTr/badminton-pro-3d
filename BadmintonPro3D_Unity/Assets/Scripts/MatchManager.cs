@@ -89,6 +89,7 @@ namespace BadmintonPro
             {
                 Shuttle.OnFloorImpact += HandleFloorImpact;
                 Shuttle.OnNetCordTouch += () => AudioManager.Instance?.PlayNetHit();
+                Shuttle.OnNetCordResult += HandleNetCordResult;
             }
             if (AimReticle != null) AimReticle.gameObject.SetActive(false);
             if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
@@ -108,6 +109,15 @@ namespace BadmintonPro
             _footworkAssist = PlayerPrefs.GetFloat("FootworkAssistV3", 0f);
             ArenaThemeIndex = PlayerPrefs.GetInt("ArenaTheme", 4);
             ApplyArenaTheme(ArenaThemeIndex);
+        }
+
+        private void HandleNetCordResult(bool luckyRollOver)
+        {
+            if (IsMenuDemo) return;
+            if (luckyRollOver)
+                OnBannerMessage?.Invoke("CẠP LƯỚI ĂN MAY! (NET CORD)", new Color(1f, 0.84f, 0.28f));
+            else
+                OnBannerMessage?.Invoke("CẠP LƯỚI RƠI XUỐNG!", new Color(1f, 0.36f, 0.30f));
         }
 
         public void CycleArenaTheme()
@@ -400,9 +410,11 @@ namespace BadmintonPro
                     _partnerPlayer.ResetToPosition(new Vector3(-boxX, 0f, -4.5f));
                     _secondOpponent.ResetToPosition(new Vector3(boxX, 0f, 4.4f));
                 }
-                Shuttle.PlaceOnServe(HumanPlayer.transform.position + new Vector3(0.18f, 1.05f, 0.35f));
+                Shuttle.PlaceOnServe(new Vector3(boxX + 0.18f, 1.02f, -2.03f));
+                HumanPlayer.SetRacketGrip("serve");
                 IsWaitingForPlayerServe = true;
-                OnBannerMessage?.Invoke("LƯỢT BẠN GIAO CẦU • CHỌN NÚT ĐỂ PHÁT", new Color(0.2f, 0.92f, 0.75f));
+                string boxLbl = rightBox ? "Ô PHẢI (CHẴN)" : "Ô TRÁI (LẺ)";
+                OnBannerMessage?.Invoke($"GIAO CẦU CHÉO {boxLbl} • DƯỚI THẮT LƯNG • KHÔNG DẪM VẠCH", new Color(0.2f, 0.92f, 0.75f));
             }
             else
             {
@@ -415,7 +427,8 @@ namespace BadmintonPro
                     _secondOpponent.ResetToPosition(new Vector3(-farBoxX, 0f, 4.5f));
                     _partnerPlayer.ResetToPosition(new Vector3(farBoxX, 0f, -4.4f));
                 }
-                Shuttle.PlaceOnServe(PrimaryOpponent.transform.position + new Vector3(-0.18f, 1.05f, -0.35f));
+                Shuttle.PlaceOnServe(new Vector3(farBoxX - 0.18f, 1.02f, 2.03f));
+                PrimaryOpponent.SetRacketGrip("serve");
                 IsWaitingForPlayerServe = false;
                 StartCoroutine(AIServeRoutine(farBoxX));
             }
@@ -561,7 +574,40 @@ namespace BadmintonPro
             }
 
             if (IsWaitingForPlayerServe)
-                moveDir = Vector3.zero;
+            {
+                // Allow subtle stance adjustment while preparing to serve (stepping onto line causes BWF Foot Fault!)
+                moveDir *= 0.38f;
+                if (Shuttle != null)
+                {
+                    Vector3 hp = HumanPlayer.transform.position;
+                    Shuttle.PlaceOnServe(new Vector3(hp.x + 0.18f, 1.02f, hp.z + 0.32f));
+                    bool rightBox = (PlayerScore % 2) == 0;
+                    float maxW = CurrentMode == GameMode.QuickMatchDoubles ? CourtConstants.HalfWidthDoubles : CourtConstants.HalfWidthSingles;
+                    bool onLine = hp.z > -2.02f || (rightBox ? hp.x < 0.10f : hp.x > -0.10f) || Mathf.Abs(hp.x) > (maxW - 0.04f) || hp.z < -(CourtConstants.HalfLength - 0.04f);
+                    if (onLine)
+                        OnBannerMessage?.Invoke("⚠ CẢNH BÁO: CHÂN DẪM VẠCH GIAO CẦU (FOOT FAULT)!", new Color(1f, 0.36f, 0.30f));
+                }
+            }
+
+            // OFFICIAL BWF BODY TOUCH FAULT: shuttle strikes a non-swinging opponent's torso capsule!
+            if (CurrentMode != GameMode.TrainingDrill && IsRallyActive && Shuttle != null && Shuttle.IsInFlight && Shuttle.FlightAge > 0.15f)
+            {
+                Vector3 sp = Shuttle.transform.position;
+                if (sp.y >= 0.55f && sp.y <= 1.60f)
+                {
+                    BadmintonPlayerController[] actors = { HumanPlayer, PrimaryOpponent, _partnerPlayer, _secondOpponent };
+                    foreach (var a in actors)
+                    {
+                        if (a == null || a.TeamSide == Shuttle.LastHitterTeam || a.IsSwinging || a.IsJumping || a.HasPendingStroke) continue;
+                        float distXZ = Vector2.Distance(new Vector2(sp.x, sp.z), new Vector2(a.transform.position.x, a.transform.position.z));
+                        if (distXZ < 0.24f)
+                        {
+                            CallRefereeFault(Shuttle.LastHitterTeam, "LỖI CẦU CHẠM NGƯỜI (BODY TOUCH FAULT)!");
+                            return;
+                        }
+                    }
+                }
+            }
 
             // Process 0.40s Shot Input Buffer so early presses snap cleanly at sweet-spot contact!
             if (_hasQueuedShot)
@@ -644,13 +690,26 @@ namespace BadmintonPro
 
             if (IsWaitingForPlayerServe)
             {
+                bool rightBox = (PlayerScore % 2) == 0;
+                bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
+                float maxW = doubles ? CourtConstants.HalfWidthDoubles : CourtConstants.HalfWidthSingles;
+                Vector3 hp = HumanPlayer.transform.position;
+                bool onShortLine = hp.z > -2.02f;
+                bool wrongCenterBox = rightBox ? (hp.x < 0.10f) : (hp.x > -0.10f);
+                bool outSideBack = Mathf.Abs(hp.x) > (maxW - 0.04f) || hp.z < -(CourtConstants.HalfLength - 0.04f);
+                if (onShortLine || wrongCenterBox || outSideBack)
+                {
+                    IsWaitingForPlayerServe = false;
+                    CallRefereeFault(1, "LỖI TRỌNG TÀI: CHÂN DẪM VẠCH GIAO CẦU (FOOT FAULT)!");
+                    return;
+                }
+
                 IsWaitingForPlayerServe = false;
                 IsRallyActive = true;
-                bool rightBox = (PlayerScore % 2) == 0;
                 bool highServe = (shot == ShotType.Clear || shot == ShotType.Lift || isJumpSmash);
                 float targetX = (rightBox ? -1f : 1f) * Random.Range(0.75f, 1.65f);
                 float targetZ = highServe
-                    ? (CurrentMode == GameMode.QuickMatchDoubles ? 5.35f : 5.95f)
+                    ? (doubles ? 5.35f : 5.95f)
                     : 2.32f;
                 _isCurrentStrokeServe = true;
                 _serveFromRightBox = rightBox;
@@ -661,6 +720,17 @@ namespace BadmintonPro
 
             if (!IsRallyActive) return;
 
+            // OFFICIAL BWF DOUBLE-HIT FAULT: swinging a 2nd time at your own shuttle still on your half!
+            if (CurrentMode != GameMode.TrainingDrill && Shuttle != null && Shuttle.IsInFlight && Shuttle.LastHitterTeam == -1)
+            {
+                if (Shuttle.FlightAge > 0.16f && Shuttle.transform.position.z < -0.15f &&
+                    !HumanPlayer.HasPendingStroke && HumanPlayer.CanReachShuttle(Shuttle.transform.position, 0.22f))
+                {
+                    CallRefereeFault(1, "LỖI ĐÁNH 2 CHẠM (DOUBLE HIT FAULT)!");
+                }
+                return;
+            }
+
             if (!TryExecuteHumanShot(shot, isJumpSmash, isDive))
             {
                 _hasQueuedShot = true;
@@ -669,7 +739,12 @@ namespace BadmintonPro
                 _queuedDive = isDive;
                 _queuedTTL = 0.40f;
                 if (shot == ShotType.Smash && isJumpSmash && Shuttle != null && Shuttle.transform.position.z < 2.2f && Shuttle.transform.position.y > 1.7f)
-                    HumanPlayer.StartJumpAnticipation();
+                {
+                    if (HumanPlayer.Stamina >= 18f)
+                        HumanPlayer.StartJumpAnticipation();
+                    else
+                        OnBannerMessage?.Invoke("THIẾU THỂ LỰC • KHÔNG THỂ NHẢY ĐẬP!", new Color(1f, 0.36f, 0.30f));
+                }
             }
         }
 
@@ -824,6 +899,24 @@ namespace BadmintonPro
 
             _lastPointWinner = pointWinner;
             AwardPoint(pointWinner);
+        }
+
+        private void CallRefereeFault(int winnerTeam, string reason)
+        {
+            if (IsMatchOver || IsMenuDemo) return;
+            IsRallyActive = false;
+            IsWaitingForPlayerServe = false;
+            _hasQueuedShot = false;
+            CanChallengeLastCall = false;
+            if (Shuttle != null)
+            {
+                Shuttle.IsInFlight = false;
+                Shuttle.Velocity = Vector3.zero;
+            }
+            _lastPointWinner = winnerTeam;
+            AudioManager.Instance?.PlayNetHit();
+            OnBannerMessage?.Invoke(reason, new Color(1f, 0.32f, 0.28f));
+            AwardPoint(winnerTeam);
         }
 
         private void AwardPoint(int winnerTeam)

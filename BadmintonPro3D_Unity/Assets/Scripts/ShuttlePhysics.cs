@@ -30,11 +30,14 @@ namespace BadmintonPro
 
         public event Action<Vector3, bool> OnFloorImpact; // position, hitNetFirst
         public event Action OnNetCordTouch;
+        public event Action<bool> OnNetCordResult; // true = lucky roll-over across net, false = dead drop back
 
         private bool _touchedNetThisStroke;
+        private bool _netResolvedThisStroke;
         private float _postHitFlipTimer;
         private Quaternion _flipStartRot;
         private float _flightAge;
+        public float FlightAge => _flightAge;
 
         public float EffectiveTerminalVelocity
         {
@@ -73,6 +76,7 @@ namespace BadmintonPro
             LastHitterTeam = hitterTeam;
             LastShotType = shotType;
             _touchedNetThisStroke = false;
+            _netResolvedThisStroke = false;
             _flightAge = 0f;
             _postHitFlipTimer = 0.08f;
             _flipStartRot = transform.rotation;
@@ -146,8 +150,9 @@ namespace BadmintonPro
 
             for (int i = 0; i < subSteps; i++)
             {
-                Vector3 prevPos = transform.position;
-                StepPhysics(ref prevPos, ref Velocity, dt, dragCoeff, _flightAge);
+                Vector3 oldPos = transform.position;
+                Vector3 newPos = oldPos;
+                StepPhysics(ref newPos, ref Velocity, dt, dragCoeff, _flightAge);
                 _flightAge += dt;
 
                 // Subtle lateral wobble if shuttle is heavily worn (< 40%)
@@ -157,36 +162,50 @@ namespace BadmintonPro
                     Velocity.x += Mathf.Sin(_flightAge * 18f) * wobble * dt;
                 }
 
-                // Check net crossing at Z = 0
-                if ((transform.position.z <= 0f && prevPos.z >= 0f) || (transform.position.z >= 0f && prevPos.z <= 0f))
+                // Realistic Soft Nylon Net Collision + Probabilistic Top Net-Cord Trickle (NOT a brick wall!)
+                if (!_netResolvedThisStroke && ((newPos.z <= 0f && oldPos.z >= 0f) || (newPos.z >= 0f && oldPos.z <= 0f)))
                 {
-                    float tCross = Mathf.Abs(transform.position.z) / (Mathf.Abs(transform.position.z) + Mathf.Abs(prevPos.z) + 1e-6f);
-                    Vector3 crossPos = Vector3.Lerp(prevPos, transform.position, tCross);
+                    float tCross = Mathf.Abs(oldPos.z) / (Mathf.Abs(oldPos.z) + Mathf.Abs(newPos.z) + 1e-6f);
+                    Vector3 crossPos = Vector3.Lerp(oldPos, newPos, tCross);
                     float netH = CourtConstants.GetNetHeightAtX(crossPos.x);
 
                     if (Mathf.Abs(crossPos.x) <= CourtConstants.HalfWidthDoubles + 0.04f)
                     {
-                        if (crossPos.y < netH - 0.055f)
+                        float hitSideSign = oldPos.z != 0f ? Mathf.Sign(oldPos.z) : Mathf.Sign(LastHitterTeam != 0 ? LastHitterTeam : -1);
+                        if (crossPos.y < netH - 0.07f)
                         {
-                            // Hit body of net -> drops straight down on hitting side!
+                            // Lower soft nylon mesh: shuttle tangles and drops almost straight down on hitting side!
                             _touchedNetThisStroke = true;
-                            prevPos.z = Mathf.Sign(transform.position.z) * 0.04f;
-                            Velocity = new Vector3(Velocity.x * 0.1f, -1.2f, -Velocity.z * 0.12f);
+                            _netResolvedThisStroke = true;
+                            newPos.z = hitSideSign * 0.05f;
+                            Velocity = new Vector3(Velocity.x * 0.08f, -0.95f, hitSideSign * 0.12f);
                             OnNetCordTouch?.Invoke();
                         }
-                        else if (crossPos.y < netH + 0.015f)
+                        else if (crossPos.y <= netH + 0.035f)
                         {
-                            // Clipped top net tape! Realistic net-cord deflection
+                            // Clipped top white net cord tape! 58% lucky tumble over vs 42% dead drop back!
                             _touchedNetThisStroke = true;
-                            Velocity.y += 1.6f;
-                            Velocity.z *= 0.42f;
-                            Velocity.x *= 0.65f;
+                            _netResolvedThisStroke = true;
+                            bool luckyRollOver = UnityEngine.Random.value < 0.58f;
                             OnNetCordTouch?.Invoke();
+                            OnNetCordResult?.Invoke(luckyRollOver);
+                            if (luckyRollOver)
+                            {
+                                newPos.z = -hitSideSign * 0.05f;
+                                newPos.y = netH + 0.04f;
+                                float overSpd = Mathf.Max(1.85f, Mathf.Abs(Velocity.z) * 0.34f);
+                                Velocity = new Vector3(Velocity.x * 0.52f, Mathf.Max(1.15f, Velocity.y * 0.25f + 1.25f), -hitSideSign * overSpd);
+                            }
+                            else
+                            {
+                                newPos.z = hitSideSign * 0.05f;
+                                Velocity = new Vector3(Velocity.x * 0.10f, -0.85f, hitSideSign * 0.16f);
+                            }
                         }
                     }
                 }
 
-                transform.position = prevPos;
+                transform.position = newPos;
 
                 // Floor impact check (y <= 0.025m)
                 if (transform.position.y <= 0.025f)

@@ -33,16 +33,16 @@ namespace BadmintonPro
             switch (diff)
             {
                 case AIDifficulty.Club:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.7f, smashPower = 0.88f, netPrecision = 0.85f, maxStamina = 95f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.7f, smashPower = 0.88f, netPrecision = 0.85f, maxStamina = 95f, staminaRecovery = 0.95f };
                     break;
                 case AIDifficulty.National:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.35f, smashPower = 1.00f, netPrecision = 1.02f, maxStamina = 110f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.35f, smashPower = 1.00f, netPrecision = 1.02f, maxStamina = 110f, staminaRecovery = 1.05f };
                     break;
                 case AIDifficulty.WorldTop10:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.90f, smashPower = 1.12f, netPrecision = 1.18f, maxStamina = 125f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.90f, smashPower = 1.12f, netPrecision = 1.18f, maxStamina = 125f, staminaRecovery = 1.18f };
                     break;
                 case AIDifficulty.Legend:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 5.40f, smashPower = 1.24f, netPrecision = 1.32f, maxStamina = 145f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 5.40f, smashPower = 1.24f, netPrecision = 1.32f, maxStamina = 145f, staminaRecovery = 1.30f };
                     break;
             }
             Player.Stamina = Player.Attributes.maxStamina;
@@ -236,7 +236,8 @@ namespace BadmintonPro
             // Slight difficulty inaccuracy on lower tiers
             float err = Difficulty == AIDifficulty.Club ? 0.35f : (Difficulty == AIDifficulty.National ? 0.18f : 0.08f);
             Vector3 target = new Vector3(targetX + Random.Range(-err, err), 0f, targetZ + Random.Range(-err, err));
-            Player.TryHitShuttle(chosen, target, 0.32f);
+            bool useJumpSmash = chosen == ShotType.Smash && Difficulty >= AIDifficulty.WorldTop10 && Player.Stamina >= 22f;
+            Player.TryHitShuttle(chosen, target, 0.32f, useJumpSmash);
         }
     }
 }

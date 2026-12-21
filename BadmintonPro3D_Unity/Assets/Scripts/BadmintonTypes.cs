@@ -89,13 +89,15 @@ namespace BadmintonPro
         public float smashPower;
         public float netPrecision;
         public float maxStamina;
+        public float staminaRecovery;
 
         public static PlayerAttributes Default => new PlayerAttributes
         {
             moveSpeed = 5.8f,
             smashPower = 1.0f,
             netPrecision = 1.0f,
-            maxStamina = 100f
+            maxStamina = 100f,
+            staminaRecovery = 1.0f
         };
     }
 
