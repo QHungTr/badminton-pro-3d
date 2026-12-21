@@ -4,6 +4,8 @@
 // (instant zero-latency same-device cross-tab sync & automated testing).
 // ============================================================================
 
+import { t } from './i18n.js?v=37';
+
 const PEER_PREFIX = 'bp3d-u-';
 const ROOM_PREFIX = 'bp3d-r-';
 
@@ -523,7 +525,7 @@ export class SocialMultiManager {
     if (nameInp && document.activeElement !== nameInp) nameInp.value = this.myName;
     const netEl = document.getElementById('social-net-status');
     if (netEl) {
-      netEl.textContent = this.peerReady ? '🟢 P2P Online (Internet + Local)' : '🟡 Sẵn sàng (Đang kết nối P2P...)';
+      netEl.textContent = this.peerReady ? t('p2pOnline') : t('p2pConnecting');
     }
 
     // Menu badge count (friend requests + match invites)
@@ -545,7 +547,7 @@ export class SocialMultiManager {
             <div class="fr-id">Từ ${iv.fromName} (${iv.fromId}) • Phòng <b>${iv.roomCode}</b></div>
           </div>
           <div class="fr-actions">
-            <button class="btn-mini green" data-join-invite="${iv.roomCode}" data-host="${iv.fromId}">✓ VÀO NGAY</button>
+            <button class="btn-mini green" data-join-invite="${iv.roomCode}" data-host="${iv.fromId}">${t('btnJoinNow')}</button>
           </div>
         </div>`;
       });
@@ -556,7 +558,7 @@ export class SocialMultiManager {
             <div class="fr-id">Mã: <b>${r.id}</b> muốn kết bạn</div>
           </div>
           <div class="fr-actions">
-            <button class="btn-mini green" data-accept-req="${r.id}">✓ ĐỒNG Ý</button>
+            <button class="btn-mini green" data-accept-req="${r.id}">${t('btnAccept')}</button>
             <button class="btn-mini red" data-reject-req="${r.id}">✕</button>
           </div>
         </div>`;
@@ -569,16 +571,16 @@ export class SocialMultiManager {
     const listEl = document.getElementById('friends-list');
     if (listEl) {
       if (this.friends.length === 0) {
-        listEl.innerHTML = `<div class="empty-friends">Chưa có bạn bè. Nhập mã <b>BP-XXXX</b> ở trên để kết bạn ngay!</div>`;
+        listEl.innerHTML = `<div class="empty-friends">${t('emptyFriends')}</div>`;
       } else {
         listEl.innerHTML = this.friends.map(f => {
           const stTxt = f.status === 'pending'
-            ? '⏳ Chờ xác nhận'
-            : (f.online ? '🟢 Đang Online' : '⚪ Ngoại tuyến');
+            ? t('statusPending')
+            : (f.online ? t('statusOnline') : t('statusOffline'));
           const inviteBtns = f.status === 'accepted'
             ? `<button class="btn-mini cyan" data-inv-pvp="${f.id}">⚔ 1v1</button>
                <button class="btn-mini green" data-inv-coop="${f.id}">🤝 Co-op 2v2</button>`
-            : `<button class="btn-mini amber" data-resend-req="${f.id}">Gửi lại</button>`;
+            : `<button class="btn-mini amber" data-resend-req="${f.id}">${t('btnResend')}</button>`;
           return `<div class="friend-row">
             <div class="fr-info">
               <div class="fr-name">${f.name} <span class="fr-code">${f.id}</span></div>
@@ -608,7 +610,7 @@ export class SocialMultiManager {
         const slotsEl = document.getElementById('room-slots-view');
         if (slotsEl) {
           slotsEl.innerHTML = this.room.slots.map(s => {
-            const teamTag = s.team < 0 ? 'ĐỘI BẠN' : 'ĐỐI THỦ';
+            const teamTag = s.team < 0 ? t('teamYours') : t('teamOpp');
             const cls = s.id ? (s.id === this.myId ? 'slot-card me' : 'slot-card joined') : 'slot-card ai';
             return `<div class="${cls}">
               <span class="sl-team">${teamTag}</span>

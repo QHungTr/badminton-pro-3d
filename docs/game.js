@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './social.js?v=36';
+import { SocialMultiManager } from './social.js?v=37';
+import { getLang, setLang, t } from './i18n.js?v=37';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -431,7 +432,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=36';
+    const V = '?v=37';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -1841,8 +1842,12 @@ class AthleteActor {
 class BadmintonGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
+    this.lang = getLang();
     this.sound = new SoundBank();
     this.social = new SocialMultiManager(this);
+    this.shotActionTimer = 0;
+    this.shotActionText = '';
+    this.shotActionColor = '#35f5c6';
     this.isOnlineMatch = false;
     this.onlineIsHost = false;
     this.onlineSlot = 0;
@@ -2160,7 +2165,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=36';
+    const V = '?v=37';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -2304,33 +2309,31 @@ class BadmintonGame {
     spawnOfficial(2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     this.scene.add(officialsGroup);
 
-    // 4. 320+ Smooth Sculpted Instanced Spectators across Side & Far Stands (ONLY 3 Draw Calls!)
+    // 4. 320+ Meshy-style Expressive Seated Spectators across Side & Far Stands (5 InstancedMesh draw calls!)
     if (!this.assets.spectator) return;
-    let bodyGeo = null, headGeo = null, hairGeo = null;
+    let bodyGeo = null, pantsGeo = null, headGeo = null, hairGeo = null, seatGeo = null;
     this.assets.spectator.scene.traverse(o => {
       if (!o.isMesh) return;
       const n = o.name.toLowerCase();
       if (n.includes('body')) bodyGeo = o.geometry.clone();
+      else if (n.includes('pants')) pantsGeo = o.geometry.clone();
       else if (n.includes('head')) headGeo = o.geometry.clone();
       else if (n.includes('hair')) hairGeo = o.geometry.clone();
+      else if (n.includes('seat')) seatGeo = o.geometry.clone();
     });
     if (!bodyGeo || !headGeo || !hairGeo) return;
 
     const seats = [];
-    // NOTE: Spectator_Seated.glb faces -Z at rotY = 0 (Blender +Y -> Three.js -Z)!
-    // Left & Right Side Stands (facing straight INWARD toward the court!)
     for (const side of [-1, 1]) {
       for (let row = 0; row < 5; row++) {
         const x = side * (7.95 + row * 0.68);
         const y = 0.62 + row * 0.88;
         for (let z = -8.5; z <= 9.5; z += 0.92) {
           if (Math.random() < 0.14) continue;
-          // side = -1 (left) faces +X (-PI/2); side = +1 (right) faces -X (+PI/2)
           seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.22, rotY: side < 0 ? -Math.PI / 2 : Math.PI / 2, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
         }
       }
     }
-    // Far Arena Stand behind Opponent court (+Z = 11.4..14.6, rotY = 0 faces -Z toward court!)
     for (let row = 0; row < 5; row++) {
       const z = 11.5 + row * 0.82;
       const y = 0.56 + row * 0.82;
@@ -2341,17 +2344,21 @@ class BadmintonGame {
     }
 
     const count = seats.length;
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.0 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.80, metalness: 0.0 });
-    const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
-    const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
-    const hairInst = new THREE.InstancedMesh(hairGeo, hairMat, count);
+    const bodyMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.0 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263c5e, roughness: 0.88, metalness: 0.0 });
+    const headMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, metalness: 0.0 });
+    const hairMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.0 });
+    const seatMat  = new THREE.MeshStandardMaterial({ color: 0x1a4ea8, roughness: 0.55, metalness: 0.05 });
+    const bodyInst  = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
+    const pantsInst = pantsGeo ? new THREE.InstancedMesh(pantsGeo, pantsMat, count) : null;
+    const headInst  = new THREE.InstancedMesh(headGeo, headMat, count);
+    const hairInst  = new THREE.InstancedMesh(hairGeo, hairMat, count);
+    const seatInst  = seatGeo ? new THREE.InstancedMesh(seatGeo, seatMat, count) : null;
 
-    // Muted realistic BWF dark-arena clothing palette (no glowing plastic Roblox colors!)
-    const clothes = [0x1e293b, 0x26354d, 0x3b1d22, 0x1f3a37, 0x2d2638, 0x3a3228, 0x475569, 0x172033, 0x4b2630, 0x243b2e, 0x52525b, 0x312e81];
-    const skins   = [0xe8b996, 0xd8a37d, 0xc68b59, 0xebc2a0, 0xba8258];
-    const hairs   = [0x141110, 0x201a16, 0x2c2018, 0x1b1918, 0x3b2a1e];
+    // Cozy realistic casual fan shirts (inspired by Meshy crowd palette, toned cleanly for dark BWF theater!)
+    const clothes = [0xd96b52, 0x3b7a6c, 0x5084b8, 0xc8a962, 0x9b7bb8, 0xd4d0c5, 0x344663, 0xb85c6f, 0x456b4d, 0x566278, 0xc47e43, 0x2b3a54];
+    const skins   = [0xf0c29e, 0xe4b089, 0xd09568, 0xf2caa8, 0xc28a60];
+    const hairs   = [0x151210, 0x241c17, 0x35251a, 0x1c1918, 0x4b3626, 0x9ca3af];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
@@ -2362,24 +2369,28 @@ class BadmintonGame {
       dummy.scale.set(1, s.scaleY, 1);
       dummy.updateMatrix();
       bodyInst.setMatrixAt(i, dummy.matrix);
+      if (pantsInst) pantsInst.setMatrixAt(i, dummy.matrix);
       headInst.setMatrixAt(i, dummy.matrix);
       hairInst.setMatrixAt(i, dummy.matrix);
-
-      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.68 + Math.random() * 0.30);
+      if (seatInst) {
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        seatInst.setMatrixAt(i, dummy.matrix);
+      }
+      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.72 + Math.random() * 0.24);
       bodyInst.setColorAt(i, col);
-      col.setHex(skins[i % skins.length]).multiplyScalar(0.80);
+      col.setHex(skins[i % skins.length]).multiplyScalar(0.84);
       headInst.setColorAt(i, col);
       col.setHex(hairs[i % hairs.length]);
       hairInst.setColorAt(i, col);
     }
-    bodyInst.instanceMatrix.needsUpdate = true;
-    headInst.instanceMatrix.needsUpdate = true;
-    hairInst.instanceMatrix.needsUpdate = true;
-    if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
-    if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
-    if (hairInst.instanceColor) hairInst.instanceColor.needsUpdate = true;
-    this.scene.add(bodyInst, headInst, hairInst);
-    this.crowdData = { bodyInst, headInst, hairInst, seats, dummy };
+    [bodyInst, pantsInst, headInst, hairInst, seatInst].forEach(inst => {
+      if (!inst) return;
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      this.scene.add(inst);
+    });
+    this.crowdData = { bodyInst, pantsInst, headInst, hairInst, seatInst, seats, dummy };
   }
 
   buildLedBannerTexture(theme) {
@@ -2507,8 +2518,8 @@ class BadmintonGame {
     // Unlock zero-latency Web Audio API on first touch/click anywhere (iOS/Android Safari compliance!)
     window.addEventListener('pointerdown', () => this.sound.init(), { once: true });
 
-    $('btn-singles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Singles'; $('diff-title').textContent = 'ĐẤU NHANH 1v1 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
-    $('btn-doubles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Doubles'; $('diff-title').textContent = 'ĐÁNH ĐÔI 2v2 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
+    $('btn-singles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Singles'; $('diff-title').textContent = (this.lang === 'en') ? 'QUICK MATCH 1v1 • SELECT AI' : 'ĐẤU NHANH 1v1 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
+    $('btn-doubles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Doubles'; $('diff-title').textContent = (this.lang === 'en') ? 'DOUBLES 2v2 • SELECT AI' : 'ĐÁNH ĐÔI 2v2 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
     $('btn-social').onclick = () => { this.sound.play('click'); this.social.renderUI(); this.social.pingAllFriends(); showOnly('social-screen'); };
     $('btn-knockout').onclick = () => { this.sound.play('click'); if (!this.koBracket) this.initKnockout(); this.renderKnockout(); showOnly('knockout-screen'); };
 
@@ -2564,6 +2575,9 @@ class BadmintonGame {
     $('btn-training').onclick = () => { this.sound.play('click'); showOnly('training-screen'); };
     $('btn-shop').onclick = () => { this.sound.play('click'); this.renderShop(); showOnly('shop-screen'); };
     $('btn-settings').onclick = () => { this.sound.play('click'); this.refreshSettingsUI(); showOnly('settings-screen'); };
+    if ($('btn-menu-lang')) $('btn-menu-lang').onclick = (e) => { e.stopPropagation(); this.sound.play('click'); this.toggleLanguage(); };
+    if ($('btn-toggle-lang')) $('btn-toggle-lang').onclick = () => { this.sound.play('click'); this.toggleLanguage(); };
+    if ($('btn-pause-lang')) $('btn-pause-lang').onclick = () => { this.sound.play('click'); this.toggleLanguage(); };
     $('btn-menu-fs').addEventListener('click', e => { e.stopPropagation(); this.toggleFullscreen(); });
     $('btn-hud-fs').addEventListener('click', e => { e.stopPropagation(); this.toggleFullscreen(); });
     $('btn-hud-assist').addEventListener('click', e => { e.stopPropagation(); this.sound.play('click'); this.cycleMoveAssist(); });
@@ -2823,6 +2837,9 @@ class BadmintonGame {
         this.onPlayerCircularShot(btnType, dragUp, pRes);
       }
     });
+
+    // Apply saved VI / EN language immediately across all UI
+    this.applyLanguage();
   }
 
   setPaused(paused) {
@@ -2876,22 +2893,134 @@ class BadmintonGame {
     }
   }
 
+  toggleLanguage() {
+    this.lang = setLang(this.lang === 'vi' ? 'en' : 'vi');
+    this.applyLanguage();
+    this.showToast(this.lang === 'en' ? 'Language switched to English' : 'Đã chuyển sang Tiếng Việt');
+  }
+
+  applyLanguage() {
+    const l = this.lang || getLang();
+    const setT = (sel, key) => { const el = document.querySelector(sel); if (el) el.textContent = t(key, l); };
+    const setH = (sel, key) => { const el = document.querySelector(sel); if (el) el.innerHTML = t(key, l); };
+    const setPh = (id, key) => { const el = document.getElementById(id); if (el) el.placeholder = t(key, l); };
+
+    setT('#btn-menu-lang', 'langBtn');
+    setT('#btn-toggle-lang', 'langSetting');
+    const pLang = document.getElementById('btn-pause-lang');
+    if (pLang) pLang.textContent = l === 'en' ? '🌐 LANGUAGE: EN' : '🌐 NGÔN NGỮ: VI';
+
+    setT('#loading-screen .subtitle', 'loadingSub');
+    setT('.hero-sub', 'heroSub');
+    document.querySelectorAll('[data-back="menu"]').forEach(b => b.textContent = t('close', l));
+
+    // Main Menu cards
+    setT('#btn-singles .mc-title', 'singlesTitle'); setT('#btn-singles .mc-sub', 'singlesSub');
+    setT('#btn-doubles .mc-title', 'doublesTitle'); setT('#btn-doubles .mc-sub', 'doublesSub');
+    const sCard = document.querySelector('#btn-social .mc-title');
+    if (sCard) {
+      const badge = document.getElementById('menu-friend-badge');
+      sCard.childNodes[0].nodeValue = t('socialTitle', l) + ' ';
+      if (badge) sCard.appendChild(badge);
+    }
+    setT('#btn-social .mc-sub', 'socialSub');
+    setT('#btn-knockout .mc-title', 'koTitle'); setT('#btn-knockout .mc-sub', 'koSub');
+    setT('#btn-career .mc-title', 'careerTitle'); setT('#btn-career .mc-sub', 'careerSub');
+    setT('#btn-training .mc-title', 'trainTitle'); setT('#btn-training .mc-sub', 'trainSub');
+    setT('#btn-shop .mc-title', 'shopTitle'); setT('#btn-shop .mc-sub', 'shopSub');
+    setT('#btn-settings .mc-title', 'settingsTitle');
+
+    // Modals
+    setT('#diff-title', 'diffTitle');
+    setT('.arena-picker-lbl', 'arenaPickLbl');
+    for (let i = 0; i < 4; i++) {
+      setT(`[data-diff="${i}"] .mc-title`, `diff${i}`);
+      setT(`[data-diff="${i}"] .mc-sub`, `diff${i}Sub`);
+    }
+    setT('#knockout-screen h2', 'koHead'); setT('#btn-ko-play', 'koPlay'); setT('#btn-ko-reset', 'koReset');
+    setT('#career-screen h2', 'careerHead');
+    setT('#training-screen h2', 'trainHead');
+    setT('[data-train="SmashTarget"] .mc-title', 'trSmash'); setT('[data-train="SmashTarget"] .mc-sub', 'trSmashSub');
+    setT('[data-train="NetPrecision"] .mc-title', 'trNet'); setT('[data-train="NetPrecision"] .mc-sub', 'trNetSub');
+    setT('[data-train="DefenseSurvival"] .mc-title', 'trDef'); setT('[data-train="DefenseSurvival"] .mc-sub', 'trDefSub');
+    setT('[data-train="BackhandMastery"] .mc-title', 'trBh'); setT('[data-train="BackhandMastery"] .mc-sub', 'trBhSub');
+    setT('#shop-screen h2', 'shopHead');
+    setT('#btn-cycle-athlete', 'shopCycle'); setT('#btn-upgrade-racket', 'shopRacket'); setT('#btn-upgrade-shoes', 'shopShoes');
+
+    // Social modal
+    setT('#social-screen h2', 'socialHead');
+    setT('.mp-lbl', 'myCodeLbl');
+    setT('#btn-copy-id', 'copyBtn');
+    setT('#btn-save-name', 'saveNameBtn');
+    setT('#btn-add-friend', 'addFriendBtn');
+    const colTitles = document.querySelectorAll('.social-col-title');
+    if (colTitles[0]) colTitles[0].textContent = t('friendsCol', l);
+    if (colTitles[1]) colTitles[1].textContent = t('roomsCol', l);
+    setT('#btn-room-1v1', 'room1v1'); setT('#btn-room-coop', 'roomCoop'); setT('#btn-room-2v2', 'room2v2');
+    setT('#btn-join-room', 'joinRoomBtn'); setT('#btn-copy-room', 'copyRoomBtn');
+    setT('#btn-leave-room', 'leaveRoomBtn'); setT('#btn-room-start', 'startRoomBtn');
+    setPh('input-friend-code', 'phFriendCode'); setPh('input-friend-note', 'phFriendNote');
+    setPh('input-room-code', 'phRoomCode'); setPh('my-nickname-input', 'phNickname');
+
+    // Settings & Mixer
+    setT('#settings-screen h2', 'settingsHead');
+    setT('.mixer-title', 'mixerTitle');
+    const mRows = document.querySelectorAll('.mixer-row span');
+    ['volMaster', 'volHit', 'volCourt', 'volCrowd'].forEach((k, idx) => { if (mRows[idx]) mRows[idx].textContent = t(k, l); });
+    setT('#btn-test-smash', 'testSmash'); setT('#btn-test-drop', 'testDrop');
+    setH('.controls-help', 'controlsHelp');
+
+    // HUD & Action Pad & BWF Speed Box
+    setT('.bwf-team.p1 .team-code', 'you');
+    const oppLbl = document.getElementById('label-opp');
+    if (oppLbl && (oppLbl.textContent === 'ĐỐI THỦ' || oppLbl.textContent === 'OPP')) oppLbl.textContent = t('opp', l);
+    const shLbl = document.querySelectorAll('.micro-meter span')[1];
+    if (shLbl && shLbl.firstChild) shLbl.firstChild.nodeValue = t('shuttleLbl', l) + ' ';
+    setT('#btn-change-shuttle', 'changeShuttle');
+    setT('#bh-indicator', 'bhBadge');
+    setT('#bwf-speed-lbl', 'speedLbl');
+    const repPill = document.querySelector('.replay-pill');
+    if (repPill) repPill.innerHTML = `<span class="rec-dot"></span> ${t('replayPill', l)}`;
+    setT('#btn-skip-replay', 'skipReplay');
+    setT('.circle-btn.smash .c-title', 'btnSmash'); setT('.circle-btn.smash .c-sub', 'btnSmashSub');
+    setT('.circle-btn.clear .c-title', 'btnClear'); setT('.circle-btn.clear .c-sub', 'btnClearSub');
+    setT('.circle-btn.drop .c-title', 'btnDrop'); setT('.circle-btn.drop .c-sub', 'btnDropSub');
+    setT('.circle-btn.drive .c-title', 'btnDrive'); setT('.circle-btn.drive .c-sub', 'btnDriveSub');
+
+    // Pause & End
+    setT('#pause-screen .bwf-badge', 'pauseBadge');
+    setT('#pause-screen h1', 'pauseTitle');
+    setT('#btn-pause-resume', 'pauseResume'); setT('#btn-pause-restart', 'pauseRestart');
+    setT('#btn-pause-shuttle', 'pauseShuttle'); setT('#btn-pause-cam', 'pauseCam'); setT('#btn-pause-menu', 'pauseMenu');
+    setT('#btn-replay', 'endReplay'); setT('#btn-next-ko', 'endNext'); setT('#btn-end-menu', 'endMenu');
+
+    this.refreshSettingsUI();
+    if (this.social) this.social.renderUI();
+    const mc = document.getElementById('menu-coins');
+    if (mc) mc.textContent = `${t('coins', l)}: ${Save.coins}`;
+    const mr = document.getElementById('menu-rank');
+    if (mr) mr.textContent = `${t('rank', l)}: #${Save.worldRank}`;
+  }
+
   refreshSettingsUI() {
-    const diffNames = ['CÂU LẠC BỘ (DỄ)', 'QUỐC GIA (NORMAL)', 'TOP 10 TG (KHÓ)', 'HUYỀN THOẠI BWF'];
+    const l = this.lang || getLang();
+    const diffNames = l === 'en'
+      ? ['CLUB (EASY)', 'NATIONAL (NORMAL)', 'TOP 10 (HARD)', 'BWF LEGEND']
+      : ['CÂU LẠC BỘ (DỄ)', 'QUỐC GIA (NORMAL)', 'TOP 10 TG (KHÓ)', 'HUYỀN THOẠI BWF'];
     const bDiff = document.getElementById('btn-toggle-diff');
-    if (bDiff) bDiff.textContent = 'ĐỘ KHÓ MẶC ĐỊNH: ' + diffNames[this.defaultDifficulty % 4];
+    if (bDiff) bDiff.textContent = (l === 'en' ? 'DEFAULT AI: ' : 'ĐỘ KHÓ MẶC ĐỊNH: ') + diffNames[this.defaultDifficulty % 4];
     const camNames = ['BWF BROADCAST', 'PURE ACTION', 'HIGH TACTICAL'];
     document.getElementById('btn-toggle-cam').textContent = 'CAMERA: ' + camNames[this.camPreset % 3];
     const aLabel = ARENA_THEMES[this.arenaThemeIdx].label;
     const bArena = document.getElementById('btn-toggle-arena');
-    if (bArena) bArena.textContent = `SÂN: ${aLabel}`;
+    if (bArena) bArena.textContent = (l === 'en' ? 'ARENA: ' : 'SÂN: ') + aLabel;
     const dArena = document.getElementById('btn-diff-arena');
     if (dArena) dArena.textContent = aLabel;
     const repBtn = document.getElementById('btn-toggle-replay');
-    if (repBtn) repBtn.textContent = `REPLAY PHA ĂN ĐIỂM: ${this.pointReplayEnabled ? 'BẬT' : 'TẮT'}`;
-    const assistText = this.footworkAssist <= 0.05 ? 'TẮT (0%)' : (this.footworkAssist > 0.85 ? 'MẠNH (95%)' : 'VỪA (68%)');
-    document.getElementById('btn-toggle-assist').textContent = `HỖ TRỢ DI CHUYỂN: ${assistText}`;
-    document.getElementById('btn-toggle-sfx').textContent = 'ÂM THANH TỔNG: ' + (this.sound.enabled ? 'BẬT' : 'TẮT');
+    if (repBtn) repBtn.textContent = (l === 'en' ? 'POINT REPLAY: ' : 'REPLAY PHA ĂN ĐIỂM: ') + (this.pointReplayEnabled ? t('on', l) : t('off', l));
+    const assistText = this.footworkAssist <= 0.05 ? t('assistOff', l) : (this.footworkAssist > 0.80 ? t('assistHigh', l) : t('assistMid', l));
+    document.getElementById('btn-toggle-assist').textContent = (l === 'en' ? 'MOVE ASSIST: ' : 'HỖ TRỢ DI CHUYỂN: ') + assistText;
+    document.getElementById('btn-toggle-sfx').textContent = (l === 'en' ? 'MASTER AUDIO: ' : 'ÂM THANH TỔNG: ') + (this.sound.enabled ? t('on', l) : t('off', l));
     [['vol-master','vol-master-val','volMaster'],['vol-hit','vol-hit-val','volHit'],['vol-court','vol-court-val','volCourt'],['vol-crowd','vol-crowd-val','volCrowd']].forEach(([id, vid, prop]) => {
       const el = document.getElementById(id), vl = document.getElementById(vid);
       if (el) el.value = Math.round(this.sound[prop] * 100);
@@ -2905,11 +3034,11 @@ class BadmintonGame {
     const pCam = document.getElementById('btn-pause-cam');
     if (pCam) pCam.textContent = `CAM: ${camNames[this.camPreset % 3]}`;
     const pRep = document.getElementById('btn-pause-replay');
-    if (pRep) pRep.textContent = `REPLAY: ${this.pointReplayEnabled ? 'BẬT' : 'TẮT'}`;
+    if (pRep) pRep.textContent = `REPLAY: ${this.pointReplayEnabled ? t('on', l) : t('off', l)}`;
     const pAss = document.getElementById('btn-pause-assist');
     if (pAss) pAss.textContent = `ASSIST: ${assistText}`;
     const pSfx = document.getElementById('btn-pause-sfx');
-    if (pSfx) pSfx.textContent = `ÂM THANH: ${this.sound.enabled ? 'BẬT' : 'TẮT'}`;
+    if (pSfx) pSfx.textContent = (l === 'en' ? 'AUDIO: ' : 'ÂM THANH: ') + (this.sound.enabled ? t('on', l) : t('off', l));
   }
 
   initKnockout() {
@@ -2923,15 +3052,18 @@ class BadmintonGame {
   renderKnockout() {
     const b = this.koBracket;
     const view = document.getElementById('bracket-view');
-    const rNames = ['TỨ KẾT (QF)', 'BÁN KẾT (SF)', 'CHUNG KẾT (FINAL)'];
+    const en = (this.lang === 'en');
+    const rNames = en ? ['QUARTER-FINAL (QF)', 'SEMI-FINAL (SF)', 'GRAND FINAL'] : ['TỨ KẾT (QF)', 'BÁN KẾT (SF)', 'CHUNG KẾT (FINAL)'];
     view.innerHTML = rNames.map((rn, idx) => {
       const cls = idx < b.round ? 'won-slot' : (idx === b.round ? 'player-slot' : '');
-      const status = idx < b.round ? '✔ ĐÃ THẮNG' : (idx === b.round ? (b.finished ? '🏆 VÔ ĐỊCH!' : '▶ TRẬN HIỆN TẠI') : 'Chờ vòng trước');
+      const status = idx < b.round ? (en ? '✔ WON' : '✔ ĐÃ THẮNG')
+        : (idx === b.round ? (b.finished ? (en ? '🏆 CHAMPION!' : '🏆 VÔ ĐỊCH!') : (en ? '▶ CURRENT MATCH' : '▶ TRẬN HIỆN TẠI'))
+        : (en ? 'Awaiting prev round' : 'Chờ vòng trước'));
       return `<div class="bracket-col"><h3>${rn}</h3>
-        <div class="match-slot ${cls}"><b>BẠN</b> vs <b>${b.opps[idx]}</b><br/><small>${status}</small></div>
+        <div class="match-slot ${cls}"><b>${en ? 'YOU' : 'BẠN'}</b> vs <b>${b.opps[idx]}</b><br/><small>${status}</small></div>
       </div>`;
     }).join('');
-    document.getElementById('btn-ko-play').textContent = b.finished ? 'CHƠI GIẢI MỚI' : `ĐẤU ${rNames[b.round]}`;
+    document.getElementById('btn-ko-play').textContent = b.finished ? (en ? 'NEW TOURNAMENT' : 'CHƠI GIẢI MỚI') : `${en ? 'PLAY' : 'ĐẤU'} ${rNames[b.round]}`;
   }
 
   // LIVE ANIMATED 3D STADIUM EXHIBITION RALLY ON THE MAIN MENU!
@@ -2979,54 +3111,59 @@ class BadmintonGame {
     document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active'));
     document.getElementById('hud-screen').classList.remove('active');
     document.getElementById('menu-screen').classList.add('active');
-    document.getElementById('menu-coins').textContent = `XU: ${Save.coins}`;
-    document.getElementById('menu-rank').textContent = `HẠNG TG: #${Save.worldRank}`;
+    const l = this.lang || getLang();
+    document.getElementById('menu-coins').textContent = `${t('coins', l)}: ${Save.coins}`;
+    document.getElementById('menu-rank').textContent = `${t('rank', l)}: #${Save.worldRank}`;
+    this.applyLanguage();
     this.startMenuExhibition();
   }
 
   renderCareer() {
     const box = document.getElementById('career-list');
+    const en = (this.lang === 'en');
     box.innerHTML = '';
-    TOURNAMENTS.forEach((t, idx) => {
+    TOURNAMENTS.forEach((tr, idx) => {
       const unlocked = idx <= Save.unlockedTour;
       const b = document.createElement('button');
       b.className = 'btn ' + (unlocked ? 'blue' : 'dark');
       b.disabled = !unlocked;
-      b.innerHTML = `${t.name}<small>vs ${t.opp} • +${t.coins} Xu</small>`;
-      b.onclick = () => { this.sound.play('click'); this.startMatch('Career', t.diff, idx); };
+      b.innerHTML = `${tr.name}<small>vs ${tr.opp} • +${tr.coins} ${en ? 'Coins' : 'Xu'}</small>`;
+      b.onclick = () => { this.sound.play('click'); this.startMatch('Career', tr.diff, idx); };
       box.appendChild(b);
     });
   }
 
   renderShop() {
-    document.getElementById('shop-coins').textContent = `XU: ${Save.coins}`;
-    document.getElementById('btn-cycle-athlete').textContent = `ĐỔI VĐV: ${ATHLETE_NAMES[Save.athleteIdx]}`;
+    const en = (this.lang === 'en');
+    const cUnit = en ? 'Coins' : 'Xu';
+    document.getElementById('shop-coins').textContent = `${en ? 'COINS' : 'XU'}: ${Save.coins}`;
+    document.getElementById('btn-cycle-athlete').textContent = `${en ? 'ATHLETE' : 'ĐỔI VĐV'}: ${ATHLETE_NAMES[Save.athleteIdx]}`;
     const rt = RACKET_TIERS[Save.racketTier];
     const nextRt = RACKET_TIERS[Save.racketTier + 1];
     document.getElementById('btn-upgrade-racket').textContent = nextRt
-      ? `VỢT: ${rt.name} → ${nextRt.name} (${nextRt.cost} Xu)`
-      : `VỢT TỐI THƯỢNG: ${rt.name} (MAX)`;
+      ? `${en ? 'RACKET' : 'VỢT'}: ${rt.name} → ${nextRt.name} (${nextRt.cost} ${cUnit})`
+      : `${en ? 'ULTIMATE RACKET' : 'VỢT TỐI THƯỢNG'}: ${rt.name} (MAX)`;
 
     const sh = SHOE_TIERS[Save.shoeTier];
     const nextSh = SHOE_TIERS[Save.shoeTier + 1];
     document.getElementById('btn-upgrade-shoes').textContent = nextSh
-      ? `GIÀY: ${sh.name} → ${nextSh.name} (${nextSh.cost} Xu)`
-      : `GIÀY TỐI THƯỢNG: ${sh.name} (MAX)`;
+      ? `${en ? 'SHOES' : 'GIÀY'}: ${sh.name} → ${nextSh.name} (${nextSh.cost} ${cUnit})`
+      : `${en ? 'ULTIMATE SHOES' : 'GIÀY TỐI THƯỢNG'}: ${sh.name} (MAX)`;
 
     const box = document.getElementById('shop-stats');
     box.innerHTML = '';
     const items = [
-      ['speed', 'TỐC ĐỘ CHẠY (SPEED)', 'blue'],
-      ['smash', 'LỰC ĐẬP CẦU (SMASH)', 'red'],
-      ['stamina', 'THỂ LỰC (STAMINA)', 'primary'],
-      ['net', 'ĐỘ CHUẨN XÁC (CONTROL)', 'orange']
+      ['speed', en ? 'FOOTWORK SPEED' : 'TỐC ĐỘ CHẠY (SPEED)', 'blue'],
+      ['smash', en ? 'SMASH POWER' : 'LỰC ĐẬP CẦU (SMASH)', 'red'],
+      ['stamina', en ? 'STAMINA' : 'THỂ LỰC (STAMINA)', 'primary'],
+      ['net', en ? 'SHOT CONTROL' : 'ĐỘ CHUẨN XÁC (CONTROL)', 'orange']
     ];
     items.forEach(([k, label, cls]) => {
       const lvl = Save.getStat(k);
       const cost = Save.upgradeCost(lvl);
       const b = document.createElement('button');
       b.className = 'btn ' + cls;
-      b.innerHTML = `${label} (Lv.${lvl}/10)<small>${lvl >= 10 ? 'TỐI ĐA' : `Nâng cấp: ${cost} Xu`}</small>`;
+      b.innerHTML = `${label} (Lv.${lvl}/10)<small>${lvl >= 10 ? 'MAX' : `${en ? 'Upgrade' : 'Nâng cấp'}: ${cost} ${cUnit}`}</small>`;
       b.onclick = () => {
         if (lvl < 10 && Save.coins >= cost) {
           Save.coins -= cost;
@@ -3114,7 +3251,7 @@ class BadmintonGame {
 
     document.getElementById('label-opp').textContent = mode === 'Career'
       ? TOURNAMENTS[tourIdx].opp.toUpperCase()
-      : (mode === 'Knockout' ? this.koBracket.opps[tourIdx].split(' ')[0].toUpperCase() : 'ĐỐI THỦ');
+      : (mode === 'Knockout' ? this.koBracket.opps[tourIdx].split(' ')[0].toUpperCase() : t('opp', this.lang));
 
     document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active'));
     document.getElementById('hud-screen').classList.add('active');
@@ -3269,7 +3406,10 @@ class BadmintonGame {
       this.opp1.resetPos(starts.AI_1.x, starts.AI_1.z);
       this.opp2.resetPos(starts.AI_2.x, starts.AI_2.z);
 
-      const boxLbl = setup.requiredSide === 'RIGHT' ? 'Ô PHẢI (CHẴN)' : 'Ô TRÁI (LẺ)';
+      const en = (this.lang === 'en');
+      const boxLbl = en
+        ? (setup.requiredSide === 'RIGHT' ? 'RIGHT BOX (EVEN)' : 'LEFT BOX (ODD)')
+        : (setup.requiredSide === 'RIGHT' ? 'Ô PHẢI (CHẴN)' : 'Ô TRÁI (LẺ)');
       const serverActor = setup.server.id === 'PLAYER' ? this.human
         : (setup.server.id === 'PARTNER' ? this.partnerActor : (setup.server.id === 'AI_1' ? this.opp1 : this.opp2));
       const receiverActor = setup.receiver.id === 'PLAYER' ? this.human
@@ -3281,22 +3421,23 @@ class BadmintonGame {
       if (setup.server.id === 'PLAYER') {
         this.shuttlePos.set(starts.PLAYER.x - 0.16, 1.02, starts.PLAYER.z + 0.30);
         this.waitingPlayerServe = true;
-        this.showBanner(`2v2 BẠN GIAO CẦU ${boxLbl} • Ô NGẮN ĐÔI (5.94m)!`, '#35f5c6');
+        this.showBanner(en ? `2v2 YOUR SERVE • ${boxLbl} • DOUBLES SERVICE BOX (5.94m)` : `2v2 BẠN GIAO CẦU ${boxLbl} • Ô NGẮN ĐÔI (5.94m)!`, '#35f5c6');
       } else if (setup.server.id === 'PARTNER') {
         this.shuttlePos.set(starts.PARTNER.x - 0.16, 1.02, starts.PARTNER.z + 0.30);
         this.waitingPlayerServe = false;
         this.waitingPartnerServe = true;
-        this.showBanner(`ĐỒNG ĐỘI ĐANG GIAO CẦU ${boxLbl} • BẠN BỌC LÓT SÂN SAU!`, '#4ee6ff');
+        this.showBanner(en ? `PARTNER SERVING ${boxLbl} • COVER THE BACKCOURT!` : `ĐỒNG ĐỘI ĐANG GIAO CẦU ${boxLbl} • BẠN BỌC LÓT SÂN SAU!`, '#4ee6ff');
         this.triggerDoublesAIServe(this.partnerActor, receiverActor, setup, -1);
       } else {
         this.shuttlePos.set(serverActor.root.position.x + 0.16, 1.02, serverActor.root.position.z - 0.30);
         this.waitingPlayerServe = false;
-        this.showBanner(`ĐỐI THỦ GIAO CẦU 2v2 (${boxLbl})...`, '#ffd65a');
+        this.showBanner(en ? `OPPONENT 2v2 SERVING (${boxLbl})...` : `ĐỐI THỦ GIAO CẦU 2v2 (${boxLbl})...`, '#ffd65a');
         this.triggerDoublesAIServe(serverActor, receiverActor, setup, 1);
       }
       return;
     }
 
+    const en = (this.lang === 'en');
     const srvScore = this.servingTeam < 0 ? this.playerScore : this.oppScore;
     const rightBox = (srvScore % 2) === 0;
     const playerBoxX = rightBox ? -1.15 : 1.15;
@@ -3309,8 +3450,8 @@ class BadmintonGame {
       this.shuttleInFlight = false;
       this.waitingPlayerServe = true;
       this.human.setGrip('serve');
-      const boxLbl = rightBox ? 'Ô PHẢI (CHẴN)' : 'Ô TRÁI (LẺ)';
-      this.showBanner(`GIAO CẦU CHÉO ${boxLbl} • DƯỚI THẮT LƯNG • KHÔNG DẪM VẠCH`, '#35f5c6');
+      const boxLbl = en ? (rightBox ? 'RIGHT BOX (EVEN)' : 'LEFT BOX (ODD)') : (rightBox ? 'Ô PHẢI (CHẴN)' : 'Ô TRÁI (LẺ)');
+      this.showBanner(en ? `CROSS-COURT SERVE • ${boxLbl} • BELOW WAIST • NO FOOT FAULT` : `GIAO CẦU CHÉO ${boxLbl} • DƯỚI THẮT LƯNG • KHÔNG DẪM VẠCH`, '#35f5c6');
     } else {
       const oppBoxX = rightBox ? 1.15 : -1.15;
       this.opp1.resetPos(oppBoxX, 2.30);
@@ -3320,7 +3461,7 @@ class BadmintonGame {
       this.shuttleInFlight = false;
       this.waitingPlayerServe = false;
       this.opp1.setGrip('serve');
-      this.showBanner('ĐỐI THỦ ĐANG GIAO CẦU...', '#ffd65a');
+      this.showBanner(en ? 'OPPONENT SERVING...' : 'ĐỐI THỦ ĐANG GIAO CẦU...', '#ffd65a');
       setTimeout(() => {
         if (this.isMatchOver || this.waitingPlayerServe || this.isMenuDemo) return;
         const high = !doubles && Math.random() < 0.45;
@@ -3463,15 +3604,20 @@ class BadmintonGame {
 
     this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo, startPos.z);
 
-    if (!this.isMenuDemo && (shotType === 'JumpSmash' || shotType === 'Smash') && teamSide < 0) {
-      const kmh = Math.round(vel.length() * 3.6);
-      const sp = document.getElementById('smash-speed');
-      sp.textContent = shotType === 'JumpSmash' ? `NHẢY ĐẬP ${kmh} KM/H!` : `SMASH ${kmh} KM/H!`;
-      sp.style.display = 'block';
-      setTimeout(() => sp.style.display = 'none', 1200);
-      this.shakeTimer = shotType === 'JumpSmash' ? 0.14 : 0.10;
-      this.shakeDuration = this.shakeTimer;
-      this.shakeAmp = shotType === 'JumpSmash' ? 0.095 : 0.065;
+    // Sleek BWF Broadcast Speed Box (Bottom-Right: "TỐC ĐỘ: 342 KM/H" / "SPEED: 342 KM/H") — NO giant center popup!
+    if (!this.isMenuDemo) {
+      // BWF radar measures immediate off-string peak exit velocity before quadratic drag deceleration
+      const radarScale = shotType === 'JumpSmash' ? 3.55 : (shotType === 'Smash' ? 3.25 : (shotType === 'Drive' ? 2.65 : (shotType === 'Clear' || shotType === 'AttackClear' ? 2.35 : 1.95)));
+      const kmh = Math.max(45, Math.min(465, Math.round(vel.length() * 3.6 * radarScale)));
+      const spdVal = document.getElementById('bwf-speed-val');
+      const spdBox = document.getElementById('bwf-speed-box');
+      if (spdVal) spdVal.textContent = `${kmh}`;
+      if (spdBox) spdBox.classList.toggle('hot', kmh >= 260 || shotType === 'JumpSmash' || shotType === 'Smash');
+      if ((shotType === 'JumpSmash' || shotType === 'Smash') && teamSide < 0) {
+        this.shakeTimer = shotType === 'JumpSmash' ? 0.14 : 0.10;
+        this.shakeDuration = this.shakeTimer;
+        this.shakeAmp = shotType === 'JumpSmash' ? 0.095 : 0.065;
+      }
     }
   }
 
@@ -3623,13 +3769,19 @@ class BadmintonGame {
   }
 
   showTimingFeedback(label, color) {
-    const el = document.getElementById('timing-badge');
-    el.textContent = label;
-    el.style.color = color;
-    el.style.borderColor = color;
-    el.style.display = 'block';
-    clearTimeout(this._timingHide);
-    this._timingHide = setTimeout(() => { el.style.display = 'none'; }, 900);
+    // Route all stroke action labels cleanly to the compact mini-box right beside the Power Gauge!
+    this.shotActionText = label;
+    this.shotActionColor = color || '#35f5c6';
+    this.shotActionTimer = 1.05;
+    const box = document.getElementById('shot-action-box');
+    if (box) {
+      box.textContent = label;
+      box.style.color = this.shotActionColor;
+      box.style.borderColor = this.shotActionColor;
+      box.style.display = 'block';
+    }
+    const tb = document.getElementById('timing-badge');
+    if (tb) { tb.textContent = label; tb.style.display = 'none'; }
   }
 
   executeStroke(actor, reqShot, targetPos, powerResult = null) {
@@ -3797,21 +3949,20 @@ class BadmintonGame {
     }
 
     if (actor.isHuman && !this.isMenuDemo) {
-      if (isBackhand) {
-        const bhName = shot === 'Smash' ? '🔥 ĐẬP TRÁI TAY (BACKHAND SMASH)'
-          : (shot === 'Drop' || shot === 'NetShot') ? '🎯 BỎ NHỎ TRÁI TAY (BACKHAND DROP)'
-          : (shot === 'Clear' || shot === 'AttackClear') ? '⚡ PHÔNG TRÁI TAY (BACKHAND CLEAR)'
-          : shot === 'Lift' ? '⤴ HẤT CẦU TRÁI TAY (BACKHAND LIFT)'
-          : '⚡ TẠT TRÁI TAY (BACKHAND DRIVE)';
-        this.showTimingFeedback(bhName, '#4ee6ff');
-      } else if (blockedJumpByStamina) this.showTimingFeedback('THIẾU THỂ LỰC • ĐẬP ĐỨNG!', '#ff5c4d');
-      else if (postureQuality < 0.78) this.showTimingFeedback(`MẤT THĂNG BẰNG • LỰC ${Math.round(postureQuality * 100)}%`, '#ff9a52');
-      else if (timingState === 'EARLY') this.showTimingFeedback('SỚM (EARLY) • HƠI LỆCH BIÊN', '#ffd65a');
-      else if (timingState === 'LATE') this.showTimingFeedback('MUỘN (LATE) • NON LỰC', '#ff5c4d');
-      else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'OVERPOWER') this.showTimingFeedback('QUÁ LỰC! (+24% TỐC • DỄ OUT)', '#ff4d4d');
-      else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'SWEET_SPOT') this.showTimingFeedback('PERFECT POWER • TRÚNG TÂM VỢT!', '#35f5c6');
-      else if (timingState === 'PERFECT' && sweetSpot >= 0.80) this.showTimingFeedback('PERFECT TIMING • SÁT BIÊN!', '#35f5c6');
-      else if (isExhausted) this.showTimingFeedback('HẾT THỂ LỰC! LỰC ĐÁNH GIẢM', '#ff7043');
+      const l = this.lang || getLang();
+      let actKey = 'actDrive';
+      if (shot === 'JumpSmash') actKey = 'actJumpSmash';
+      else if (shot === 'Smash') actKey = isBackhand ? 'actBhSmash' : 'actSmash';
+      else if (shot === 'Drop') actKey = isBackhand ? 'actBhDrop' : 'actDrop';
+      else if (shot === 'NetShot') actKey = isBackhand ? 'actBhNet' : 'actNet';
+      else if (shot === 'Clear') actKey = isBackhand ? 'actBhClear' : 'actClear';
+      else if (shot === 'AttackClear') actKey = isBackhand ? 'actBhClear' : 'actAtkClear';
+      else if (shot === 'Lift') actKey = isBackhand ? 'actBhLift' : 'actLift';
+      else if (shot === 'Drive') actKey = isBackhand ? 'actBhDrive' : 'actDrive';
+      const col = isBackhand ? '#4ee6ff'
+        : (shot === 'JumpSmash' || shot === 'Smash') ? '#ff7a3d'
+        : (shot === 'Drop' || shot === 'NetShot') ? '#35f5c6' : '#ffd65a';
+      this.showTimingFeedback(t(actKey, l), col);
     }
 
     const fatigueScatter = isExhausted ? 0.28 : 0.0;
@@ -4645,8 +4796,8 @@ class BadmintonGame {
     }
     if (this.crowdData && this.crowdCheerTimer > 0) {
       this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - rawDt);
-      const { bodyInst, headInst, hairInst, seats, dummy } = this.crowdData;
-      const amp = Math.min(1, this.crowdCheerTimer / 0.8) * 0.14;
+      const { bodyInst, pantsInst, headInst, hairInst, seats, dummy } = this.crowdData;
+      const amp = Math.min(1, this.crowdCheerTimer / 0.8) * 0.12;
       const tNow = now * 0.012;
       for (let i = 0; i < seats.length; i++) {
         const s = seats[i];
@@ -4656,10 +4807,12 @@ class BadmintonGame {
         dummy.scale.set(1, s.scaleY, 1);
         dummy.updateMatrix();
         bodyInst.setMatrixAt(i, dummy.matrix);
+        if (pantsInst) pantsInst.setMatrixAt(i, dummy.matrix);
         headInst.setMatrixAt(i, dummy.matrix);
         if (hairInst) hairInst.setMatrixAt(i, dummy.matrix);
       }
       bodyInst.instanceMatrix.needsUpdate = true;
+      if (pantsInst) pantsInst.instanceMatrix.needsUpdate = true;
       headInst.instanceMatrix.needsUpdate = true;
       if (hairInst) hairInst.instanceMatrix.needsUpdate = true;
     }
@@ -4819,19 +4972,25 @@ class BadmintonGame {
       }
       this.human.moveInput.set(mx, 0, mz);
 
-      // Update Dynamic Curved Shot Power Gauge (appears on Hold >= 0.12s right next to athlete!)
+      // Update Dynamic Vertical Power Gauge + Compact Action Mini-Box right beside it!
       this.powerGauge.update(dt);
+      if (this.shotActionTimer > 0) this.shotActionTimer = Math.max(0, this.shotActionTimer - rawDt);
       const pgWrap = document.getElementById('power-gauge-wrap');
-      const showGauge = (this.powerGauge.isCharging && this.powerGauge.holdTime >= 0.12) || this.powerGauge.flashTimer > 0;
+      const actBox = document.getElementById('shot-action-box');
+      const showGauge = (this.powerGauge.isCharging && this.powerGauge.holdTime >= 0.12) || this.powerGauge.flashTimer > 0 || this.shotActionTimer > 0;
+      if (actBox) actBox.style.display = this.shotActionTimer > 0 ? 'block' : 'none';
       if (pgWrap) {
         pgWrap.style.display = showGauge ? 'flex' : 'none';
         if (showGauge) {
           const { w, h } = this.getViewportSize();
-          const pHead = this.human.root.position.clone().add(new THREE.Vector3(0, 1.55, 0)).project(this.camera);
-          pgWrap.style.left = `${(pHead.x * 0.5 + 0.5) * w}px`;
-          pgWrap.style.top = `${(-pHead.y * 0.5 + 0.5) * h}px`;
+          this._tmpProj.copy(this.human.root.position);
+          this._tmpProj.y += 1.55;
+          this._tmpProj.project(this.camera);
+          pgWrap.style.left = `${(this._tmpProj.x * 0.5 + 0.5) * w}px`;
+          pgWrap.style.top = `${(-this._tmpProj.y * 0.5 + 0.5) * h}px`;
           const p = this.powerGauge.currentPower;
           const pct = Math.round(p * 100);
+          const l = this.lang || getLang();
           const barFill = document.getElementById('power-bar-fill');
           const needle = document.getElementById('power-bar-needle');
           const pctLbl = document.getElementById('power-pct-lbl');
@@ -4852,7 +5011,7 @@ class BadmintonGame {
           if (needle) needle.style.bottom = `${Math.max(1, Math.min(98, pct))}%`;
           if (pctLbl) { pctLbl.textContent = `${pct}%`; pctLbl.style.color = zoneCol; }
           if (lbl) {
-            lbl.textContent = p < 0.35 ? 'NHẸ' : (p <= sweetMax ? 'CHUẨN' : 'QUÁ LỰC!');
+            lbl.textContent = p < 0.35 ? t('zoneWeak', l) : (p <= sweetMax ? t('zoneSweet', l) : t('zoneOver', l));
             lbl.style.color = zoneCol;
           }
           pgWrap.classList.toggle('flash-sweet', this.powerGauge.flashTimer > 0);

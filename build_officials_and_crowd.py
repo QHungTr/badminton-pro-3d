@@ -3,6 +3,7 @@ import os
 import sys
 import bpy
 import bmesh
+import mathutils
 from mathutils import Vector, Matrix, Quaternion
 
 ROOT = r"d:\Linh tinh\BadmintonPro3D"
@@ -216,109 +217,167 @@ def _ellipse_ring(cx, cy, cz, rx, ry, segs=12, pinch_front=0.0):
 
 def build_sculpted_spectator():
     """
-    Create a smooth, anatomically sculpted seated human spectator (ZERO boxy Roblox cubes!):
-    - SpectatorBody: curved tapered torso, rounded deltoid shoulders, bent arms resting on lap,
-      seated thighs & bent lower legs (ready for InstancedMesh per-instance clothing color!).
-    - SpectatorHead: smooth ovoid skull with jaw taper & neck (ready for InstancedMesh skin color!).
-    - SpectatorHair: sculpted hair cap (natural dark hair colors).
-    Total ~650 smooth tris -> 320+ cheering spectators in ONLY 3 Draw Calls at locked 60 FPS!
+    Upgraded stylized seated stadium spectator inspired by Meshy crowd reference:
+    - SpectatorBody: collared/hooded casual jacket + arms raised clapping in front of chest (per-instance shirt colors!)
+    - SpectatorPants: distinct seated denim/trouser legs + crisp sneakers (realistic two-tone outfit!)
+    - SpectatorHead: expressive rounded face with ears, nose, subtle eyes & clapping hands (warm skin tones!)
+    - SpectatorHair: voluminous stylized layered hair silhouette (per-instance hair colors!)
+    - SpectatorSeat: curved BWF royal-blue stadium bucket chair!
+    5 InstancedMesh draw calls -> 320+ lively expressive fans at locked 60 FPS!
     """
     clear_scene()
-
-    # 1. SPECTATOR BODY (seated at origin, seat plane z = 0, facing +Y in Blender -> +Z in Three.js)
-    bm = bmesh.new()
     segs = 12
-    # Torso loft (hip -> waist -> ribs -> chest -> rounded sloped shoulders -> collar base)
+
+    # 1. SPECTATOR BODY (hoodie/shirt torso + upper/forearms raised clapping forward!)
+    bm = bmesh.new()
     torso_rings = [
-        _ellipse_ring(0.0, -0.02, 0.00, 0.175, 0.125, segs),
-        _ellipse_ring(0.0, -0.01, 0.14, 0.160, 0.115, segs),
-        _ellipse_ring(0.0,  0.00, 0.30, 0.185, 0.128, segs),
-        _ellipse_ring(0.0,  0.01, 0.44, 0.228, 0.132, segs),
-        _ellipse_ring(0.0,  0.00, 0.52, 0.205, 0.112, segs),
-        _ellipse_ring(0.0,  0.00, 0.56, 0.095, 0.085, segs),
+        _ellipse_ring(0.0, -0.02, 0.02, 0.165, 0.125, segs),
+        _ellipse_ring(0.0, -0.01, 0.14, 0.168, 0.122, segs),
+        _ellipse_ring(0.0,  0.01, 0.30, 0.195, 0.138, segs),
+        _ellipse_ring(0.0,  0.02, 0.44, 0.232, 0.140, segs),
+        _ellipse_ring(0.0,  0.01, 0.52, 0.205, 0.122, segs),
+        _ellipse_ring(0.0,  0.00, 0.57, 0.118, 0.105, segs), # hoodie/shirt collar rim
     ]
     _add_smooth_loft(bm, torso_rings, cap_bottom=True, cap_top=True)
+    # Raised plump clapping sleeves (3D perpendicular tube rings so elbow bend NEVER flattens!)
+    def add_tube(bm_t, pts, radii, segs_t=10):
+        rings = []
+        for idx, (pt, rad) in enumerate(zip(pts, radii)):
+            p = mathutils.Vector(pt)
+            if idx == 0:
+                tang = (mathutils.Vector(pts[1]) - p).normalized()
+            elif idx == len(pts) - 1:
+                tang = (p - mathutils.Vector(pts[-2])).normalized()
+            else:
+                tang = (mathutils.Vector(pts[idx + 1]) - mathutils.Vector(pts[idx - 1])).normalized()
+            up_ref = mathutils.Vector((0, 0, 1)) if abs(tang.z) < 0.9 else mathutils.Vector((1, 0, 0))
+            b1 = tang.cross(up_ref).normalized()
+            b2 = tang.cross(b1).normalized()
+            ring = []
+            for k in range(segs_t):
+                a = (k / segs_t) * math.tau
+                v = p + (b1 * math.cos(a) + b2 * math.sin(a)) * rad
+                ring.append((v.x, v.y, v.z))
+            rings.append(ring)
+        _add_smooth_loft(bm_t, rings, cap_bottom=True, cap_top=True)
 
-    # Rounded left & right arms (shoulder -> elbow slightly forward -> forearm resting toward knee)
     for side in (-1.0, 1.0):
-        arm_rings = [
-            _ellipse_ring(side * 0.205, 0.00, 0.49, 0.058, 0.056, 8),
-            _ellipse_ring(side * 0.245, 0.01, 0.38, 0.056, 0.054, 8),
-            _ellipse_ring(side * 0.235, 0.05, 0.24, 0.050, 0.048, 8),
-            _ellipse_ring(side * 0.195, 0.18, 0.16, 0.044, 0.042, 8),
-            _ellipse_ring(side * 0.125, 0.28, 0.13, 0.036, 0.034, 8),
-        ]
-        _add_smooth_loft(bm, arm_rings, cap_bottom=True, cap_top=True)
-
-    # Seated thighs & bent shins (smooth rounded legs sitting cleanly on stadium bench)
-    for side in (-1.0, 1.0):
-        leg_rings = [
-            _ellipse_ring(side * 0.098, 0.02, 0.07, 0.082, 0.076, 8),
-            _ellipse_ring(side * 0.105, 0.22, 0.08, 0.078, 0.072, 8),
-            _ellipse_ring(side * 0.110, 0.36, 0.06, 0.064, 0.062, 8),
-            _ellipse_ring(side * 0.110, 0.37, -0.14, 0.055, 0.054, 8),
-            _ellipse_ring(side * 0.110, 0.36, -0.34, 0.045, 0.045, 8),
-        ]
-        _add_smooth_loft(bm, leg_rings, cap_bottom=True, cap_top=True)
-
+        add_tube(
+            bm,
+            [
+                (side * 0.20, 0.00, 0.47),
+                (side * 0.25, 0.04, 0.36),
+                (side * 0.22, 0.14, 0.27),
+                (side * 0.13, 0.24, 0.32),
+                (side * 0.055, 0.29, 0.36),
+            ],
+            [0.062, 0.058, 0.054, 0.046, 0.038],
+            10,
+        )
     mesh_body = bpy.data.meshes.new("SpectatorBodyMesh")
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(mesh_body)
-    bm.free()
-    for p in mesh_body.polygons:
-        p.use_smooth = True
+    bm.to_mesh(mesh_body); bm.free()
+    for p in mesh_body.polygons: p.use_smooth = True
     obj_body = bpy.data.objects.new("SpectatorBody", mesh_body)
     bpy.context.collection.objects.link(obj_body)
-    sub = obj_body.modifiers.new("Subsurf", "SUBSURF")
-    sub.levels = 1
-    sub.render_levels = 1
-    obj_body.data.materials.append(make_mat("SpectatorCloth", (1.0, 1.0, 1.0), roughness=0.88, specular=0.12))
+    obj_body.modifiers.new("Subsurf", "SUBSURF").levels = 1
+    obj_body.data.materials.append(make_mat("SpectatorCloth", (1.0, 1.0, 1.0), roughness=0.86, specular=0.14))
 
-    # 2. SPECTATOR HEAD & NECK (smooth ovoid skull tapering gracefully into neck — zero sharp chin shelf!)
+    # 2. SPECTATOR PANTS & SNEAKERS (seated denim legs + crisp white/dark sneakers!)
+    bm_p = bmesh.new()
+    for side in (-1.0, 1.0):
+        leg_rings = [
+            _ellipse_ring(side * 0.095,  0.00, 0.06, 0.088, 0.080, 8),
+            _ellipse_ring(side * 0.105,  0.22, 0.07, 0.084, 0.076, 8),
+            _ellipse_ring(side * 0.112,  0.37, 0.05, 0.070, 0.066, 8),
+            _ellipse_ring(side * 0.112,  0.38, -0.14, 0.060, 0.058, 8),
+            _ellipse_ring(side * 0.112,  0.36, -0.31, 0.052, 0.052, 8),
+        ]
+        _add_smooth_loft(bm_p, leg_rings, cap_bottom=True, cap_top=True)
+        # Chunky stylized sneaker at bottom of shin
+        shoe_rings = [
+            _ellipse_ring(side * 0.112,  0.34, -0.32, 0.054, 0.062, 8),
+            _ellipse_ring(side * 0.112,  0.41, -0.36, 0.058, 0.098, 8),
+            _ellipse_ring(side * 0.112,  0.42, -0.40, 0.058, 0.104, 8),
+        ]
+        _add_smooth_loft(bm_p, shoe_rings, cap_bottom=True, cap_top=True)
+    mesh_pants = bpy.data.meshes.new("SpectatorPantsMesh")
+    bmesh.ops.recalc_face_normals(bm_p, faces=bm_p.faces)
+    bm_p.to_mesh(mesh_pants); bm_p.free()
+    for p in mesh_pants.polygons: p.use_smooth = True
+    obj_pants = bpy.data.objects.new("SpectatorPants", mesh_pants)
+    bpy.context.collection.objects.link(obj_pants)
+    obj_pants.modifiers.new("Subsurf", "SUBSURF").levels = 1
+    obj_pants.data.materials.append(make_mat("SpectatorDenim", (0.14, 0.22, 0.36), roughness=0.88, specular=0.12))
+
+    # 3. SPECTATOR HEAD + EARS + CLAPPING HANDS (warm skin tone, rounded expressive Meshy proportions!)
     bm_h = bmesh.new()
     head_rings = [
-        _ellipse_ring(0.0, 0.00, 0.52, 0.056, 0.056, 12),
+        _ellipse_ring(0.0, 0.00, 0.53, 0.056, 0.056, 12),
         _ellipse_ring(0.0, 0.00, 0.60, 0.052, 0.054, 12),
-        _ellipse_ring(0.0, 0.01, 0.66, 0.064, 0.072, 12),
-        _ellipse_ring(0.0, 0.02, 0.72, 0.084, 0.096, 12),
-        _ellipse_ring(0.0, 0.01, 0.79, 0.094, 0.106, 12),
-        _ellipse_ring(0.0, 0.00, 0.85, 0.082, 0.094, 12),
-        _ellipse_ring(0.0, 0.00, 0.89, 0.044, 0.050, 12),
+        _ellipse_ring(0.0, 0.02, 0.66, 0.088, 0.092, 12),
+        _ellipse_ring(0.0, 0.03, 0.74, 0.114, 0.118, 12),
+        _ellipse_ring(0.0, 0.02, 0.83, 0.118, 0.122, 12),
+        _ellipse_ring(0.0, 0.00, 0.90, 0.098, 0.106, 12),
+        _ellipse_ring(0.0, 0.00, 0.95, 0.048, 0.052, 12),
     ]
     _add_smooth_loft(bm_h, head_rings, cap_bottom=True, cap_top=True)
+    # Ears + Clapping hands right in front of chest!
+    for side in (-1.0, 1.0):
+        bmesh.ops.create_uvsphere(bm_h, u_segments=8, v_segments=6, radius=0.024,
+                                  matrix=mathutils.Matrix.Translation((side * 0.115, 0.01, 0.76)))
+        bmesh.ops.create_uvsphere(bm_h, u_segments=8, v_segments=6, radius=0.038,
+                                  matrix=mathutils.Matrix.Translation((side * 0.028, 0.30, 0.37)))
     mesh_head = bpy.data.meshes.new("SpectatorHeadMesh")
     bmesh.ops.recalc_face_normals(bm_h, faces=bm_h.faces)
-    bm_h.to_mesh(mesh_head)
-    bm_h.free()
-    for p in mesh_head.polygons:
-        p.use_smooth = True
+    bm_h.to_mesh(mesh_head); bm_h.free()
+    for p in mesh_head.polygons: p.use_smooth = True
     obj_head = bpy.data.objects.new("SpectatorHead", mesh_head)
     bpy.context.collection.objects.link(obj_head)
-    sub_h = obj_head.modifiers.new("Subsurf", "SUBSURF")
-    sub_h.levels = 1
-    obj_head.data.materials.append(make_mat("SpectatorSkin", (1.0, 1.0, 1.0), roughness=0.68, specular=0.22))
+    obj_head.modifiers.new("Subsurf", "SUBSURF").levels = 1
+    obj_head.data.materials.append(make_mat("SpectatorSkin", (1.0, 1.0, 1.0), roughness=0.66, specular=0.22))
 
-    # 3. SPECTATOR HAIR CAP (smooth sculpted back/top silhouette so heads look real from broadcast camera!)
+    # 4. SPECTATOR VOLUMINOUS HAIR + STYLIZED EYES (full crown + side bangs like Meshy crowd!)
     bm_hr = bmesh.new()
     hair_rings = [
-        _ellipse_ring(0.0, -0.022, 0.69, 0.089, 0.092, 12),
-        _ellipse_ring(0.0, -0.015, 0.76, 0.098, 0.110, 12),
-        _ellipse_ring(0.0, -0.008, 0.83, 0.098, 0.114, 12),
-        _ellipse_ring(0.0, -0.005, 0.89, 0.072, 0.084, 12),
-        _ellipse_ring(0.0,  0.000, 0.915, 0.028, 0.032, 12),
+        _ellipse_ring(0.0, -0.028, 0.70, 0.116, 0.112, 12),
+        _ellipse_ring(0.0, -0.018, 0.79, 0.128, 0.130, 12),
+        _ellipse_ring(0.0, -0.008, 0.88, 0.130, 0.134, 12),
+        _ellipse_ring(0.0, -0.004, 0.95, 0.098, 0.106, 12),
+        _ellipse_ring(0.0,  0.000, 0.99, 0.042, 0.046, 12),
     ]
     _add_smooth_loft(bm_hr, hair_rings, cap_bottom=False, cap_top=True)
+    # Front bangs puff & dark eyes dots
+    bmesh.ops.create_uvsphere(bm_hr, u_segments=8, v_segments=6, radius=0.055,
+                              matrix=mathutils.Matrix.Translation((0.0, 0.095, 0.87)) @ mathutils.Matrix.Diagonal((1.7, 0.65, 0.7, 1.0)))
+    for side in (-1.0, 1.0):
+        bmesh.ops.create_uvsphere(bm_hr, u_segments=6, v_segments=5, radius=0.014,
+                                  matrix=mathutils.Matrix.Translation((side * 0.042, 0.125, 0.775)))
     mesh_hair = bpy.data.meshes.new("SpectatorHairMesh")
     bmesh.ops.recalc_face_normals(bm_hr, faces=bm_hr.faces)
-    bm_hr.to_mesh(mesh_hair)
-    bm_hr.free()
-    for p in mesh_hair.polygons:
-        p.use_smooth = True
+    bm_hr.to_mesh(mesh_hair); bm_hr.free()
+    for p in mesh_hair.polygons: p.use_smooth = True
     obj_hair = bpy.data.objects.new("SpectatorHair", mesh_hair)
     bpy.context.collection.objects.link(obj_hair)
-    sub_hr = obj_hair.modifiers.new("Subsurf", "SUBSURF")
-    sub_hr.levels = 1
-    obj_hair.data.materials.append(make_mat("SpectatorHair", (1.0, 1.0, 1.0), roughness=0.78, specular=0.18))
+    obj_hair.modifiers.new("Subsurf", "SUBSURF").levels = 1
+    obj_hair.data.materials.append(make_mat("SpectatorHair", (1.0, 1.0, 1.0), roughness=0.76, specular=0.18))
+
+    # 5. ROYAL-BLUE BWF STADIUM BUCKET SEAT (clean curved backrest + cushion!)
+    bm_s = bmesh.new()
+    # Seat cushion
+    bmesh.ops.create_cube(bm_s, size=1.0,
+                          matrix=mathutils.Matrix.Translation((0.0, 0.05, -0.03)) @ mathutils.Matrix.Diagonal((0.46, 0.42, 0.08, 1.0)))
+    # Curved backrest
+    bmesh.ops.create_cube(bm_s, size=1.0,
+                          matrix=mathutils.Matrix.Translation((0.0, -0.15, 0.24)) @ mathutils.Matrix.Diagonal((0.46, 0.08, 0.48, 1.0)))
+    mesh_seat = bpy.data.meshes.new("SpectatorSeatMesh")
+    bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
+    bm_s.to_mesh(mesh_seat); bm_s.free()
+    for p in mesh_seat.polygons: p.use_smooth = True
+    obj_seat = bpy.data.objects.new("SpectatorSeat", mesh_seat)
+    bpy.context.collection.objects.link(obj_seat)
+    obj_seat.modifiers.new("Bevel", "BEVEL").width = 0.03
+    obj_seat.data.materials.append(make_mat("StadiumBlueSeat", (0.09, 0.26, 0.62), roughness=0.55, specular=0.35))
 
     # Export GLB & FBX
     bpy.ops.object.select_all(action="SELECT")
@@ -332,7 +391,7 @@ def build_sculpted_spectator():
         use_selection=True,
         add_leaf_bones=False
     )
-    print("Exported Spectator_Seated.glb & .fbx")
+    print("Exported upgraded Meshy-style Spectator_Seated.glb & .fbx")
 
 
 if __name__ == "__main__":

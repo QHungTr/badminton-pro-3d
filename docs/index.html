@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=36" />
+  <link rel="stylesheet" href="style.css?v=37" />
   <script type="importmap">
     {
       "imports": {
@@ -45,6 +45,7 @@
       <div class="topbar-right">
         <div class="stat-pill gold" id="menu-coins">XU: 500</div>
         <div class="stat-pill cyan" id="menu-rank">HẠNG TG: #150</div>
+        <button class="icon-pill lang-pill" id="btn-menu-lang" title="Switch Language (VI / EN)">🌐 VI</button>
         <button class="icon-pill" id="btn-menu-fs" title="Toàn màn hình">⛶</button>
       </div>
     </div>
@@ -246,6 +247,7 @@
         <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
       <div class="list-grid">
+        <button class="btn cyan-btn" id="btn-toggle-lang">NGÔN NGỮ: TIẾNG VIỆT</button>
         <button class="btn orange" id="btn-toggle-diff">ĐỘ KHÓ MẶC ĐỊNH: QUỐC GIA (NORMAL)</button>
         <button class="btn blue" id="btn-toggle-cam">CAMERA: BWF BROADCAST</button>
         <button class="btn gold-btn" id="btn-toggle-arena">SÂN: SUPER 1000 • ALL ENGLAND</button>
@@ -337,8 +339,13 @@
 
     <div id="umpire-call" class="umpire-call"></div>
     <div id="banner-msg" class="banner-msg"></div>
-    <div id="timing-badge" class="timing-badge"></div>
-    <div id="smash-speed" class="smash-speed"></div>
+    <div id="timing-badge" class="timing-badge" style="display:none;"></div>
+    <!-- Compact BWF TV-Broadcast Speed Box (Bottom-Right!) -->
+    <div id="bwf-speed-box" class="bwf-speed-box">
+      <span class="spd-lbl" id="bwf-speed-lbl">TỐC ĐỘ:</span>
+      <b class="spd-val" id="bwf-speed-val">---</b>
+      <span class="spd-unit">KM/H</span>
+    </div>
     <div id="drag-gesture-hint" class="drag-hint">↑ NHẢY ĐẬP!</div>
     <button id="btn-challenge" class="challenge-btn" style="display:none;">HAWK-EYE CHALLENGE</button>
     <div id="hawkeye-banner" class="hawkeye-banner" style="display:none;">
@@ -350,19 +357,22 @@
       <span class="replay-pill"><span class="rec-dot"></span> REPLAY • PHA ĂN ĐIỂM</span>
       <button class="replay-skip-btn" id="btn-skip-replay">BỎ QUA ▶</button>
     </div>
-    <!-- Sleek Vertical Glass Test-Tube Shot Power Gauge (Easy-to-read zones + needle + live %!) -->
+    <!-- Sleek Vertical Glass Test-Tube Shot Power Gauge + Compact Action Mini-Box beside it! -->
     <div id="power-gauge-wrap" class="power-gauge-wrap" style="display:none;">
-      <div id="power-pct-lbl" class="power-pct-lbl">0%</div>
-      <div class="power-tube">
-        <div id="pg-band-over" class="pg-band pg-band-over"></div>
-        <div id="pg-band-sweet" class="pg-band pg-band-sweet"></div>
-        <div id="pg-band-weak" class="pg-band pg-band-weak"></div>
-        <div id="power-bar-fill" class="pg-bar-fill"></div>
-        <div id="power-bar-needle" class="pg-bar-needle"></div>
-        <div class="pg-glass-shine"></div>
-        <div class="pg-ticks"></div>
+      <div class="pg-col">
+        <div id="power-pct-lbl" class="power-pct-lbl">0%</div>
+        <div class="power-tube">
+          <div id="pg-band-over" class="pg-band pg-band-over"></div>
+          <div id="pg-band-sweet" class="pg-band pg-band-sweet"></div>
+          <div id="pg-band-weak" class="pg-band pg-band-weak"></div>
+          <div id="power-bar-fill" class="pg-bar-fill"></div>
+          <div id="power-bar-needle" class="pg-bar-needle"></div>
+          <div class="pg-glass-shine"></div>
+          <div class="pg-ticks"></div>
+        </div>
+        <div id="power-zone-lbl" class="power-zone-lbl">CHUẨN</div>
       </div>
-      <div id="power-zone-lbl" class="power-zone-lbl">CHUẨN</div>
+      <div id="shot-action-box" class="shot-action-box" style="display:none;">ĐẬP CẦU</div>
     </div>
     <div id="timing-ring" class="timing-ring" style="display:none;"></div>
     <div id="bh-indicator" class="bh-indicator" style="display:none;">⚡ TRÁI TAY (BACKHAND)</div>
@@ -412,6 +422,7 @@
         <button class="btn dark" id="btn-pause-replay">REPLAY: BẬT</button>
         <button class="btn dark" id="btn-pause-assist">MOVE ASSIST</button>
         <button class="btn dark" id="btn-pause-sfx">ÂM THANH</button>
+        <button class="btn blue" id="btn-pause-lang">🌐 NGÔN NGỮ: VI</button>
         <button class="btn red full-span" id="btn-pause-menu">VỀ MENU CHÍNH</button>
       </div>
     </div>
@@ -431,6 +442,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=36"></script>></script>
+  <script type="module" src="game.js?v=37"></script>
 </body>
 </html>

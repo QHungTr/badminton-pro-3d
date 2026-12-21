@@ -55,39 +55,74 @@ def make_mocap_action(arm, clip_name, json_path):
     def rot_pt(pt):
         return yaw_mat @ unmirror(pt)
 
+    # 3-tap temporal Gaussian smooth [0.22, 0.56, 0.22] on joint positions to remove micro-jitter
+    raw_pts = [{k: rot_pt(v) for k, v in f.items()} for f in frames]
+    smooth_pts = []
+    n_fr = len(raw_pts)
+    for fi in range(n_fr):
+        p0 = raw_pts[max(0, fi - 1)]
+        p1 = raw_pts[fi]
+        p2 = raw_pts[min(n_fr - 1, fi + 1)]
+        smooth_pts.append({k: p0[k] * 0.22 + p1[k] * 0.56 + p2[k] * 0.22 for k in p1})
+
     def dir_vec(f, a, b):
-        va = rot_pt(f[a])
-        vb = rot_pt(f[b])
-        d = vb - va
+        d = f[b] - f[a]
         return d.normalized() if d.length > 1e-4 else Vector((0, -1, 0))
 
-    # Ground hip-height reference (keeps feet planted and allows authentic athletic dip/hop!)
+    # Ground & hip-height reference: captures BOTH knee-dip AND true vertical jump airtime (SMPL-X)!
     hip_heights = []
-    for f in frames:
-        hm = (rot_pt(f["l_hip"]) + rot_pt(f["r_hip"])) * 0.5
-        am = (rot_pt(f["l_ankle"]) + rot_pt(f["r_ankle"])) * 0.5
+    ankle_mins = []
+    for f in smooth_pts:
+        hm = (f["l_hip"] + f["r_hip"]) * 0.5
+        am = (f["l_ankle"] + f["r_ankle"]) * 0.5
         hip_heights.append(hm.y - am.y)
+        ankle_mins.append(min(f["l_ankle"].y, f["r_ankle"].y))
     ref_hip_h = max(0.3, sum(hip_heights) / len(hip_heights))
+    ground_y = min(ankle_mins) if ankle_mins else 0.0
 
-    for fi, f in enumerate(frames):
+    from mathutils import Quaternion
+
+    for fi, f in enumerate(smooth_pts):
         frame_num = fi + 1
         bba.reset_pose(arm)
-        hip_mid = (rot_pt(f["l_hip"]) + rot_pt(f["r_hip"])) * 0.5
-        sh_mid = (rot_pt(f["l_shoulder"]) + rot_pt(f["r_shoulder"])) * 0.5
+        hip_mid = (f["l_hip"] + f["r_hip"]) * 0.5
+        sh_mid = (f["l_shoulder"] + f["r_shoulder"]) * 0.5
         torso_d = (sh_mid - hip_mid).normalized()
-        # Subtle hip dip/hop mapped to rig cm (clamped so character never sinks/flies wildly)
+
+        # Real knee-dip + true SMPL-X vertical jump clearance above court floor!
         dh_cm = max(-14.0, min(14.0, (hip_heights[fi] - ref_hip_h) * 85.0))
+        jump_cm = 0.0
+        if is_smplx:
+            raw_jump = (ankle_mins[fi] - ground_y) * 95.0
+            max_j = 48.0 if clip_name == "JumpSmash" else 18.0
+            jump_cm = max(0.0, min(max_j, raw_jump))
         hips = arm.pose.bones["Hips"]
-        hips.location = (0.0, -7.0 + dh_cm, 0.0)
+        hips.location = (0.0, -7.0 + dh_cm + jump_cm, 0.0)
         hips.keyframe_insert(data_path="location", frame=frame_num)
 
-        # Gentle torso pitch/yaw lean from real player motion
-        lean_x = max(-0.35, min(0.35, torso_d.z))
+        # Real per-frame hip yaw & shoulder-vs-hip coil/uncoil twist!
+        hip_lr = f["r_hip"] - f["l_hip"]
+        hip_yaw = math.atan2(hip_lr.z, hip_lr.x) - math.pi
+        hip_yaw = (hip_yaw + math.pi) % (2.0 * math.pi) - math.pi
+        hip_yaw_clamped = max(-0.72, min(0.72, -hip_yaw * 0.65))
+        hips.rotation_mode = 'QUATERNION'
+        hips.rotation_quaternion = Quaternion((0, 1, 0), hip_yaw_clamped)
+
+        sh_lr = f["r_shoulder"] - f["l_shoulder"]
+        sh_yaw = math.atan2(sh_lr.z, sh_lr.x) - math.pi
+        sh_yaw = (sh_yaw + math.pi) % (2.0 * math.pi) - math.pi
+        rel_twist = (sh_yaw - hip_yaw + math.pi) % (2.0 * math.pi) - math.pi
+        rel_twist = max(-0.62, min(0.62, -rel_twist * 0.72))
+
+        # Torso lean + athletic shoulder coil distributed smoothly across Spine -> Spine1 -> Spine2
+        lean_x = max(-0.36, min(0.36, torso_d.z))
         lean_z = max(-0.30, min(0.30, -torso_d.x))
-        for sname in ["Spine", "Spine1", "Spine2"]:
+        for sname, tw_w in [("Spine", 0.30), ("Spine1", 0.35), ("Spine2", 0.35)]:
             sp = arm.pose.bones[sname]
             sp.rotation_mode = 'QUATERNION'
-            sp.rotation_quaternion = Vector((0, 1, 0)).rotation_difference(Vector((lean_z * 0.35, 1.0, lean_x * 0.35)).normalized())
+            q_lean = Vector((0, 1, 0)).rotation_difference(Vector((lean_z * 0.35, 1.0, lean_x * 0.35)).normalized())
+            q_twist = Quaternion((0, 1, 0), rel_twist * tw_w)
+            sp.rotation_quaternion = q_twist @ q_lean
             sp.keyframe_insert(data_path="rotation_quaternion", frame=frame_num)
         bpy.context.view_layer.update()
 
@@ -182,8 +217,12 @@ def export_animated_athlete(model_fbx, glb_name):
         "ServeHigh":        [(0, bba.POSE_SERVE_HIGH_PREP), (9, bba.POSE_SERVE_HIGH_PREP), (16, bba.POSE_SERVE_HIGH_FOLLOW), (27, bba.POSE_READY)],
     }
 
-    # Prefer world-grounded GVHMR SMPL-X 3D mocap JSONs (gravity-aligned, zero sliding)!
-    VERIFIED_GVHMR_CLIPS = {"SplitStep", "BackhandClear", "DiveRescue", "ForehandOverhead", "ForehandNetDrop"}
+    # Prefer world-grounded GVHMR SMPL-X 3D mocap JSONs (gravity-aligned, zero sliding, hip+torso coil)!
+    # Keep biomechanical JumpSmash (verified crisp crouch->leap->strike->land) because jumpsmash_full was a coaching freeze-frame.
+    VERIFIED_GVHMR_CLIPS = {
+        "SplitStep", "BackhandClear", "DiveRescue",
+        "ForehandOverhead", "ForehandNetDrop", "ForehandDrive"
+    }
     VERIFIED_MOCAP_CLIPS = {"SplitStep", "BackhandClear", "DiveRescue", "ForehandNetDrop"}
     for cname, kfs in biomech_clips.items():
         gvhmr_json = os.path.join(MOCAP_DIR, f"gvhmr_{cname}.json")
