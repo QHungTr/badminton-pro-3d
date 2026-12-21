@@ -36,10 +36,12 @@ namespace BadmintonPro
         public int PlayerChallengesLeft { get; private set; } = 2;
         public bool CanChallengeLastCall { get; private set; }
         public bool IsMatchOver { get; private set; }
+        public bool IsPaused { get; private set; }
         public int TrainingHits { get; private set; }
         public int TrainingAttempts { get; private set; }
         public bool IsMenuDemo { get; private set; }
         private float _demoServeTimer;
+        public event System.Action<bool> OnPauseChanged;
 
         public BadmintonPlayerController HumanPlayer { get; private set; }
         public BadmintonPlayerController PrimaryOpponent { get; private set; }
@@ -170,8 +172,19 @@ namespace BadmintonPro
 
         public int KnockoutRound { get; private set; } = 0; // 0: QF, 1: SF, 2: Final
 
+        public void SetPaused(bool paused)
+        {
+            if (IsMenuDemo || IsMatchOver) paused = false;
+            IsPaused = paused;
+            Time.timeScale = IsPaused ? 0f : 1f;
+            OnPauseChanged?.Invoke(IsPaused);
+        }
+
+        public void TogglePause() => SetPaused(!IsPaused);
+
         public void StartMenuExhibition()
         {
+            SetPaused(false);
             IsMenuDemo = true;
             IsMatchOver = false;
             IsWaitingForPlayerServe = false;
@@ -201,6 +214,7 @@ namespace BadmintonPro
 
         public void StartGame(GameMode mode, AIDifficulty diff, int tourIdx = 0, TrainingType trainType = TrainingType.SmashTarget)
         {
+            SetPaused(false);
             IsMenuDemo = false;
             CurrentMode = mode;
             CurrentDifficulty = diff;
@@ -280,9 +294,39 @@ namespace BadmintonPro
             ctrl.Anim = anim;
 
             if (isHuman)
+            {
                 ctrl.Attributes = CareerAndProgression.BuildPlayerAttributes();
+                ctrl.OnHitImpact += HandleHumanHitImpact;
+            }
 
             return ctrl;
+        }
+
+        private void HandleHumanHitImpact(ShotType shot, Vector3 impactPos, bool isJumpSmash, bool isBackhand, bool isDive)
+        {
+            _isCurrentStrokeServe = false;
+            if (isJumpSmash)
+            {
+                CamCtrl?.TriggerShake(0.11f, 0.10f);
+                TriggerSmashImpactFeedback(impactPos, 0.048f);
+                OnBannerMessage?.Invoke("NHẢY ĐẬP SẤM SÉT! (JUMP SMASH)", new Color(1f, 0.42f, 0.15f));
+                OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
+            }
+            else if (isDive)
+            {
+                CamCtrl?.TriggerShake(0.07f, 0.10f);
+                OnBannerMessage?.Invoke("BAY NGƯỜI CỨU CẦU! (DIVE RESCUE)", new Color(0.72f, 0.45f, 1f));
+            }
+            else if (isBackhand)
+            {
+                OnBannerMessage?.Invoke("TRÁI TAY CHUẨN (BACKHAND)!", new Color(1f, 0.85f, 0.25f));
+            }
+            else if (shot == ShotType.Smash)
+            {
+                CamCtrl?.TriggerShake(0.075f, 0.10f);
+                TriggerSmashImpactFeedback(impactPos, 0.034f);
+                OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
+            }
         }
 
         private void SpawnParticipants()
@@ -432,6 +476,12 @@ namespace BadmintonPro
                 return;
             }
             if (HumanPlayer == null || IsMatchOver) return;
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                TogglePause();
+                return;
+            }
+            if (IsPaused) return;
 
             // Combine Mobile Joystick + Keyboard WASD/Arrows
             Vector2 kb = Vector2.zero;
@@ -585,6 +635,12 @@ namespace BadmintonPro
         public void OnPlayerShotButton(ShotType shot, bool isJumpSmash = false, bool forceBackhand = false, bool isDive = false)
         {
             if (HumanPlayer == null || IsMatchOver) return;
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                TogglePause();
+                return;
+            }
+            if (IsPaused) return;
 
             if (IsWaitingForPlayerServe)
             {
@@ -622,33 +678,7 @@ namespace BadmintonPro
             if (HumanPlayer == null || !IsRallyActive || Shuttle == null || !Shuttle.IsInFlight) return false;
             Vector3 target = ComputePlayerTarget(shot, _joystickMove);
             bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.55f, isJumpSmash, false, isDive);
-            if (hit)
-            {
-                _hasQueuedShot = false;
-                _isCurrentStrokeServe = false;
-                if (HumanPlayer.LastStrokeWasJumpSmash)
-                {
-                    CamCtrl?.TriggerShake(0.11f, 0.10f);
-                    TriggerSmashImpactFeedback(Shuttle.transform.position, 0.048f);
-                    OnBannerMessage?.Invoke("NHẢY ĐẬP SẤM SÉT! (JUMP SMASH)", new Color(1f, 0.42f, 0.15f));
-                    OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
-                }
-                else if (HumanPlayer.LastStrokeWasDive)
-                {
-                    CamCtrl?.TriggerShake(0.07f, 0.10f);
-                    OnBannerMessage?.Invoke("BAY NGƯỜI CỨU CẦU! (DIVE RESCUE)", new Color(0.72f, 0.45f, 1f));
-                }
-                else if (HumanPlayer.LastStrokeWasBackhand)
-                {
-                    OnBannerMessage?.Invoke("TRÁI TAY CHUẨN (BACKHAND)!", new Color(1f, 0.85f, 0.25f));
-                }
-                else if (shot == ShotType.Smash)
-                {
-                    CamCtrl?.TriggerShake(0.075f, 0.10f);
-                    TriggerSmashImpactFeedback(Shuttle.transform.position, 0.034f);
-                    OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
-                }
-            }
+            if (hit) _hasQueuedShot = false;
             return hit;
         }
 
@@ -668,7 +698,7 @@ namespace BadmintonPro
         {
             Time.timeScale = 0.05f;
             yield return new WaitForSecondsRealtime(duration);
-            Time.timeScale = 1f;
+            if (!IsPaused) Time.timeScale = 1f;
         }
 
         public void RequestShuttleChange()

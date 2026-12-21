@@ -29,6 +29,7 @@ namespace BadmintonPro
         private GameObject _shopPanel;
         private GameObject _settingsPanel;
         private GameObject _hudPanel;
+        private GameObject _pausePanel;
         private GameObject _endPanel;
 
         // HUD elements
@@ -78,6 +79,7 @@ namespace BadmintonPro
                 Match.OnBannerMessage += ShowBanner;
                 Match.OnMatchEnded += ShowMatchEnd;
                 Match.OnSmashSpeedRecorded += ShowSmashSpeed;
+                Match.OnPauseChanged += paused => { if (_pausePanel != null) _pausePanel.SetActive(paused); };
             }
             ShowMenu();
         }
@@ -153,6 +155,7 @@ namespace BadmintonPro
             BuildShopPanel();
             BuildSettingsPanel();
             BuildMatchHUD();
+            BuildPausePanel();
             BuildEndPanel();
         }
 
@@ -423,14 +426,14 @@ namespace BadmintonPro
             _shuttleBarFill.color = new Color(0.32f, 0.88f, 1f);
             _shuttleBarFill.type = Image.Type.Filled; _shuttleBarFill.fillMethod = Image.FillMethod.Horizontal;
 
-            // Compact Top-Right Utility Pills (including 1-tap Move Assist toggle!)
-            CreateButton(_hudPanel.transform, "MENU", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-68, -42), new Vector2(104, 48), ShowMenu, 20);
-            CreateButton(_hudPanel.transform, "CAM", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-180, -42), new Vector2(92, 48), () =>
+            // Compact Top-Right Utility Pills (Pause button + Camera + Move Assist + Change Shuttle!)
+            CreateButton(_hudPanel.transform, "❚❚", new Color(0.82f, 0.48f, 0.10f, 0.90f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-46, -42), new Vector2(64, 48), () => Match?.TogglePause(), 22);
+            CreateButton(_hudPanel.transform, "CAM", new Color(0.06f, 0.10f, 0.20f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-132, -42), new Vector2(88, 48), () =>
             {
                 if (CamCtrl != null)
                     CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
             }, 20);
-            _assistHudBtn = CreateButton(_hudPanel.transform, "ASSIST: ON", new Color(0.08f, 0.60f, 0.42f, 0.90f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-315, -42), new Vector2(152, 48), () =>
+            _assistHudBtn = CreateButton(_hudPanel.transform, "ASSIST: OFF", new Color(0.16f, 0.20f, 0.28f, 0.85f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-264, -42), new Vector2(152, 48), () =>
             {
                 if (Match != null)
                 {
@@ -438,7 +441,7 @@ namespace BadmintonPro
                     RefreshAssistButton();
                 }
             }, 18);
-            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-470, -42), new Vector2(132, 48), () => Match?.RequestShuttleChange(), 20);
+            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-420, -42), new Vector2(132, 48), () => Match?.RequestShuttleChange(), 20);
             _challengeBtn = CreateButton(_hudPanel.transform, "HAWK-EYE CHALLENGE", new Color(0.92f, 0.50f, 0.12f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(310, 68), () => Match?.TriggerHawkEyeChallenge(), 24);
 
             _bannerTxt = CreateText(_hudPanel.transform, "", 40, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(1450, 70));
@@ -553,6 +556,20 @@ namespace BadmintonPro
             });
         }
 
+        private void BuildPausePanel()
+        {
+            _pausePanel = CreatePanel("PausePanel", new Color(0.03f, 0.06f, 0.12f, 0.86f));
+            CreateText(_pausePanel.transform, "TẠM DỪNG (PAUSED)", 58, new Color(1f, 0.84f, 0.30f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 210), new Vector2(820, 80));
+            CreateButton(_pausePanel.transform, "▶ TIẾP TỤC (ESC)", new Color(0.08f, 0.62f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 95), new Vector2(460, 78), () => Match?.SetPaused(false), 28);
+            CreateButton(_pausePanel.transform, "CHƠI LẠI TRẬN NÀY", new Color(0.14f, 0.48f, 0.80f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(460, 74), () => Match?.StartGame(Match.CurrentMode, Match.CurrentDifficulty, Match.CurrentTourIndex, Match.CurrentTraining), 26);
+            CreateButton(_pausePanel.transform, "ĐỔI GÓC CAMERA", new Color(0.22f, 0.30f, 0.44f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(460, 70), () =>
+            {
+                if (CamCtrl != null) CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
+            }, 24);
+            CreateButton(_pausePanel.transform, "VỀ MENU CHÍNH", new Color(0.58f, 0.20f, 0.20f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -180), new Vector2(460, 72), ShowMenu, 26);
+            _pausePanel.SetActive(false);
+        }
+
         private void BuildEndPanel()
         {
             _endPanel = CreatePanel("EndPanel", new Color(0.04f, 0.07f, 0.12f, 0.94f));
@@ -653,6 +670,7 @@ namespace BadmintonPro
             _shopPanel.SetActive(false);
             _settingsPanel.SetActive(false);
             _hudPanel.SetActive(false);
+            if (_pausePanel != null) _pausePanel.SetActive(false);
             _endPanel.SetActive(false);
             if (_coinsTxt != null) _coinsTxt.text = $"XU: {CareerAndProgression.Coins}";
             if (_rankTxt != null) _rankTxt.text = $"HẠNG TG: #{CareerAndProgression.WorldRank}";

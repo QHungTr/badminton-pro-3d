@@ -35,6 +35,26 @@ namespace BadmintonPro
         public bool LastStrokeWasJumpSmash { get; private set; }
         public bool LastStrokeWasDive { get; private set; }
         public float LastSweetSpot { get; private set; } = 1f;
+        public event System.Action<ShotType, Vector3, bool, bool, bool> OnHitImpact; // shot, impactPos, isJumpSmash, isBackhand, isDive
+
+        private struct PendingStroke
+        {
+            public bool active;
+            public ShotType shot;
+            public Vector3 target;
+            public float powerMul;
+            public float fallbackTimer;
+            public bool isJumpSmash;
+            public bool isBackhand;
+            public bool isDive;
+            public bool isServe;
+        }
+        private PendingStroke _pendingStroke;
+        private bool _isFullBodyOverride;
+        private float _fullBodyTimer;
+        private float _ikTimer;
+        private Vector3 _ikTargetWorld;
+        private Transform _rightShoulder;
 
         private Vector3 _moveInput;
         private Vector3 _lungeVel;
@@ -66,6 +86,7 @@ namespace BadmintonPro
             if (Anim != null && Anim.isHuman)
             {
                 _headBone = Anim.GetBoneTransform(HumanBodyBones.Head);
+                _rightShoulder = Anim.GetBoneTransform(HumanBodyBones.RightShoulder);
             }
         }
 
@@ -134,6 +155,9 @@ namespace BadmintonPro
             _verticalVel = 0f;
             IsJumping = false;
             IsSwinging = false;
+            _isFullBodyOverride = false;
+            _pendingStroke.active = false;
+            _ikTimer = 0f;
             SwingCooldown = 0f;
             transform.position = new Vector3(pos.x, _baseY, pos.z);
             transform.rotation = Quaternion.LookRotation(TeamSide < 0 ? Vector3.forward : Vector3.back, Vector3.up);
@@ -158,13 +182,32 @@ namespace BadmintonPro
         public void PlayCelebrate(bool won)
         {
             if (Anim != null)
+            {
+                _isFullBodyOverride = true;
+                _fullBodyTimer = 0.85f;
                 Anim.SetTrigger(won ? "TrigCelebrate" : "TrigFrustrated");
+            }
         }
 
         private void Update()
         {
             float dt = Time.deltaTime;
             if (SwingCooldown > 0f) SwingCooldown -= dt;
+            if (_ikTimer > 0f) _ikTimer -= dt;
+            if (_fullBodyTimer > 0f)
+            {
+                _fullBodyTimer -= dt;
+                if (_fullBodyTimer <= 0f) _isFullBodyOverride = false;
+            }
+            // Failsafe trigger if Animation Event was clipped during rapid blend transitions
+            if (_pendingStroke.active)
+            {
+                _pendingStroke.fallbackTimer -= dt;
+                if (Shuttle != null && Shuttle.IsInFlight)
+                    _ikTargetWorld = Shuttle.transform.position;
+                if (_pendingStroke.fallbackTimer <= 0f)
+                    OnRacketHitBall();
+            }
             if (_swingTrailTimer > 0f)
             {
                 _swingTrailTimer -= dt;
@@ -238,10 +281,77 @@ namespace BadmintonPro
                 Anim.SetFloat(HashSpeed, localVel.magnitude, 0.08f, dt);
                 if (Anim.layerCount > 1)
                 {
-                    float targetW = (IsSwinging || IsJumping) ? 0f : 0.85f;
+                    // Layer 1 (UpperBodyStrokes AvatarMask) stays active at 1.0 during running + racket swings!
+                    // Only yield Layer 1 to Base Layer during full-body JumpSmash / DiveRescue / Celebrate.
+                    float targetW = (_isFullBodyOverride || IsJumping) ? 0f : 1.0f;
                     Anim.SetLayerWeight(1, Mathf.Lerp(Anim.GetLayerWeight(1), targetW, 18f * dt));
                 }
             }
+        }
+
+        /// <summary>
+        /// Built-in Humanoid Right-Hand IK: gently pulls racket hand toward the shuttlecock during contact window!
+        /// </summary>
+        private void OnAnimatorIK(int layerIndex)
+        {
+            if (Anim == null || !Anim.isHuman) return;
+            if (_ikTimer > 0f && _rightShoulder != null)
+            {
+                float weight = Mathf.Clamp01(_ikTimer / 0.16f) * 0.65f;
+                Vector3 toBall = _ikTargetWorld - _rightShoulder.position;
+                // Offset 0.36m back along arm so the RACKET HEAD (not wrist) meets the shuttle cork!
+                float dist = toBall.magnitude;
+                Vector3 handTarget = _rightShoulder.position + toBall.normalized * Mathf.Clamp(dist - 0.36f, 0.25f, 0.72f);
+                Anim.SetIKPositionWeight(AvatarIKGoal.RightHand, weight);
+                Anim.SetIKPosition(AvatarIKGoal.RightHand, handTarget);
+            }
+            else
+            {
+                Anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
+            }
+        }
+
+        /// <summary>
+        /// Called by Unity Animation Event at the exact peak-contact frame of every stroke clip!
+        /// Launches the shuttlecock directly from the racket sweet-spot with synchronized audio & hitstop!
+        /// </summary>
+        public void OnRacketHitBall()
+        {
+            if (!_pendingStroke.active || Shuttle == null) return;
+            var ps = _pendingStroke;
+            _pendingStroke.active = false;
+
+            Vector3 launchPos = ps.isServe
+                ? transform.position + new Vector3(0.18f * -TeamSide, 1.05f, 0.35f * -TeamSide)
+                : Shuttle.transform.position;
+
+            if (!ps.isServe)
+            {
+                if (ps.isJumpSmash) launchPos.y = Mathf.Max(launchPos.y, 2.65f);
+                else if (ps.shot == ShotType.Smash && launchPos.y > 1.8f) launchPos.y = Mathf.Max(launchPos.y, 2.38f);
+                // Nudge slightly toward racket head if within 0.45m for crisp visual lock
+                if (_racketInstance != null)
+                {
+                    Vector3 racketHead = _racketInstance.TransformPoint(new Vector3(0f, 0.48f, 0f));
+                    if (Vector3.Distance(racketHead, launchPos) < 0.75f)
+                        launchPos = Vector3.Lerp(launchPos, racketHead, 0.45f);
+                }
+            }
+
+            Vector3 launchVel = Shuttle.SolveShotVelocity(launchPos, ps.target, ps.shot, ps.powerMul);
+            Shuttle.Launch(launchPos, launchVel, TeamSide, ps.shot);
+
+            if (RacketSwingTrail != null)
+            {
+                RacketSwingTrail.Clear();
+                RacketSwingTrail.emitting = true;
+                RacketSwingTrail.startColor = (ps.shot == ShotType.Smash || ps.isJumpSmash)
+                    ? new Color(1f, 0.42f, 0.12f, 0.82f)
+                    : new Color(0.85f, 0.96f, 1f, 0.48f);
+                _swingTrailTimer = 0.18f;
+            }
+            AudioManager.Instance?.PlayHit(ps.shot, ps.isJumpSmash, ps.isBackhand);
+            OnHitImpact?.Invoke(ps.shot, launchPos, ps.isJumpSmash, ps.isBackhand, ps.isDive);
         }
 
         private void LateUpdate()
@@ -305,12 +415,13 @@ namespace BadmintonPro
             if (TeamSide < 0 && sPos.z > 0.18f) return false;
             if (TeamSide > 0 && sPos.z < -0.18f) return false;
 
-            // Pure Badminton automatic positional Backhand: triggers whenever shuttle is on player's left (non-dominant) side!
-            Vector3 localS = transform.InverseTransformPoint(sPos);
-            bool isBackhand = localS.x < -0.08f;
+            // EXACT CONTEXTUAL POSE SELECTION (Forehand vs Backhand + 3 Height Tiers: >1.8m, 0.8-1.8m, <0.8m):
+            Vector3 localBallPos = transform.InverseTransformPoint(sPos);
+            bool isBackhand = localBallPos.x < 0f;
+            bool isHigh = localBallPos.y > 1.8f;
+            bool isMid = localBallPos.y >= 0.8f && localBallPos.y <= 1.8f;
+            bool isLow = localBallPos.y < 0.8f;
             bool nearNet = Mathf.Abs(sPos.z) < 2.25f;
-            bool isHigh = sPos.y >= 1.82f;
-            bool isLow = sPos.y < 1.15f;
 
             float dist = new Vector2(sPos.x - transform.position.x, sPos.z - transform.position.z).magnitude;
             float balancePenalty = Mathf.Min(0.25f, Velocity.magnitude / 22f);
@@ -318,6 +429,7 @@ namespace BadmintonPro
 
             ShotType actualShot = requestedShot;
             string trigName;
+            bool useFullBody = false;
             LastStrokeWasBackhand = isBackhand;
             LastStrokeWasJumpSmash = false;
             LastStrokeWasDive = false;
@@ -326,15 +438,17 @@ namespace BadmintonPro
             {
                 actualShot = ShotType.Lift;
                 trigName = "TrigDiveRescue";
+                useFullBody = true;
                 LastStrokeWasDive = true;
                 TriggerLungeToward(sPos);
                 Stamina = Mathf.Max(0f, Stamina - 9f);
             }
             else if (actualShot == ShotType.Smash)
             {
-                if (isJumpSmash && sPos.y >= 1.45f && localS.x >= -0.35f)
+                if (isJumpSmash && localBallPos.y >= 1.55f && localBallPos.x >= -0.35f)
                 {
                     trigName = "TrigJumpSmash";
+                    useFullBody = true;
                     LastStrokeWasJumpSmash = true;
                     if (!IsJumping && Stamina >= 10f)
                     {
@@ -355,7 +469,7 @@ namespace BadmintonPro
             }
             else if (actualShot == ShotType.Drop || actualShot == ShotType.NetShot)
             {
-                if (nearNet && sPos.y < 1.85f)
+                if (isLow || (nearNet && !isHigh))
                 {
                     actualShot = ShotType.NetShot;
                     trigName = isBackhand ? "TrigBHNet" : "TrigFHNet";
@@ -367,8 +481,7 @@ namespace BadmintonPro
                 }
                 else
                 {
-                    trigName = isBackhand ? "TrigBHNet" : "TrigFHNet";
-                    TriggerLungeToward(sPos);
+                    trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
                 }
             }
             else if (actualShot == ShotType.Clear || actualShot == ShotType.Lift)
@@ -379,15 +492,20 @@ namespace BadmintonPro
                     trigName = isBackhand ? "TrigBHNet" : "TrigLift";
                     TriggerLungeToward(sPos);
                 }
-                else
+                else if (isHigh)
                 {
                     actualShot = ShotType.Clear;
                     trigName = isBackhand ? "TrigBHClear" : "TrigOverhead";
                 }
+                else
+                {
+                    actualShot = ShotType.Clear;
+                    trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
+                }
             }
-            else // Drive
+            else // Drive (Mid height 0.8 - 1.8m flat exchange!)
             {
-                trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
+                trigName = isLow ? (isBackhand ? "TrigBHNet" : "TrigLift") : (isBackhand ? "TrigBHDrive" : "TrigFHDrive");
             }
 
             // Sweet-Spot timing scatter & realistic backhand overhead power scaling
@@ -395,25 +513,28 @@ namespace BadmintonPro
             float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
             Vector3 aimedTarget = targetOnCourt + new Vector3(Random.Range(-scatter, scatter), 0f, Random.Range(-scatter * 0.8f, scatter * 0.8f));
 
-            // Launch shuttle with aerodynamic solver
-            Vector3 launchPos = sPos;
             float bhMul = (isBackhand && actualShot == ShotType.Smash) ? 0.86f : 1.0f;
             float timingMul = Mathf.Lerp(0.88f, 1.07f, LastSweetSpot);
-            float powerMul = Attributes.smashPower * bhMul * timingMul;
-            if (LastStrokeWasJumpSmash)
-            {
-                launchPos.y = Mathf.Max(sPos.y, 2.68f);
-                powerMul *= 1.15f;
-            }
-            else if (actualShot == ShotType.Smash && isHigh)
-            {
-                launchPos.y = Mathf.Max(sPos.y, 2.40f);
-            }
-            Vector3 launchVel = Shuttle.SolveShotVelocity(launchPos, aimedTarget, actualShot, powerMul);
-            Shuttle.Launch(launchPos, launchVel, TeamSide, actualShot);
+            float powerMul = Attributes.smashPower * bhMul * timingMul * (LastStrokeWasJumpSmash ? 1.15f : 1.0f);
 
-            // Trigger biomechanical animation, swing trail & Pure Badminton acoustic SFX
-            TriggerSwingAnim(trigName, actualShot, LastStrokeWasJumpSmash, isBackhand);
+            // Stage synchronized impact for OnRacketHitBall() Animation Event + activate Right-Hand IK tracking!
+            _pendingStroke = new PendingStroke
+            {
+                active = true,
+                shot = actualShot,
+                target = aimedTarget,
+                powerMul = powerMul,
+                fallbackTimer = LastStrokeWasJumpSmash ? 0.14f : 0.11f,
+                isJumpSmash = LastStrokeWasJumpSmash,
+                isBackhand = isBackhand,
+                isDive = LastStrokeWasDive,
+                isServe = false
+            };
+            _ikTargetWorld = sPos;
+            _ikTimer = 0.22f;
+            if (useFullBody) { _isFullBodyOverride = true; _fullBodyTimer = 0.55f; }
+
+            TriggerSwingAnim(trigName);
             Stamina = Mathf.Max(0f, Stamina - (actualShot == ShotType.Smash ? 6f : 2.5f));
             return true;
         }
@@ -422,10 +543,19 @@ namespace BadmintonPro
         {
             ShotType st = highServe ? ShotType.ServeHigh : ShotType.ServeShort;
             string trig = highServe ? "TrigServeHigh" : "TrigServeShort";
-            Vector3 servePos = transform.position + new Vector3(0.18f * -TeamSide, 1.05f, 0.35f * -TeamSide);
-            Vector3 vel = Shuttle.SolveShotVelocity(servePos, targetOnCourt, st, Attributes.smashPower);
-            Shuttle.Launch(servePos, vel, TeamSide, st);
-            TriggerSwingAnim(trig, st);
+            _pendingStroke = new PendingStroke
+            {
+                active = true,
+                shot = st,
+                target = targetOnCourt,
+                powerMul = Attributes.smashPower,
+                fallbackTimer = 0.16f,
+                isJumpSmash = false,
+                isBackhand = false,
+                isDive = false,
+                isServe = true
+            };
+            TriggerSwingAnim(trig);
         }
 
         private void TriggerLungeToward(Vector3 targetPos)
@@ -439,19 +569,11 @@ namespace BadmintonPro
             }
         }
 
-        private void TriggerSwingAnim(string trigName, ShotType shot, bool isJumpSmash = false, bool isBackhand = false)
+        private void TriggerSwingAnim(string trigName)
         {
             SwingCooldown = 0.28f;
             IsSwinging = true;
             if (Anim != null) Anim.SetTrigger(trigName);
-            if (RacketSwingTrail != null)
-            {
-                RacketSwingTrail.Clear();
-                RacketSwingTrail.emitting = true;
-                RacketSwingTrail.startColor = (shot == ShotType.Smash || isJumpSmash) ? new Color(1f, 0.5f, 0.1f, 0.75f) : new Color(0.85f, 0.96f, 1f, 0.45f);
-                _swingTrailTimer = 0.18f;
-            }
-            AudioManager.Instance?.PlayHit(shot, isJumpSmash, isBackhand);
             StartCoroutine(ClearSwingFlag());
         }
 

@@ -95,6 +95,17 @@ namespace BadmintonPro.Editor
                 }
 
                 bool shouldLoop = path.Contains("Idle") || path.Contains("Run") || path.Contains("Strafe");
+                float impactRatio = -1f;
+                if (path.Contains("ForehandOverhead")) impactRatio = 0.45f;
+                else if (path.Contains("JumpSmash")) impactRatio = 0.51f;
+                else if (path.Contains("ForehandDrive") || path.Contains("BackhandDrive")) impactRatio = 0.55f;
+                else if (path.Contains("BackhandClear")) impactRatio = 0.54f;
+                else if (path.Contains("DiveRescue")) impactRatio = 0.27f;
+                else if (path.Contains("ForehandNetDrop") || path.Contains("BackhandNetDrop")) impactRatio = 0.32f;
+                else if (path.Contains("UnderhandLift")) impactRatio = 0.54f;
+                else if (path.Contains("ServeShort")) impactRatio = 0.60f;
+                else if (path.Contains("ServeHigh")) impactRatio = 0.52f;
+
                 var clips = imp.defaultClipAnimations;
                 if (clips != null && clips.Length > 0)
                 {
@@ -108,6 +119,17 @@ namespace BadmintonPro.Editor
                         clips[i].keepOriginalPositionXZ = false;
                         clips[i].keepOriginalPositionY = false;
                         clips[i].heightFromFeet = true; // Plant feet cleanly on court floor y = 0!
+                        if (impactRatio > 0f)
+                        {
+                            clips[i].events = new[]
+                            {
+                                new AnimationEvent
+                                {
+                                    functionName = "OnRacketHitBall",
+                                    time = impactRatio
+                                }
+                            };
+                        }
                     }
                     imp.clipAnimations = clips;
                 }
@@ -247,7 +269,7 @@ namespace BadmintonPro.Editor
             foreach (string t in triggers)
                 ac.AddParameter(t, AnimatorControllerParameterType.Trigger);
 
-            // Base Layer: 2D Freeform Locomotion BlendTree
+            // Base Layer (Layer 0): Legs & Full-Body Footwork (2D Freeform BlendTree + Jump/Dive/SplitStep)
             var baseSm = ac.layers[0].stateMachine;
             var locoState = baseSm.AddState("Locomotion");
             var bt = new BlendTree
@@ -273,39 +295,31 @@ namespace BadmintonPro.Editor
             locoState.motion = bt;
             baseSm.defaultState = locoState;
 
-            // Add full-body stroke/action states on Base Layer
-            void AddActionState(string stateName, string trigName, string fbxPath, float speed = 1.25f)
+            void AddStateOn(AnimatorStateMachine sm, AnimatorState returnState, string stateName, string trigName, string fbxPath, float speed = 1.25f)
             {
                 var clip = LoadClip(fbxPath) ?? readyClip;
-                var st = baseSm.AddState(stateName);
+                var st = sm.AddState(stateName);
                 st.motion = clip;
                 st.speed = speed;
-                var tIn = baseSm.AddAnyStateTransition(st);
+                var tIn = sm.AddAnyStateTransition(st);
                 tIn.AddCondition(AnimatorConditionMode.If, 0, trigName);
-                tIn.duration = 0.06f;
+                tIn.duration = 0.05f;
                 tIn.hasExitTime = false;
-                var tOut = st.AddTransition(locoState);
+                var tOut = st.AddTransition(returnState);
                 tOut.hasExitTime = true;
                 tOut.exitTime = 0.88f;
                 tOut.duration = 0.12f;
             }
 
-            AddActionState("SplitStep",       "TrigSplitStep",  "Assets/Animations/Anim_SplitStep.fbx", 1.3f);
-            AddActionState("ForehandOverhead","TrigOverhead",   "Assets/Animations/Anim_ForehandOverhead.fbx", 1.35f);
-            AddActionState("JumpSmash",       "TrigJumpSmash",  "Assets/Animations/Anim_JumpSmash.fbx", 1.35f);
-            AddActionState("ForehandDrive",   "TrigFHDrive",    "Assets/Animations/Anim_ForehandDrive.fbx", 1.4f);
-            AddActionState("BackhandDrive",   "TrigBHDrive",    "Assets/Animations/Anim_BackhandDrive.fbx", 1.4f);
-            AddActionState("BackhandClear",   "TrigBHClear",    "Assets/Animations/Anim_BackhandClear.fbx", 1.35f);
-            AddActionState("ForehandNetDrop", "TrigFHNet",      "Assets/Animations/Anim_ForehandNetDrop.fbx", 1.25f);
-            AddActionState("BackhandNetDrop", "TrigBHNet",      "Assets/Animations/Anim_BackhandNetDrop.fbx", 1.25f);
-            AddActionState("UnderhandLift",   "TrigLift",       "Assets/Animations/Anim_UnderhandLift.fbx", 1.3f);
-            AddActionState("DiveRescue",      "TrigDiveRescue", "Assets/Animations/Anim_DiveRescue.fbx", 1.25f);
-            AddActionState("ServeShort",      "TrigServeShort", "Assets/Animations/Anim_ServeShort.fbx", 1.15f);
-            AddActionState("ServeHigh",       "TrigServeHigh",  "Assets/Animations/Anim_ServeHigh.fbx", 1.2f);
-            AddActionState("Celebrate",       "TrigCelebrate",  "Assets/Animations/M_Standing_Expressions_001.fbx", 1.0f);
-            AddActionState("Frustrated",      "TrigFrustrated", "Assets/Animations/M_Standing_Expressions_010.fbx", 1.0f);
+            // Full-body airborne/lunge/expression states on Base Layer
+            AddStateOn(baseSm, locoState, "SplitStep",   "TrigSplitStep",  "Assets/Animations/Anim_SplitStep.fbx", 1.3f);
+            AddStateOn(baseSm, locoState, "JumpSmash",   "TrigJumpSmash",  "Assets/Animations/Anim_JumpSmash.fbx", 1.35f);
+            AddStateOn(baseSm, locoState, "DiveRescue",  "TrigDiveRescue", "Assets/Animations/Anim_DiveRescue.fbx", 1.25f);
+            AddStateOn(baseSm, locoState, "Celebrate",   "TrigCelebrate",  "Assets/Animations/M_Standing_Expressions_001.fbx", 1.0f);
+            AddStateOn(baseSm, locoState, "Frustrated",  "TrigFrustrated", "Assets/Animations/M_Standing_Expressions_010.fbx", 1.0f);
 
-            // UpperBody Mask Layer so player holds racket up in Ready Stance while running/strafing!
+            // Upper Body AvatarMask Layer (Layer 1): Waist-Up + Head + Both Arms + Hands ONLY!
+            // Enables simultaneous running/strafing on Base Layer + racket swings on UpperBody Layer (zero foot sliding!)
             var mask = new AvatarMask();
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Root, false);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, false);
@@ -320,14 +334,28 @@ namespace BadmintonPro.Editor
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
             AssetDatabase.CreateAsset(mask, UpperMaskPath);
 
-            ac.AddLayer("UpperBodyReady");
+            ac.AddLayer("UpperBodyStrokes");
             var layers = ac.layers;
+            layers[0].iKPass = true;
             layers[1].avatarMask = mask;
-            layers[1].defaultWeight = 0.85f;
+            layers[1].defaultWeight = 1.0f;
+            layers[1].iKPass = true; // Enables OnAnimatorIK right-hand shuttle tracking!
             var ubSm = layers[1].stateMachine;
             var ubReady = ubSm.AddState("UpperReady");
             ubReady.motion = readyClip;
             ubSm.defaultState = ubReady;
+
+            // All racket strokes run cleanly on UpperBodyStrokes layer while legs stay fluid on Base Layer!
+            AddStateOn(ubSm, ubReady, "ForehandOverhead", "TrigOverhead",   "Assets/Animations/Anim_ForehandOverhead.fbx", 1.40f);
+            AddStateOn(ubSm, ubReady, "ForehandDrive",    "TrigFHDrive",    "Assets/Animations/Anim_ForehandDrive.fbx", 1.45f);
+            AddStateOn(ubSm, ubReady, "BackhandDrive",    "TrigBHDrive",    "Assets/Animations/Anim_BackhandDrive.fbx", 1.45f);
+            AddStateOn(ubSm, ubReady, "BackhandClear",    "TrigBHClear",    "Assets/Animations/Anim_BackhandClear.fbx", 1.40f);
+            AddStateOn(ubSm, ubReady, "ForehandNetDrop",  "TrigFHNet",      "Assets/Animations/Anim_ForehandNetDrop.fbx", 1.35f);
+            AddStateOn(ubSm, ubReady, "BackhandNetDrop",  "TrigBHNet",      "Assets/Animations/Anim_BackhandNetDrop.fbx", 1.35f);
+            AddStateOn(ubSm, ubReady, "UnderhandLift",    "TrigLift",       "Assets/Animations/Anim_UnderhandLift.fbx", 1.35f);
+            AddStateOn(ubSm, ubReady, "ServeShort",       "TrigServeShort", "Assets/Animations/Anim_ServeShort.fbx", 1.25f);
+            AddStateOn(ubSm, ubReady, "ServeHigh",        "TrigServeHigh",  "Assets/Animations/Anim_ServeHigh.fbx", 1.25f);
+
             ac.layers = layers;
 
             EditorUtility.SetDirty(ac);

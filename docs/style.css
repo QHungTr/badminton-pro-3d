@@ -334,6 +334,14 @@ html, body {
 .util-btn.accent { background: rgba(16, 136, 178, 0.92); border-color: rgba(100,230,255,0.5); }
 .util-btn.assist-on { background: rgba(14, 152, 108, 0.90); border-color: rgba(53, 245, 198, 0.65); color: #fff; }
 .util-btn.fs-active { background: rgba(240, 156, 20, 0.90); border-color: #ffd65a; color: #fff; }
+.util-btn.pause-btn { background: rgba(224, 130, 20, 0.90); border-color: rgba(255, 214, 90, 0.65); color: #fff; padding: 7px 12px; }
+
+.pause-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
 
 .toast-msg {
   position: fixed;

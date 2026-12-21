@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#08101f" />
   <link rel="manifest" href="manifest.json" />
   <title>Badminton Pro 3D • BWF World Tour</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=12" />
   <script type="importmap">
     {
       "imports": {
@@ -226,7 +226,7 @@
         <button class="util-btn" id="btn-hud-assist" title="Hỗ trợ di chuyển (Move Assist)">ASSIST: OFF</button>
         <button class="util-btn" id="btn-hud-fs" title="Toàn màn hình">⛶</button>
         <button class="util-btn" id="btn-hud-cam">CAM</button>
-        <button class="util-btn" id="btn-hud-menu">☰</button>
+        <button class="util-btn pause-btn" id="btn-hud-pause" title="Tạm dừng (ESC)">❚❚</button>
       </div>
     </div>
 
@@ -270,6 +270,22 @@
     </div>
   </div>
 
+  <!-- PAUSE OVERLAY (Mobile ❚❚ button & PC ESC key!) -->
+  <div id="pause-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box center-box">
+      <div class="bwf-badge">MATCH PAUSED • ESC ĐỂ TIẾP TỤC</div>
+      <h1 class="brand-title compact">TẠM DỪNG</h1>
+      <div class="pause-actions">
+        <button class="btn primary full-span" id="btn-pause-resume">▶ TIẾP TỤC TRẬN ĐẤU (ESC)</button>
+        <button class="btn blue" id="btn-pause-restart">CHƠI LẠI TRẬN NÀY</button>
+        <button class="btn dark" id="btn-pause-cam">ĐỔI GÓC CAMERA</button>
+        <button class="btn dark" id="btn-pause-assist">MOVE ASSIST</button>
+        <button class="btn dark" id="btn-pause-sfx">ÂM THANH</button>
+        <button class="btn red full-span" id="btn-pause-menu">VỀ MENU CHÍNH</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MATCH END OVERLAY -->
   <div id="end-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box center-box">
@@ -284,6 +300,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=11"></script>
+  <script type="module" src="game.js?v=12"></script>
 </body>
 </html>

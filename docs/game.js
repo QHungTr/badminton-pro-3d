@@ -328,18 +328,38 @@ class AthleteActor {
     });
 
     let rightHand = null;
-    this.root.traverse(b => { if (b.isBone && b.name === 'RightHand') rightHand = b; });
+    this.rightArmBone = null;
+    this.rightForeArmBone = null;
+    this.rightHandBone = null;
+    this.root.traverse(b => {
+      if (!b.isBone) return;
+      if (b.name === 'RightArm') this.rightArmBone = b;
+      else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
+      else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
+    });
+    this.racketMesh = null;
     if (rightHand && racketTemplate) {
       const racket = racketTemplate.clone();
       racket.scale.set(100, 100, 100);
       racket.position.set(0, 4.5, 2.5);
       racket.rotation.set(THREE.MathUtils.degToRad(82), 0, 0);
       rightHand.add(racket);
+      this.racketMesh = racket;
     }
 
+    // TRUE DUAL-LAYER ANIMATION SYSTEM (AvatarMask Equivalent in Three.js!):
+    // Layer 0 (Lower/Base): Smooth locomotion legs (ReadyIdle, RunForward, RunBackward, StrafeLeft, StrafeRight) + Full-body JumpSmash/DiveRescue
+    // Layer 1 (Upper-Body Masked): Waist-up + Head + Both Arms ONLY -> allows running & swinging simultaneously with ZERO foot sliding!
     this.mixer = new THREE.AnimationMixer(this.root);
     this.actions = {};
+    this.upperActions = {};
     const IN_PLACE_CLIPS = new Set(['RunForward', 'RunBackward', 'StrafeLeft', 'StrafeRight', 'Celebrate']);
+    const UPPER_STROKE_CLIPS = new Set([
+      'ReadyIdle', 'ForehandOverhead', 'BackhandClear', 'ForehandDrive', 'BackhandDrive',
+      'ForehandNetDrop', 'BackhandNetDrop', 'UnderhandLift', 'ServeShort', 'ServeHigh'
+    ]);
+    const UPPER_BONE_RE = /^(Spine|Spine1|Spine2|Neck|Head|LeftShoulder|LeftArm|LeftForeArm|LeftHand|RightShoulder|RightArm|RightForeArm|RightHand)/;
+
     for (const rawClip of gltfAsset.animations) {
       let clip = rawClip;
       if (IN_PLACE_CLIPS.has(rawClip.name)) {
@@ -364,10 +384,32 @@ class AthleteActor {
       act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce);
       act.clampWhenFinished = !isLoop;
       this.actions[clip.name] = act;
+
+      // Build Upper-Body Masked clip (waist-up tracks ONLY) for simultaneous running + swinging!
+      if (UPPER_STROKE_CLIPS.has(rawClip.name)) {
+        const ubTracks = rawClip.tracks.filter(tr => {
+          const boneName = tr.name.split('.')[0].split('/').pop();
+          return UPPER_BONE_RE.test(boneName);
+        }).map(tr => tr.clone());
+        if (ubTracks.length > 0) {
+          const ubClip = new THREE.AnimationClip(rawClip.name + '_Upper', rawClip.duration, ubTracks);
+          const ubAct = this.mixer.clipAction(ubClip);
+          const ubLoop = rawClip.name === 'ReadyIdle';
+          ubAct.setLoop(ubLoop ? THREE.LoopRepeat : THREE.LoopOnce);
+          ubAct.clampWhenFinished = !ubLoop;
+          this.upperActions[rawClip.name] = ubAct;
+        }
+      }
     }
 
     this.currentAction = null;
+    this.currentUpperAction = null;
+    this.isFullBodyAnim = false;
+    this.fullBodyTimer = 0;
+    this.ikTimer = 0;
+    this.ikTargetWorld = new THREE.Vector3();
     this.playAnim('ReadyIdle', 0.05);
+    this.playUpperAnim('ReadyIdle', 0.05, 1.0);
 
     this.vel = new THREE.Vector3();
     this.moveInput = new THREE.Vector3();
@@ -402,6 +444,64 @@ class AthleteActor {
     this.currentAction = next;
   }
 
+  playUpperAnim(name, fade = 0.06, timeScale = 1.35) {
+    const next = this.upperActions[name] || this.upperActions['ReadyIdle'];
+    if (!next) return;
+    if (next === this.currentUpperAction && name === 'ReadyIdle') return;
+    next.reset();
+    next.setEffectiveTimeScale(timeScale);
+    next.setEffectiveWeight(1);
+    next.play();
+    if (this.currentUpperAction && this.currentUpperAction !== next) {
+      this.currentUpperAction.crossFadeTo(next, fade, false);
+    }
+    this.currentUpperAction = next;
+  }
+
+  playStrokeAnim(name, fullBody = false, timeScale = 1.38) {
+    if (fullBody) {
+      this.isFullBodyAnim = true;
+      this.fullBodyTimer = 0.56;
+      if (this.currentUpperAction) this.currentUpperAction.setEffectiveWeight(0);
+      this.playAnim(name, 0.05, timeScale);
+    } else {
+      this.isFullBodyAnim = false;
+      this.playUpperAnim(name, 0.05, timeScale);
+    }
+  }
+
+  // Real-time Right-Arm IK Pull during contact window so racket face tracks shuttlecock accurately!
+  applyRightArmIK() {
+    if (this.ikTimer <= 0 || !this.rightArmBone || !this.rightHandBone) return;
+    this.root.updateMatrixWorld(true);
+    const armPos = new THREE.Vector3();
+    const handPos = new THREE.Vector3();
+    this.rightArmBone.getWorldPosition(armPos);
+    this.rightHandBone.getWorldPosition(handPos);
+    const curDir = handPos.clone().sub(armPos).normalize();
+    const desiredDir = this.ikTargetWorld.clone().sub(armPos).normalize();
+    if (curDir.lengthSq() < 0.01 || desiredDir.lengthSq() < 0.01) return;
+
+    const blend = Math.min(1, this.ikTimer / 0.14) * 0.48;
+    const worldDeltaQ = new THREE.Quaternion().setFromUnitVectors(curDir, desiredDir);
+    const slerpedDelta = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), worldDeltaQ, blend);
+
+    const parentWorldQ = new THREE.Quaternion();
+    this.rightArmBone.parent.getWorldQuaternion(parentWorldQ);
+    const armWorldQ = new THREE.Quaternion();
+    this.rightArmBone.getWorldQuaternion(armWorldQ);
+    const newWorldQ = slerpedDelta.multiply(armWorldQ);
+    this.rightArmBone.quaternion.copy(parentWorldQ.invert().multiply(newWorldQ));
+  }
+
+  getRacketHeadWorldPos(fallback) {
+    if (!this.rightHandBone) return fallback.clone();
+    this.root.updateMatrixWorld(true);
+    const p = new THREE.Vector3(0, 48, 0);
+    this.rightHandBone.localToWorld(p);
+    return p.distanceTo(fallback) < 0.85 ? fallback.clone().lerp(p, 0.45) : fallback.clone();
+  }
+
   resetPos(x, z) {
     this.root.position.set(x, 0, z);
     this.root.rotation.y = this.teamSide < 0 ? 0 : Math.PI;
@@ -411,9 +511,13 @@ class AthleteActor {
     this.verticalVel = 0;
     this.isJumping = false;
     this.isSwinging = false;
+    this.isFullBodyAnim = false;
+    this.fullBodyTimer = 0;
+    this.ikTimer = 0;
     this.swingCooldown = 0;
     this.lungeTimer = 0;
     this.playAnim('ReadyIdle', 0.08);
+    this.playUpperAnim('ReadyIdle', 0.08, 1.0);
   }
 
   // Asymmetric volumetric Hitbox Trigger in front of athlete (prevents thin-racket tunneling at high shuttle speed!)
@@ -429,9 +533,20 @@ class AthleteActor {
 
   update(dt, soundBank, isMenuDemo = false) {
     if (this.swingCooldown > 0) this.swingCooldown -= dt;
+    if (this.ikTimer > 0) this.ikTimer -= dt;
+    if (this.fullBodyTimer > 0) {
+      this.fullBodyTimer -= dt;
+      if (this.fullBodyTimer <= 0) {
+        this.isFullBodyAnim = false;
+        this.playUpperAnim('ReadyIdle', 0.12, 1.0);
+      }
+    }
     if (this.swingTimer > 0) {
       this.swingTimer -= dt;
-      if (this.swingTimer <= 0) this.isSwinging = false;
+      if (this.swingTimer <= 0) {
+        this.isSwinging = false;
+        if (!this.isFullBodyAnim) this.playUpperAnim('ReadyIdle', 0.14, 1.0);
+      }
     }
 
     const stamFactor = this.stamina < 22 ? THREE.MathUtils.lerp(0.75, 1.0, this.stamina / 22) : 1.0;
@@ -477,7 +592,8 @@ class AthleteActor {
     if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 4.5 * dt);
     else this.stamina = Math.min(this.attrs.maxStamina, this.stamina + 14.5 * dt);
 
-    if (!this.isSwinging && !this.isJumping) {
+    // Layer 0 (Legs) ALWAYS keeps moving smoothly even while Upper Body swings racket (ZERO foot sliding!)
+    if (!this.isFullBodyAnim && !this.isJumping) {
       if (speedRatio < 0.14) {
         this.playAnim('ReadyIdle', 0.14, 1.0);
       } else {
@@ -492,6 +608,7 @@ class AthleteActor {
     }
 
     this.mixer.update(dt);
+    this.applyRightArmIK();
   }
 }
 
@@ -526,6 +643,8 @@ class BadmintonGame {
     this.isRallyActive = false;
     this.waitingPlayerServe = false;
     this.isMatchOver = false;
+    this.isPaused = false;
+    this.pendingImpacts = []; // Synchronized Animation-Event OnRacketHitBall queue!
     this.challengesLeft = 2;
     this.canChallenge = false;
     this.lastImpactPos = new THREE.Vector3();
@@ -969,7 +1088,13 @@ class BadmintonGame {
     };
     $('btn-ko-reset').onclick = () => { this.initKnockout(); this.renderKnockout(); };
 
-    $('btn-hud-menu').onclick = () => { this.sound.play('click'); this.showMenu(); };
+    $('btn-hud-pause').addEventListener('click', e => { e.stopPropagation(); this.sound.play('click'); this.togglePause(); });
+    $('btn-pause-resume').onclick = () => { this.sound.play('click'); this.setPaused(false); };
+    $('btn-pause-restart').onclick = () => { this.sound.play('click'); this.setPaused(false); this.startMatch(this.mode, this.difficulty, this.tourIdx); };
+    $('btn-pause-cam').onclick = () => { $('btn-hud-cam').click(); };
+    $('btn-pause-assist').onclick = () => { this.sound.play('click'); this.cycleMoveAssist(); };
+    $('btn-pause-sfx').onclick = () => { $('btn-toggle-sfx').click(); };
+    $('btn-pause-menu').onclick = () => { this.sound.play('click'); this.setPaused(false); this.showMenu(); };
     $('btn-hud-cam').onclick = () => {
       this.camPreset = (this.camPreset + 1) % 3;
       localStorage.setItem('bp_cam', this.camPreset);
@@ -1099,9 +1224,17 @@ class BadmintonGame {
     jZone.addEventListener('pointerup', endJoy);
     jZone.addEventListener('pointercancel', endJoy);
 
-    // Keyboard controls (Screen-relative WASD + Pure Badminton Shot Keys)
+    // Keyboard controls (Screen-relative WASD + Pure Badminton Shot Keys + ESC to Pause!)
     window.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
+      if (k === 'escape' && !e.repeat) {
+        if (!this.isMenuDemo && !this.isMatchOver && document.getElementById('hud-screen').classList.contains('active')) {
+          e.preventDefault();
+          this.togglePause();
+        }
+        return;
+      }
+      if (this.isPaused) return;
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       this.keys[k] = true;
       if (!document.getElementById('hud-screen').classList.contains('active')) return;
@@ -1113,6 +1246,19 @@ class BadmintonGame {
       if (k === 'i' || k === 'h' || k === '4') this.onPlayerCircularShot('Drive', e.shiftKey); // Drive / Shift+I = Dive Rescue
     });
     window.addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
+  }
+
+  setPaused(paused) {
+    if (this.isMenuDemo || this.isMatchOver) paused = false;
+    this.isPaused = paused;
+    const pEl = document.getElementById('pause-screen');
+    if (pEl) pEl.classList.toggle('active', this.isPaused);
+    if (!this.isPaused) this.lastTime = performance.now();
+    this.refreshSettingsUI();
+  }
+
+  togglePause() {
+    this.setPaused(!this.isPaused);
   }
 
   refreshSettingsUI() {
@@ -1129,8 +1275,14 @@ class BadmintonGame {
     const hudAssist = document.getElementById('btn-hud-assist');
     if (hudAssist) {
       hudAssist.classList.toggle('assist-on', this.footworkAssist > 0.05);
-      hudAssist.textContent = this.footworkAssist <= 0.05 ? 'ASSIST: OFF' : (this.footworkAssist > 0.85 ? 'ASSIST: MAX' : 'ASSIST: ON');
+      hudAssist.textContent = this.footworkAssist <= 0.05 ? 'ASSIST: OFF' : (this.footworkAssist > 0.80 ? 'ASSIST: MAX' : 'ASSIST: ON');
     }
+    const pCam = document.getElementById('btn-pause-cam');
+    if (pCam) pCam.textContent = `CAM: ${camNames[this.camPreset % 3]}`;
+    const pAss = document.getElementById('btn-pause-assist');
+    if (pAss) pAss.textContent = `ASSIST: ${assistText}`;
+    const pSfx = document.getElementById('btn-pause-sfx');
+    if (pSfx) pSfx.textContent = `ÂM THANH: ${this.sound.enabled ? 'BẬT' : 'TẮT'}`;
   }
 
   initKnockout() {
@@ -1195,6 +1347,8 @@ class BadmintonGame {
   }
 
   showMenu() {
+    this.isPaused = false;
+    this.pendingImpacts = [];
     document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active'));
     document.getElementById('hud-screen').classList.remove('active');
     document.getElementById('menu-screen').classList.add('active');
@@ -1258,6 +1412,8 @@ class BadmintonGame {
     this.mode = mode;
     this.difficulty = diff;
     this.tourIdx = tourIdx;
+    this.isPaused = false;
+    this.pendingImpacts = [];
     this.queuedShot = null;
     this.hitStopTimer = 0;
 
@@ -1358,6 +1514,7 @@ class BadmintonGame {
   prepareServe() {
     if (this.isMatchOver || this.isMenuDemo) return;
     this.isRallyActive = false;
+    this.pendingImpacts = [];
     this.isServeShotInFlight = false;
     this.canChallenge = false;
     this.hawkEyeActive = false;
@@ -1559,15 +1716,13 @@ class BadmintonGame {
     if (actor.swingCooldown > 0) return;
     const sPos = this.shuttlePos.clone();
 
-    // PURE BADMINTON AUTOMATIC POSITIONAL BACKHAND DETECTION:
-    // Right-handed athlete facing +Z (teamSide = -1): Left / Non-dominant side is sPos.x > actor.x!
-    // Facing -Z (teamSide = +1): Left / Non-dominant side is sPos.x < actor.x!
+    // EXACT CONTEXTUAL POSE SELECTION (Forehand vs Backhand + 3 Height Tiers: High >1.8m, Mid 0.8-1.8m, Low <0.8m)
     const leftOffset = (actor.teamSide < 0 ? 1 : -1) * (sPos.x - actor.root.position.x);
-    const isBackhand = leftOffset > 0.08;
+    const isBackhand = leftOffset > 0.0; // Left side of dominant right hand -> Backhand!
 
-    const nearNet = Math.abs(sPos.z) < 2.35;
-    const isHigh = sPos.y >= 1.82;
-    const isLow = sPos.y < 1.15;
+    const isHigh = sPos.y > 1.80;
+    const isLow = sPos.y < 0.80;
+    const nearNet = Math.abs(sPos.z) < 2.30;
 
     // Pure Badminton Sweet-Spot Timing & Balance Quality (0..1)
     const dist = Math.hypot(sPos.x - actor.root.position.x, sPos.z - actor.root.position.z);
@@ -1576,10 +1731,14 @@ class BadmintonGame {
 
     let shot = reqShot;
     let animName = 'ForehandOverhead';
+    let fullBody = false;
+    let impactDelay = 0.085; // Synchronized to peak racket contact frame of clip!
 
     if (shot === 'DiveRescue') {
       shot = 'Lift';
       animName = 'DiveRescue';
+      fullBody = true;
+      impactDelay = 0.075;
       this.triggerLunge(actor, sPos, 1.18);
       if (actor.isHuman) {
         this.showTimingFeedback('BAY NGƯỜI CỨU CẦU!', '#ffd65a');
@@ -1587,46 +1746,58 @@ class BadmintonGame {
         this.shakeAmp = 0.07;
       }
     } else if (shot === 'JumpSmash') {
-      // Pure Badminton realism: cannot do a full Forehand Jump Smash when trapped deep on Backhand left side!
-      if (sPos.y >= 1.65 && leftOffset <= 0.35) {
+      if (sPos.y >= 1.55 && leftOffset <= 0.35) {
         animName = 'JumpSmash';
+        fullBody = true;
+        impactDelay = 0.11;
         if (!actor.isJumping) { actor.isJumping = true; actor.verticalVel = 5.2; }
-        sPos.y = Math.max(sPos.y, 2.58);
       } else if (isHigh && isBackhand) {
         shot = 'Smash';
-        animName = 'BackhandClear'; // Authentic explosive Backhand Overhead Smash/Clear!
+        animName = 'BackhandClear';
+        impactDelay = 0.095;
       } else {
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        impactDelay = 0.08;
       }
     } else if (shot === 'Smash') {
       if (isHigh) {
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
+        impactDelay = 0.095;
       } else {
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        impactDelay = 0.08;
       }
     } else if (shot === 'NetShot' || shot === 'Drop') {
-      if (nearNet && sPos.y < 1.9) {
+      if (isLow || (nearNet && !isHigh)) {
         shot = 'NetShot';
         animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
+        impactDelay = 0.075;
         this.triggerLunge(actor, sPos, 1.0);
       } else if (isHigh) {
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
+        impactDelay = 0.09;
       } else {
-        animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
-        this.triggerLunge(actor, sPos, 0.98);
+        animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        impactDelay = 0.08;
       }
     } else if (shot === 'Clear' || shot === 'AttackClear' || shot === 'Lift') {
       if (isLow) {
         shot = 'Lift';
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
+        impactDelay = 0.08;
         this.triggerLunge(actor, sPos, 0.98);
-      } else {
+      } else if (isHigh) {
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
+        impactDelay = 0.095;
+      } else {
+        animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        impactDelay = 0.08;
       }
     } else {
-      animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+      animName = isLow ? (isBackhand ? 'BackhandNetDrop' : 'UnderhandLift') : (isBackhand ? 'BackhandDrive' : 'ForehandDrive');
+      impactDelay = 0.08;
     }
 
     if (actor.isHuman && !this.isMenuDemo && shot !== 'Lift') {
@@ -1640,11 +1811,31 @@ class BadmintonGame {
     targetPos.z += (Math.random() - 0.5) * scatter;
 
     actor.isSwinging = true;
-    actor.swingCooldown = 0.26;
-    actor.swingTimer = 0.38;
-    actor.playAnim(animName, 0.05, 1.32);
+    actor.swingCooldown = 0.28;
+    actor.swingTimer = 0.42;
+    actor.ikTargetWorld.copy(sPos);
+    actor.ikTimer = 0.20;
+    actor.playStrokeAnim(animName, fullBody, 1.38);
     actor.stamina = Math.max(0, actor.stamina - (shot === 'JumpSmash' ? 9 : (shot === 'Smash' ? 5 : 2.2)));
-    this.launchShuttle(sPos, targetPos, actor.teamSide, shot, actor, isBackhand, sweetSpot);
+
+    // Mark shuttle already claimed so opponent/double-hit can't interfere during the 85ms wind-up to exact racket contact!
+    this.shuttleLastTeam = actor.teamSide;
+    this.pendingImpacts.push({
+      delay: impactDelay,
+      actor,
+      shot,
+      targetPos: targetPos.clone(),
+      isBackhand,
+      sweetSpot
+    });
+  }
+
+  onRacketHitBall(imp) {
+    if (!this.isRallyActive && !this.isMenuDemo) return;
+    let contactPos = this.shuttlePos.clone();
+    if (imp.shot === 'JumpSmash') contactPos.y = Math.max(contactPos.y, 2.58);
+    contactPos = imp.actor.getRacketHeadWorldPos(contactPos);
+    this.launchShuttle(contactPos, imp.targetPos, imp.actor.teamSide, imp.shot, imp.actor, imp.isBackhand, imp.sweetSpot);
   }
 
   triggerLunge(actor, sPos, mult = 0.98) {
@@ -1780,7 +1971,13 @@ class BadmintonGame {
         }
       }
 
-      if (this.shuttlePos.y <= 0.025) {
+      // Keep shuttle hovering right at racket sweet-spot during the brief 80ms OnRacketHitBall wind-up so it cannot touch floor!
+    if (this.pendingImpacts.length > 0 && this.shuttlePos.y < 0.25) {
+      this.shuttlePos.y = 0.25;
+      this.shuttleVel.y = Math.max(0, this.shuttleVel.y);
+    }
+
+    if (this.shuttlePos.y <= 0.025) {
         this.shuttlePos.y = 0.025;
         this.shuttleInFlight = false;
         this.shuttleVel.set(0, 0, 0);
@@ -2012,8 +2209,26 @@ class BadmintonGame {
   }
 
   loop(now) {
+    if (this.isPaused) {
+      this.lastTime = now;
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame(t => this.loop(t));
+      return;
+    }
+
     let dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
+
+    // Fire synchronized OnRacketHitBall() impacts at peak racket contact frame!
+    for (let i = this.pendingImpacts.length - 1; i >= 0; i--) {
+      const imp = this.pendingImpacts[i];
+      imp.delay -= dt;
+      if (this.shuttleInFlight) imp.actor.ikTargetWorld.copy(this.shuttlePos);
+      if (imp.delay <= 0) {
+        this.pendingImpacts.splice(i, 1);
+        this.onRacketHitBall(imp);
+      }
+    }
 
     // Tactile Hitstop freeze (0.03-0.05s at 5% timeScale) on Smash / Jump Smash contact!
     if (this.hitStopTimer > 0) {
