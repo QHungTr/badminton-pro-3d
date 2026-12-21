@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="style.css?v=31" />
   <script type="importmap">
     {
       "imports": {
@@ -179,7 +179,34 @@
         <button class="btn gold-btn" id="btn-toggle-arena">SÂN: SUPER 1000 • ALL ENGLAND</button>
         <button class="btn primary" id="btn-toggle-replay">REPLAY PHA ĂN ĐIỂM: BẬT</button>
         <button class="btn primary" id="btn-toggle-assist">HỖ TRỢ DI CHUYỂN: TẮT (0%)</button>
-        <button class="btn dark" id="btn-toggle-sfx">ÂM THANH PURE BADMINTON: BẬT</button>
+        <button class="btn dark" id="btn-toggle-sfx">ÂM THANH TỔNG: BẬT</button>
+      </div>
+      <div class="audio-mixer-box">
+        <div class="mixer-title">BỘ TRỘN ÂM THANH (PURE BADMINTON HD)</div>
+        <label class="mixer-row">
+          <span>Âm lượng tổng</span>
+          <input type="range" id="vol-master" min="0" max="100" value="100" />
+          <b id="vol-master-val">100%</b>
+        </label>
+        <label class="mixer-row">
+          <span>Tiếng đánh cầu & vợt</span>
+          <input type="range" id="vol-hit" min="0" max="100" value="100" />
+          <b id="vol-hit-val">100%</b>
+        </label>
+        <label class="mixer-row">
+          <span>Tiếng giày, lưới & còi</span>
+          <input type="range" id="vol-court" min="0" max="100" value="85" />
+          <b id="vol-court-val">85%</b>
+        </label>
+        <label class="mixer-row">
+          <span>Khán đài & vỗ tay</span>
+          <input type="range" id="vol-crowd" min="0" max="100" value="75" />
+          <b id="vol-crowd-val">75%</b>
+        </label>
+        <div class="mixer-test-row">
+          <button class="btn primary small-btn" id="btn-test-smash">🔊 NGHE THỬ ĐẬP CẦU</button>
+          <button class="btn blue small-btn" id="btn-test-drop">🔊 NGHE THỬ BỎ NHỎ</button>
+        </div>
       </div>
       <p class="controls-help">
         <b>Cơ chế Pure Badminton:</b><br/>
@@ -331,6 +358,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=30"></script>
+  <script type="module" src="game.js?v=31"></script>
 </body>
 </html>

@@ -408,6 +408,10 @@ class SoundBank {
     this.noiseBuffer = null;
     this.buffers = {};
     this.enabled = (localStorage.getItem('bp_sfx') ?? '1') === '1';
+    this.volMaster = +(localStorage.getItem('bp_vol_master') ?? 100) / 100;
+    this.volHit = +(localStorage.getItem('bp_vol_hit') ?? 100) / 100;
+    this.volCourt = +(localStorage.getItem('bp_vol_court') ?? 85) / 100;
+    this.volCrowd = +(localStorage.getItem('bp_vol_crowd') ?? 75) / 100;
     this.lastSqueak = 0;
   }
   init() {
@@ -426,7 +430,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=6';
+    const V = '?v=31';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       smash: 'assets/audio/sfx_smash.wav' + V,
@@ -451,14 +455,17 @@ class SoundBank {
       }));
     } catch (e) { console.warn('Audio deferred:', e); }
   }
-  play(key, vol = 0.78, rate = 1.0, pan = 0) {
+  play(key, vol = 0.78, rate = 1.0, pan = 0, channel = 'hit') {
     if (!this.enabled || !this.ctx || !this.buffers[key]) return;
+    const chMul = channel === 'court' ? this.volCourt : (channel === 'crowd' ? this.volCrowd : (channel === 'ui' ? 0.85 : this.volHit));
+    const finalVol = vol * this.volMaster * chMul;
+    if (finalVol <= 0.004) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
     const src = this.ctx.createBufferSource();
     src.buffer = this.buffers[key];
     src.playbackRate.value = rate;
     const gain = this.ctx.createGain();
-    gain.gain.value = vol;
+    gain.gain.value = finalVol;
     if (this.ctx.createStereoPanner) {
       const panner = this.ctx.createStereoPanner();
       panner.pan.value = THREE.MathUtils.clamp(pan, -0.75, 0.75);
@@ -484,8 +491,10 @@ class SoundBank {
     flt.frequency.exponentialRampToValueAtTime(260, now + dur);
     flt.Q.setValueAtTime(2.0, now);
     const g = this.ctx.createGain();
+    const finalVol = 0.14 * speedFactor * this.volMaster * this.volHit;
+    if (finalVol <= 0.004) return;
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.14 * speedFactor, now + dur * 0.5);
+    g.gain.linearRampToValueAtTime(finalVol, now + dur * 0.5);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     src.connect(flt).connect(g).connect(this.ctx.destination);
     src.start(now); src.stop(now + dur + 0.01);
@@ -543,9 +552,13 @@ class SoundBank {
     else if (shot === 'Drive' || shot === 'AttackClear') { key = isBackhand ? 'backhand' : 'drive'; vol = 0.80; }
     else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { key = 'drop'; vol = 0.68; }
     else if (isBackhand) { key = 'backhand'; vol = 0.76; }
-    if (this.buffers[key]) this.play(key, vol * demoMul, pitchBase, pan);
-    // Always layer crisp zero-latency Web Audio string-pop synth!
-    this.playSynthRacketHit(shot, sweetSpot, pan, demoMul * (this.buffers[key] ? 0.45 : 1.0));
+    if (this.buffers[key]) {
+      // Play REAL recorded HD indoor badminton acoustic WAV cleanly (NO synthetic triangle beep!)
+      this.play(key, vol * demoMul, pitchBase, pan, 'hit');
+    } else {
+      // Fallback synth only while WAV is still downloading
+      this.playSynthRacketHit(shot, sweetSpot, pan, demoMul * this.volMaster * this.volHit);
+    }
   }
   playRefereeWhistle(type = 'FAULT') {
     if (!this.enabled) return;
@@ -569,9 +582,11 @@ class SoundBank {
     lfoGain.gain.setValueAtTime(85, now);
     lfo.connect(lfoGain).connect(carrier.frequency);
     const g = this.ctx.createGain();
+    const wVol = 0.24 * this.volMaster * this.volCourt;
+    if (wVol <= 0.004) return;
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.24, now + 0.02);
-    g.gain.setValueAtTime(0.24, now + dur - 0.04);
+    g.gain.linearRampToValueAtTime(wVol, now + 0.02);
+    g.gain.setValueAtTime(wVol, now + dur - 0.04);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     carrier.connect(g).connect(this.ctx.destination);
     carrier.start(now); lfo.start(now);
@@ -590,8 +605,10 @@ class SoundBank {
     const rFlt = this.ctx.createBiquadFilter();
     rFlt.type = 'bandpass'; rFlt.frequency.setValueAtTime(650, now); rFlt.Q.setValueAtTime(0.7, now);
     const rGain = this.ctx.createGain();
+    const cMul = this.volMaster * this.volCrowd;
+    if (cMul <= 0.004) return;
     rGain.gain.setValueAtTime(0.001, now);
-    rGain.gain.linearRampToValueAtTime(intensity === 'BIG_POINT' ? 0.24 : 0.13, now + 0.22);
+    rGain.gain.linearRampToValueAtTime((intensity === 'BIG_POINT' ? 0.24 : 0.13) * cMul, now + 0.22);
     rGain.gain.exponentialRampToValueAtTime(0.001, now + totalDur);
     roar.connect(rFlt).connect(rGain).connect(this.ctx.destination);
     roar.start(now); roar.stop(now + totalDur);
@@ -604,7 +621,7 @@ class SoundBank {
       const cFlt = this.ctx.createBiquadFilter();
       cFlt.type = 'bandpass'; cFlt.frequency.setValueAtTime(900 + Math.random() * 1300, t0); cFlt.Q.setValueAtTime(1.8, t0);
       const cGain = this.ctx.createGain();
-      const v = (0.06 + Math.random() * 0.09) * (1 - delay / totalDur);
+      const v = (0.06 + Math.random() * 0.09) * (1 - delay / totalDur) * cMul;
       cGain.gain.setValueAtTime(0.001, t0);
       cGain.gain.linearRampToValueAtTime(v, t0 + 0.004);
       cGain.gain.exponentialRampToValueAtTime(0.001, t0 + len);
@@ -617,7 +634,7 @@ class SoundBank {
     if (now - this.lastSqueak < 380) return;
     this.lastSqueak = now;
     const pan = THREE.MathUtils.clamp(-worldX / 3.8, -0.6, 0.6);
-    this.play('squeak', isMenuDemo ? 0.10 : 0.28, 0.92 + Math.random() * 0.16, pan);
+    this.play('squeak', isMenuDemo ? 0.10 : 0.28, 0.92 + Math.random() * 0.16, pan, 'court');
   }
 }
 
@@ -2541,6 +2558,24 @@ class BadmintonGame {
       localStorage.setItem('bp_sfx', this.sound.enabled ? '1' : '0');
       this.refreshSettingsUI();
     };
+    const bindSlider = (id, valId, prop, storeKey) => {
+      const el = $(id), vl = $(valId);
+      if (!el) return;
+      el.value = Math.round(this.sound[prop] * 100);
+      if (vl) vl.textContent = `${el.value}%`;
+      el.addEventListener('input', () => {
+        const pct = +el.value;
+        this.sound[prop] = pct / 100;
+        localStorage.setItem(storeKey, pct);
+        if (vl) vl.textContent = `${pct}%`;
+      });
+    };
+    bindSlider('vol-master', 'vol-master-val', 'volMaster', 'bp_vol_master');
+    bindSlider('vol-hit', 'vol-hit-val', 'volHit', 'bp_vol_hit');
+    bindSlider('vol-court', 'vol-court-val', 'volCourt', 'bp_vol_court');
+    bindSlider('vol-crowd', 'vol-crowd-val', 'volCrowd', 'bp_vol_crowd');
+    if ($('btn-test-smash')) $('btn-test-smash').onclick = () => { this.sound.init(); this.sound.playHit('JumpSmash', false, 0, 1.0, false); };
+    if ($('btn-test-drop')) $('btn-test-drop').onclick = () => { this.sound.init(); this.sound.playHit('Drop', false, 0, 1.0, false); };
 
     // SLEEK CIRCULAR BADMINTON 27 ACTION BUTTONS (Zero-Lag Tap <120ms + Dynamic Charge Gauge on Hold!)
     const dragHint = $('drag-gesture-hint');
@@ -2744,7 +2779,12 @@ class BadmintonGame {
     if (repBtn) repBtn.textContent = `REPLAY PHA ĂN ĐIỂM: ${this.pointReplayEnabled ? 'BẬT' : 'TẮT'}`;
     const assistText = this.footworkAssist <= 0.05 ? 'TẮT (0%)' : (this.footworkAssist > 0.85 ? 'MẠNH (95%)' : 'VỪA (68%)');
     document.getElementById('btn-toggle-assist').textContent = `HỖ TRỢ DI CHUYỂN: ${assistText}`;
-    document.getElementById('btn-toggle-sfx').textContent = 'ÂM THANH PURE BADMINTON: ' + (this.sound.enabled ? 'BẬT' : 'TẮT');
+    document.getElementById('btn-toggle-sfx').textContent = 'ÂM THANH TỔNG: ' + (this.sound.enabled ? 'BẬT' : 'TẮT');
+    [['vol-master','vol-master-val','volMaster'],['vol-hit','vol-hit-val','volHit'],['vol-court','vol-court-val','volCourt'],['vol-crowd','vol-crowd-val','volCrowd']].forEach(([id, vid, prop]) => {
+      const el = document.getElementById(id), vl = document.getElementById(vid);
+      if (el) el.value = Math.round(this.sound[prop] * 100);
+      if (vl) vl.textContent = `${Math.round(this.sound[prop] * 100)}%`;
+    });
     const hudAssist = document.getElementById('btn-hud-assist');
     if (hudAssist) {
       hudAssist.classList.toggle('assist-on', this.footworkAssist > 0.05);
@@ -3813,14 +3853,14 @@ class BadmintonGame {
             this.netResolvedThisStroke = true;
             this.shuttlePos.z = hitSideSign * 0.05;
             this.shuttleVel.set(this.shuttleVel.x * 0.08, -1.25, -hitSideSign * 0.12);
-            this.sound.play('net', this.isMenuDemo ? 0.22 : 0.88);
+            this.sound.play('net', this.isMenuDemo ? 0.22 : 0.88, 1.0, 0, 'court');
           } else if (this.shuttlePos.y <= netH + 0.035) {
             // White top net cord tape (1.48m - 1.58m): 62% lucky tumble over if moving up/flat fast!
             this.touchedNet = true;
             this.netResolvedThisStroke = true;
             const fastFlat = (this.shuttleVel.y > -1.0 || Math.abs(this.shuttleVel.z) > 4.5);
             const luckyRollOver = Math.random() < (fastFlat ? 0.62 : 0.38);
-            this.sound.play('net', this.isMenuDemo ? 0.18 : 0.78);
+            this.sound.play('net', this.isMenuDemo ? 0.18 : 0.78, 1.0, 0, 'court');
             if (luckyRollOver) {
               this.shuttlePos.z = -hitSideSign * 0.05;
               this.shuttlePos.y = netH + 0.04;

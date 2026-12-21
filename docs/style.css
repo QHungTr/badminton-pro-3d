@@ -239,6 +239,63 @@ html, body {
 .athlete-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .controls-help { margin-top: 12px; font-size: 12.5px; line-height: 1.55; color: #c7d6ea; text-align: left; }
 
+/* FULL 4-CHANNEL AUDIO MIXER IN SETTINGS */
+.audio-mixer-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(12, 22, 40, 0.82);
+  border: 1px solid rgba(53, 245, 198, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mixer-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #35f5c6;
+  letter-spacing: 0.4px;
+  margin-bottom: 2px;
+}
+.mixer-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 42px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2eeff;
+}
+.mixer-row b { text-align: right; color: #ffd65a; font-size: 12px; font-weight: 700; }
+.mixer-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  outline: none;
+  cursor: pointer;
+}
+.mixer-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #35f5c6;
+  border: 2px solid #08101f;
+  box-shadow: 0 0 8px rgba(53, 245, 198, 0.7);
+  cursor: pointer;
+}
+.mixer-test-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+.small-btn { padding: 8px 10px; font-size: 12px; }
+
 .bracket-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .bracket-col { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px; }
 .bracket-col h3 { font-size: 12px; color: #ffd65a; margin-bottom: 8px; text-align: center; }
