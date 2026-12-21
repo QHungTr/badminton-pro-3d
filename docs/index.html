@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=35" />
+  <link rel="stylesheet" href="style.css?v=36" />
   <script type="importmap">
     {
       "imports": {
@@ -63,6 +63,10 @@
         <button class="mode-card sky" id="btn-doubles">
           <span class="mc-title">ĐÁNH ĐÔI 2v2</span>
           <span class="mc-sub">Phối hợp đồng đội • Biên đôi</span>
+        </button>
+        <button class="mode-card cyan-multi full-span" id="btn-social">
+          <span class="mc-title">👥 KẾT BẠN • MULTI & CO-OP (1v1 / 2v2) <span id="menu-friend-badge" class="notif-badge" style="display:none;">0</span></span>
+          <span class="mc-sub">Add Friend bằng mã BP-XXXX • Mời đánh 1v1 đối kháng hoặc Co-op 2v2 cùng đội</span>
         </button>
         <button class="mode-card gold" id="btn-knockout">
           <span class="mc-title">GIẢI LOẠI TRỰC TIẾP</span>
@@ -145,6 +149,74 @@
         <button class="mode-card emerald" data-train="NetPrecision"><span class="mc-title">BỎ NHỎ & GÀI LƯỚI</span><span class="mc-sub">Cắt cầu & gài sát mép lưới</span></button>
         <button class="mode-card sky" data-train="DefenseSurvival"><span class="mc-title">PHÒNG THỦ CỨU ĐẬP</span><span class="mc-sub">Đỡ smash liên tiếp & tạt phản công</span></button>
         <button class="mode-card violet" data-train="BackhandMastery"><span class="mc-title">XỬ LÝ ÉP TRÁI (BACKHAND)</span><span class="mc-sub">AI ép sang góc trái → Tự động đánh trái tay</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FRIENDS & MULTIPLAYER / CO-OP (1v1 & 2v2) MODAL -->
+  <div id="social-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box wide social-box">
+      <div class="modal-head">
+        <h2>👥 KẾT BẠN • MULTIPLAYER & CO-OP</h2>
+        <span class="net-pill" id="social-net-status">🟡 Đang kết nối P2P...</span>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
+      </div>
+
+      <!-- My Friend ID & Nickname -->
+      <div class="my-profile-bar">
+        <div class="my-id-box">
+          <span class="mp-lbl">MÃ KẾT BẠN CỦA BẠN:</span>
+          <b id="my-friend-id" class="my-id-code">BP-0000</b>
+          <button class="btn-mini cyan" id="btn-copy-id">📋 SAO CHÉP</button>
+        </div>
+        <div class="my-name-box">
+          <input type="text" id="my-nickname-input" class="social-input" maxlength="18" placeholder="Tên hiển thị..." />
+          <button class="btn-mini green" id="btn-save-name">LƯU TÊN</button>
+        </div>
+      </div>
+
+      <!-- Add Friend Input Bar -->
+      <div class="add-friend-bar">
+        <input type="text" id="input-friend-code" class="social-input" maxlength="10" placeholder="Nhập mã bạn bè (VD: BP-4821)..." />
+        <input type="text" id="input-friend-note" class="social-input short" maxlength="18" placeholder="Tên gợi nhớ (tuỳ chọn)" />
+        <button class="btn primary small-btn" id="btn-add-friend">➕ KẾT BẠN</button>
+      </div>
+
+      <!-- Incoming Friend Requests & Match Invites -->
+      <div id="friend-requests-list" class="social-list" style="display:none;"></div>
+
+      <div class="social-split">
+        <!-- Left: Friends List -->
+        <div class="social-col">
+          <div class="social-col-title">DANH SÁCH BẠN BÈ</div>
+          <div id="friends-list" class="social-list scroll-list"></div>
+        </div>
+
+        <!-- Right: Multiplayer / Co-op 1v1 & 2v2 Room -->
+        <div class="social-col">
+          <div class="social-col-title">PHÒNG MULTIPLAYER & CO-OP</div>
+          <div id="room-create-panel" class="room-create-panel">
+            <div class="room-btn-grid">
+              <button class="btn blue small-btn" id="btn-room-1v1">⚔ TẠO PHÒNG 1v1</button>
+              <button class="btn primary small-btn" id="btn-room-coop">🤝 TẠO CO-OP 2v2</button>
+              <button class="btn gold-btn small-btn full-span" id="btn-room-2v2">🏆 TẠO PHÒNG 2v2 (4 NGƯỜI)</button>
+            </div>
+            <div class="join-room-row">
+              <input type="text" id="input-room-code" class="social-input" maxlength="10" placeholder="Nhập mã phòng (RM-XXXX)..." />
+              <button class="btn orange small-btn" id="btn-join-room">VÀO PHÒNG</button>
+            </div>
+          </div>
+
+          <div id="active-room-panel" class="active-room-panel" style="display:none;">
+            <div class="room-head-bar">
+              <b id="room-code-display">RM-0000</b>
+              <button class="btn-mini cyan" id="btn-copy-room">📋 MÃ PHÒNG</button>
+              <button class="btn-mini red" id="btn-leave-room">RỜI PHÒNG</button>
+            </div>
+            <div id="room-slots-view" class="room-slots-grid"></div>
+            <button class="btn primary full-span" id="btn-room-start">▶ BẮT ĐẦU TRẬN ĐẤU</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -293,6 +365,7 @@
       <div id="power-zone-lbl" class="power-zone-lbl">CHUẨN</div>
     </div>
     <div id="timing-ring" class="timing-ring" style="display:none;"></div>
+    <div id="bh-indicator" class="bh-indicator" style="display:none;">⚡ TRÁI TAY (BACKHAND)</div>
 
     <!-- Left Virtual Touch Joystick -->
     <div id="joystick-zone" class="joystick-zone">
@@ -358,6 +431,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=35"></script>></script>
+  <script type="module" src="game.js?v=36"></script>></script>
 </body>
 </html>

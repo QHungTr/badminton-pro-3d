@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { SocialMultiManager } from './social.js?v=36';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -430,7 +431,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=34';
+    const V = '?v=36';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -1434,12 +1435,12 @@ class AthleteActor {
     if (this.isSwinging || !shuttleWorldPos) return;
     this._vLocalBall.copy(shuttleWorldPos);
     this.root.worldToLocal(this._vLocalBall);
-    const isHigh = shuttleWorldPos.y > 1.75;
-    const useBackhand = this._vLocalBall.x > (isHigh ? 0.42 : 0.16);
+    const isHigh = shuttleWorldPos.y > 1.65;
+    const useBackhand = this._vLocalBall.x > (isHigh ? 0.14 : 0.06);
     this.setGrip(useBackhand ? 'backhand' : 'forehand');
   }
 
-  // Natural Body Turn (±35°) & Spine1 Twist (±18°) toward shot target!
+  // Natural Body Turn (±35°) + Authentic Pro Backhand Shoulder Pivot (-46°) & Spine1 Twist!
   faceShotDirection(targetLandingPos, isBackhand) {
     const dx = targetLandingPos.x - this.root.position.x;
     const dz = targetLandingPos.z - this.root.position.z;
@@ -1449,9 +1450,9 @@ class AthleteActor {
     while (diff < -Math.PI) diff += Math.PI * 2;
     const maxTurn = THREE.MathUtils.degToRad(35);
     const clamped = THREE.MathUtils.clamp(diff, -maxTurn, maxTurn);
-    const bhBias = isBackhand ? THREE.MathUtils.degToRad(-14) : THREE.MathUtils.degToRad(8);
+    const bhBias = isBackhand ? THREE.MathUtils.degToRad(-46) : THREE.MathUtils.degToRad(10);
     this.targetBodyRotY = this.baseRotY + clamped + bhBias;
-    this.targetSpineTwistY = clamped * 0.5;
+    this.targetSpineTwistY = isBackhand ? THREE.MathUtils.degToRad(-20) : clamped * 0.5;
   }
 
   resetBodyOrientation(shuttlePos) {
@@ -1649,8 +1650,13 @@ class AthleteActor {
       return { canHit: false, resolvedShot: requestedShot, localOffset: lp };
     }
     let finalShot = requestedShot;
-    if ((requestedShot === 'Smash' || requestedShot === 'JumpSmash') && shuttleWorldPos.y < 1.65) {
-      finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
+    if (requestedShot === 'Smash' || requestedShot === 'JumpSmash') {
+      // Allow true Backhand Smash cleanly down to y >= 1.45m (shoulder-head height!)
+      const isLeftBH = lp.x > 0.14;
+      const minSmashY = isLeftBH ? 1.45 : 1.62;
+      if (shuttleWorldPos.y < minSmashY) {
+        finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
+      }
     }
     return { canHit: true, resolvedShot: finalShot, localOffset: lp };
   }
@@ -1836,6 +1842,11 @@ class BadmintonGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.sound = new SoundBank();
+    this.social = new SocialMultiManager(this);
+    this.isOnlineMatch = false;
+    this.onlineIsHost = false;
+    this.onlineSlot = 0;
+    this.lastStrokeDebug = null;
     this.assets = {};
     this.athletes = [];
     this.human = null;
@@ -2149,7 +2160,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=35';
+    const V = '?v=36';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -2498,7 +2509,57 @@ class BadmintonGame {
 
     $('btn-singles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Singles'; $('diff-title').textContent = 'ĐẤU NHANH 1v1 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
     $('btn-doubles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Doubles'; $('diff-title').textContent = 'ĐÁNH ĐÔI 2v2 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
+    $('btn-social').onclick = () => { this.sound.play('click'); this.social.renderUI(); this.social.pingAllFriends(); showOnly('social-screen'); };
     $('btn-knockout').onclick = () => { this.sound.play('click'); if (!this.koBracket) this.initKnockout(); this.renderKnockout(); showOnly('knockout-screen'); };
+
+    // Friends / Add Friend / Multi 1v1 & Co-op 2v2 UI wiring
+    if ($('btn-copy-id')) $('btn-copy-id').onclick = () => {
+      this.sound.play('click');
+      navigator.clipboard?.writeText(this.social.myId).catch(() => {});
+      this.showToast(`Đã sao chép mã kết bạn: ${this.social.myId}`);
+    };
+    if ($('btn-save-name')) $('btn-save-name').onclick = () => {
+      this.sound.play('click');
+      this.social.setMyName($('my-nickname-input')?.value || '');
+      this.showToast(`Đã lưu tên hiển thị: ${this.social.myName}`);
+    };
+    if ($('btn-add-friend')) $('btn-add-friend').onclick = () => {
+      this.sound.play('click');
+      const code = $('input-friend-code')?.value || '';
+      const note = $('input-friend-note')?.value || '';
+      const res = this.social.addFriend(code, note);
+      if (res.ok) {
+        if ($('input-friend-code')) $('input-friend-code').value = '';
+        if ($('input-friend-note')) $('input-friend-note').value = '';
+      }
+    };
+    if ($('btn-room-1v1')) $('btn-room-1v1').onclick = () => { this.sound.play('click'); this.social.createRoom('1v1'); };
+    if ($('btn-room-coop')) $('btn-room-coop').onclick = () => { this.sound.play('click'); this.social.createRoom('coop2v2'); };
+    if ($('btn-room-2v2')) $('btn-room-2v2').onclick = () => { this.sound.play('click'); this.social.createRoom('pvp2v2'); };
+    if ($('btn-join-room')) $('btn-join-room').onclick = () => {
+      this.sound.play('click');
+      this.social.joinRoom($('input-room-code')?.value || '');
+    };
+    if ($('btn-copy-room')) $('btn-copy-room').onclick = () => {
+      if (!this.social.room) return;
+      this.sound.play('click');
+      navigator.clipboard?.writeText(this.social.room.code).catch(() => {});
+      this.showToast(`Đã sao chép mã phòng: ${this.social.room.code}`);
+    };
+    if ($('btn-leave-room')) $('btn-leave-room').onclick = () => { this.sound.play('click'); this.social.leaveRoom(); };
+    if ($('btn-room-start')) $('btn-room-start').onclick = () => { this.sound.play('click'); this.social.startNetMatch(); };
+    // Delegated clicks for Friend Requests, Invites & Friend List actions
+    if ($('social-screen')) $('social-screen').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.acceptReq) { this.sound.play('click'); this.social.acceptFriendRequest(btn.dataset.acceptReq); }
+      else if (btn.dataset.rejectReq) { this.sound.play('click'); this.social.rejectFriendRequest(btn.dataset.rejectReq); }
+      else if (btn.dataset.invPvp) { this.sound.play('click'); this.social.inviteFriend(btn.dataset.invPvp, '1v1'); }
+      else if (btn.dataset.invCoop) { this.sound.play('click'); this.social.inviteFriend(btn.dataset.invCoop, 'coop2v2'); }
+      else if (btn.dataset.resendReq) { this.sound.play('click'); this.social.addFriend(btn.dataset.resendReq); }
+      else if (btn.dataset.delFriend) { this.sound.play('click'); this.social.removeFriend(btn.dataset.delFriend); }
+      else if (btn.dataset.joinInvite) { this.sound.play('click'); this.social.joinRoom(btn.dataset.joinInvite, btn.dataset.host || null); }
+    });
     $('btn-career').onclick = () => { this.sound.play('click'); this.renderCareer(); showOnly('career-screen'); };
     $('btn-training').onclick = () => { this.sound.play('click'); showOnly('training-screen'); };
     $('btn-shop').onclick = () => { this.sound.play('click'); this.renderShop(); showOnly('shop-screen'); };
@@ -2716,6 +2777,7 @@ class BadmintonGame {
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearAllKeys(); });
 
     window.addEventListener('keydown', e => {
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
       const code = e.code;
       if (code === 'Escape' && !e.repeat) {
         if (!this.isMenuDemo && !this.isMatchOver && document.getElementById('hud-screen').classList.contains('active')) {
@@ -2978,6 +3040,9 @@ class BadmintonGame {
   }
 
   startMatch(mode, diff, tourIdx) {
+    this.isOnlineMatch = false;
+    this.onlineIsHost = false;
+    this.onlineSlot = 0;
     this.isMenuDemo = false;
     this.mode = mode;
     this.difficulty = diff;
@@ -3064,6 +3129,88 @@ class BadmintonGame {
     else {
       this.showUmpireCall('0 - 0, LOVE ALL • PLAY!');
       this.prepareServe();
+    }
+  }
+
+  // ---- ONLINE MULTIPLAYER (1v1 PvP) & CO-OP (2v2 CÙNG ĐỘI VS AI / 4 NGƯỜI) ----
+  startOnlineMatch(room, mySlot, isHost) {
+    const isDoubles = room.mode !== '1v1';
+    this.startMatch(isDoubles ? 'Doubles' : 'Singles', this.defaultDifficulty, 0);
+    this.isOnlineMatch = true;
+    this.onlineIsHost = isHost;
+    this.onlineSlot = mySlot;
+    this.onlineRoom = room;
+    if (!isHost) {
+      // Guest never runs local duplicate serve or slows movement; Host owns serve & rally physics!
+      this.waitingPlayerServe = false;
+      this.waitingPartnerServe = false;
+    }
+    // Mark human-controlled remote slots so Host AI does not overwrite them
+    room.slots.forEach(s => {
+      const act = this._getActorBySlot(s.slot);
+      if (act && s.id && !s.isAI) {
+        act.isRemoteHuman = (s.slot !== 0);
+      }
+    });
+    const oppNames = room.slots.filter(s => s.team > 0 && s.id).map(s => s.name);
+    const lblOpp = document.getElementById('label-opp');
+    if (lblOpp) lblOpp.textContent = oppNames.length ? oppNames.join('/').slice(0, 12).toUpperCase() : (room.mode === 'coop2v2' ? 'BWF AI 2v2' : 'ĐỐI THỦ');
+    const tag = room.mode === 'coop2v2' ? '🤝 CO-OP 2v2 ONLINE' : (isDoubles ? '🏆 ĐÁNH ĐÔI 2v2 ONLINE' : '⚔ ĐẤU 1v1 ONLINE');
+    this.showBanner(`${tag} • PHÒNG ${room.code}`, '#4ee6ff');
+  }
+
+  _getActorBySlot(slot) {
+    if (slot === 0) return this.human;
+    if (slot === 1) return this.partnerActor;
+    if (slot === 2) return this.opp1;
+    if (slot === 3) return this.opp2;
+    return null;
+  }
+
+  handleRemoteShotCommand(slot, cmd) {
+    if (!this.isOnlineMatch || !this.onlineIsHost) return;
+    const actor = this._getActorBySlot(slot);
+    if (!actor || !this.isRallyActive || !this.shuttleInFlight) return;
+    if (this.shuttleLastTeam === actor.teamSide) return;
+    let shotType = cmd.baseBtn || 'Clear';
+    if (cmd.baseBtn === 'Smash') shotType = cmd.isDragUp ? 'JumpSmash' : 'Smash';
+    else if (cmd.baseBtn === 'Clear') shotType = cmd.isDragUp ? 'AttackClear' : 'Clear';
+    else if (cmd.baseBtn === 'Drop') shotType = cmd.isDragUp ? 'NetShot' : 'Drop';
+    else if (cmd.baseBtn === 'Drive') shotType = cmd.isDragUp ? 'DiveRescue' : 'Drive';
+    const hitChk = actor.checkPreciseHitbox(this.shuttlePos, shotType, 1.25);
+    if (!hitChk.canHit) return;
+    const oppSide = -actor.teamSide;
+    const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.28;
+    const tx = -(cmd.aimX || 0) * hw * (actor.teamSide < 0 ? 1 : -1);
+    let tz = 5.65;
+    if (hitChk.resolvedShot === 'NetShot') tz = 1.0;
+    else if (hitChk.resolvedShot === 'Drop') tz = 1.68;
+    else if (hitChk.resolvedShot === 'JumpSmash') tz = 3.4;
+    else if (hitChk.resolvedShot === 'Smash') tz = 4.1;
+    else if (hitChk.resolvedShot === 'Drive') tz = 4.65;
+    this.executeStroke(actor, hitChk.resolvedShot, new THREE.Vector3(tx, 0, tz * oppSide), cmd.powerResult || null);
+  }
+
+  applyOnlineSnapshot(snap) {
+    if (!this.isOnlineMatch || this.onlineIsHost || !snap) return;
+    this.isRallyActive = !!snap.r;
+    this.shuttleInFlight = !!snap.f;
+    this.shuttlePos.set(snap.sp[0], snap.sp[1], snap.sp[2]);
+    this.shuttleVel.set(snap.sv[0], snap.sv[1], snap.sv[2]);
+    this.shuttleObj.position.copy(this.shuttlePos);
+    if (snap.sc && (this.playerScore !== snap.sc[0] || this.oppScore !== snap.sc[1])) {
+      this.playerScore = snap.sc[0]; this.oppScore = snap.sc[1];
+      this.playerSets = snap.sc[2]; this.oppSets = snap.sc[3];
+      this.servingTeam = snap.sc[4];
+      this.refreshScoreboard();
+    }
+    if (snap.a) {
+      snap.a.forEach((st, i) => {
+        const act = this.athletes[i];
+        if (!act) return;
+        act.root.position.lerp(this._tmpProj.set(st[0], st[1], st[2]), 0.45);
+        act.root.rotation.y = THREE.MathUtils.lerp(act.root.rotation.y, st[3], 0.45);
+      });
     }
   }
 
@@ -3331,6 +3478,11 @@ class BadmintonGame {
   // Handle 4 Authentic Badminton Circular Strokes + Dynamic Shot Power Gauge result!
   onPlayerCircularShot(baseBtn, isDragUp, powerResult = null) {
     if (!this.human || this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive) return;
+    if (this.isOnlineMatch && !this.onlineIsHost) {
+      const stick = this.getScreenStick();
+      this.social.sendGuestInput(-stick.x, stick.y, { baseBtn, isDragUp, aimX: stick.x, powerResult });
+      return;
+    }
 
     if (this.waitingPlayerServe) {
       const doubles = this.mode === 'Doubles';
@@ -3484,16 +3636,15 @@ class BadmintonGame {
     if (actor.swingCooldown > 0) return;
     const sPos = this.shuttlePos.clone();
 
-    // FIXED AUTHENTIC BADMINTON BACKHAND LOGIC (Around-the-Head Forehand vs True Backhand!):
+    // AUTHENTIC RESPONSIVE BADMINTON BACKHAND LOGIC (Works cleanly for Clear, Smash, Drop, Net, Drive, Lift!):
     // In Three.js (-X = Right/Forehand, +X = Left/Backhand for player):
-    //   • Overhead / High shots (y > 1.75m or Smash): Around-the-head FOREHAND covers up to 0.42m left!
-    //     True Backhand ONLY triggers when shuttle is deeply pushed to the left (> 0.42m)!
-    //   • Mid / Low shots (y <= 1.75m): Forehand covers center torso; Backhand triggers when > 0.16m left!
+    //   • High / Overhead shots (y > 1.65m): Backhand triggers cleanly when shuttle is > 0.14m on left side!
+    //   • Mid / Low shots (y <= 1.65m): Backhand triggers cleanly when shuttle is > 0.06m on left side!
     const leftOffset = (actor.teamSide < 0 ? 1 : -1) * (sPos.x - actor.root.position.x);
-    const isHigh = sPos.y > 1.75;
-    const isLow = sPos.y < 0.82;
-    const nearNet = Math.abs(sPos.z) < 2.30;
-    const bhThreshold = (isHigh || reqShot === 'Smash' || reqShot === 'JumpSmash') ? 0.42 : 0.16;
+    const isHigh = sPos.y > 1.65;
+    const isLow = sPos.y < 0.85;
+    const nearNet = Math.abs(sPos.z) < 2.35;
+    const bhThreshold = isHigh ? 0.14 : 0.06;
     const isBackhand = leftOffset > bhThreshold;
 
     // Pure Badminton Sweet-Spot Timing & Balance Quality (0..1)
@@ -3504,6 +3655,7 @@ class BadmintonGame {
     let shot = reqShot;
     let animName = 'ForehandOverhead';
     let fullBody = false;
+    let animSpeed = 1.48;
     let impactDelay = 0.085; // Synchronized to peak racket contact frame of clip!
     let stamCost = 3.2;
     let blockedJumpByStamina = false;
@@ -3514,7 +3666,7 @@ class BadmintonGame {
         animName = 'DiveRescue';
         fullBody = true;
         impactDelay = 0.075;
-        stamCost = 22.0; // Heavy stamina drain for full-court Dive Rescue!
+        stamCost = 22.0;
         this.triggerLunge(actor, sPos, 1.18);
         if (actor.isHuman) {
           this.showTimingFeedback('BAY NGƯỜI CỨU CẦU! (-22 STAMINA)', '#ffd65a');
@@ -3528,21 +3680,24 @@ class BadmintonGame {
         if (actor.isHuman) this.showTimingFeedback('CẠN THỂ LỰC • KHÔNG THỂ BAY CỨU!', '#ff5c4d');
       }
     } else if (shot === 'JumpSmash') {
-      if (sPos.y >= 1.55 && leftOffset <= 0.42 && actor.stamina >= 18) {
+      if (sPos.y >= 1.55 && !isBackhand && actor.stamina >= 18) {
         animName = 'JumpSmash';
         fullBody = true;
         impactDelay = 0.10;
-        stamCost = 18.0; // Heavy stamina cost prevents infinite Jump Smash spamming!
+        stamCost = 18.0;
         if (!actor.isJumping) { actor.isJumping = true; actor.verticalVel = 5.2; }
-      } else if (sPos.y >= 1.55 && leftOffset <= 0.42 && actor.stamina < 18) {
+      } else if (isBackhand && sPos.y >= 1.45) {
+        // Authentic Pro Backhand Smash (steep snap down with backhand pivot!)
+        shot = 'Smash';
+        animName = 'BackhandClear';
+        fullBody = actor.vel.length() < 2.2;
+        animSpeed = 1.72;
+        impactDelay = 0.085;
+        stamCost = 11.0;
+      } else if (sPos.y >= 1.55 && !isBackhand && actor.stamina < 18) {
         blockedJumpByStamina = true;
         shot = 'Smash';
         animName = 'ForehandOverhead';
-        impactDelay = 0.09;
-        stamCost = 9.5;
-      } else if (isHigh && isBackhand) {
-        shot = 'Smash';
-        animName = 'BackhandClear';
         impactDelay = 0.09;
         stamCost = 9.5;
       } else {
@@ -3552,8 +3707,16 @@ class BadmintonGame {
         stamCost = 4.2;
       }
     } else if (shot === 'Smash') {
-      if (isHigh) {
-        animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
+      if (isBackhand && sPos.y >= 1.45) {
+        // Backhand Smash (Đập trái tay!)
+        shot = 'Smash';
+        animName = 'BackhandClear';
+        fullBody = actor.vel.length() < 2.2;
+        animSpeed = 1.68;
+        impactDelay = 0.085;
+        stamCost = 10.5;
+      } else if (isHigh) {
+        animName = 'ForehandOverhead';
         impactDelay = 0.095;
         stamCost = 9.5;
       } else {
@@ -3567,13 +3730,18 @@ class BadmintonGame {
         shot = 'NetShot';
         animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
         impactDelay = 0.075;
-        stamCost = 8.0; // Lunge forward to net costs extra stamina
+        stamCost = 8.0;
         this.triggerLunge(actor, sPos, 1.0);
       } else if (isHigh) {
+        // Backhand Overhead Drop (Bỏ nhỏ trái tay từ cuối sân!) lands tight at 1.45-2.05m
+        shot = 'Drop';
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
+        fullBody = isBackhand && actor.vel.length() < 2.2;
+        animSpeed = isBackhand ? 1.25 : 1.38;
         impactDelay = 0.09;
       } else {
-        animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        shot = 'Drop';
+        animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
         impactDelay = 0.08;
       }
     } else if (shot === 'Clear' || shot === 'AttackClear' || shot === 'Lift') {
@@ -3581,18 +3749,25 @@ class BadmintonGame {
         shot = 'Lift';
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
         impactDelay = 0.08;
-        stamCost = 8.0; // Deep defensive lunge lift costs extra stamina
+        stamCost = 8.0;
         this.triggerLunge(actor, sPos, 0.98);
-      } else if (isHigh) {
+      } else if (isHigh || isBackhand) {
+        // Backhand Clear (Phông trái tay!) works smoothly from shoulder height up!
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
-        impactDelay = 0.095;
+        fullBody = isBackhand && actor.vel.length() < 2.4;
+        animSpeed = isBackhand ? 1.56 : 1.48;
+        impactDelay = 0.09;
       } else {
-        animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        animName = 'ForehandDrive';
         impactDelay = 0.08;
       }
     } else {
       animName = isLow ? (isBackhand ? 'BackhandNetDrop' : 'UnderhandLift') : (isBackhand ? 'BackhandDrive' : 'ForehandDrive');
       impactDelay = 0.08;
+    }
+
+    if (actor.isHuman) {
+      this.lastStrokeDebug = { reqShot, shot, isBackhand, animName, leftOffset: +leftOffset.toFixed(3), y: +sPos.y.toFixed(3), ts: Date.now() };
     }
 
     const stamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
@@ -3621,8 +3796,15 @@ class BadmintonGame {
       targetPos.z *= (postureQuality < 0.78 ? 0.76 : 0.86);
     }
 
-    if (actor.isHuman && !this.isMenuDemo && shot !== 'Lift') {
-      if (blockedJumpByStamina) this.showTimingFeedback('THIẾU THỂ LỰC • ĐẬP ĐỨNG!', '#ff5c4d');
+    if (actor.isHuman && !this.isMenuDemo) {
+      if (isBackhand) {
+        const bhName = shot === 'Smash' ? '🔥 ĐẬP TRÁI TAY (BACKHAND SMASH)'
+          : (shot === 'Drop' || shot === 'NetShot') ? '🎯 BỎ NHỎ TRÁI TAY (BACKHAND DROP)'
+          : (shot === 'Clear' || shot === 'AttackClear') ? '⚡ PHÔNG TRÁI TAY (BACKHAND CLEAR)'
+          : shot === 'Lift' ? '⤴ HẤT CẦU TRÁI TAY (BACKHAND LIFT)'
+          : '⚡ TẠT TRÁI TAY (BACKHAND DRIVE)';
+        this.showTimingFeedback(bhName, '#4ee6ff');
+      } else if (blockedJumpByStamina) this.showTimingFeedback('THIẾU THỂ LỰC • ĐẬP ĐỨNG!', '#ff5c4d');
       else if (postureQuality < 0.78) this.showTimingFeedback(`MẤT THĂNG BẰNG • LỰC ${Math.round(postureQuality * 100)}%`, '#ff9a52');
       else if (timingState === 'EARLY') this.showTimingFeedback('SỚM (EARLY) • HƠI LỆCH BIÊN', '#ffd65a');
       else if (timingState === 'LATE') this.showTimingFeedback('MUỘN (LATE) • NON LỰC', '#ff5c4d');
@@ -3630,7 +3812,6 @@ class BadmintonGame {
       else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'SWEET_SPOT') this.showTimingFeedback('PERFECT POWER • TRÚNG TÂM VỢT!', '#35f5c6');
       else if (timingState === 'PERFECT' && sweetSpot >= 0.80) this.showTimingFeedback('PERFECT TIMING • SÁT BIÊN!', '#35f5c6');
       else if (isExhausted) this.showTimingFeedback('HẾT THỂ LỰC! LỰC ĐÁNH GIẢM', '#ff7043');
-      else if (isBackhand) this.showTimingFeedback('BACKHAND • TRÁI TAY', '#4ee6ff');
     }
 
     const fatigueScatter = isExhausted ? 0.28 : 0.0;
@@ -3657,7 +3838,7 @@ class BadmintonGame {
     // Rotate athlete body (±35°) & Spine1 twist (±18°) toward target landing spot!
     actor.faceShotDirection(targetPos, isBackhand);
     // 2-Phase Dynamic Swing Animator (Fast explosive wind-up -> Smooth Follow-Through!)
-    const dynDelay = actor.playStrokeAnim(animName, fullBody, 1.48, isBackhand ? 'backhand' : 'forehand', shot);
+    const dynDelay = actor.playStrokeAnim(animName, fullBody, animSpeed, isBackhand ? 'backhand' : 'forehand', shot);
     // Predictive Root-Motion Slide Assist into racket reach (scaled by Move Assist setting!)
     if (actor.isHuman && this.shuttleInFlight) {
       actor.startSwingAssist(this.shuttlePos, this.shuttleVel, this.effectiveVt, dynDelay, this.footworkAssist);
@@ -4702,16 +4883,46 @@ class BadmintonGame {
         }
       }
 
-      this.athletes.forEach(a => {
-        if (!a.isHuman) this.updateAI(a, dt);
-        if (this.isRallyActive && this.shuttleInFlight) {
-          a.updatePreSwingGrip(this.shuttlePos);
-          if (!a.isSwinging) a.resetBodyOrientation(this.shuttlePos);
+      if (this.isOnlineMatch && !this.onlineIsHost) {
+        // Guest sends 30Hz controls to Host & smoothly animates local mixers
+        const flip = this.onlineSlot >= 2 ? -1 : 1;
+        this.social.sendGuestInput(mx * flip, mz * flip, null);
+        this.athletes.forEach(a => {
+          if (a.mixer) a.mixer.update(dt);
+          if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
+        });
+      } else {
+        // Host (or offline singleplayer): apply remote guest inputs for any connected online friends!
+        if (this.isOnlineMatch && this.onlineIsHost) {
+          for (const slStr in this.social.guestInputs) {
+            const gi = this.social.guestInputs[slStr];
+            const remAct = this._getActorBySlot(+slStr);
+            if (remAct && gi && (Date.now() - gi.ts) < 1500) {
+              remAct.moveInput.set(gi.mx, 0, gi.mz);
+            }
+          }
         }
-        a.update(dt, this.sound, false);
-        if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
-      });
-      this.stepShuttlePhysics(dt);
+        this.athletes.forEach(a => {
+          if (!a.isHuman && !a.isRemoteHuman) this.updateAI(a, dt);
+          if (this.isRallyActive && this.shuttleInFlight) {
+            a.updatePreSwingGrip(this.shuttlePos);
+            if (!a.isSwinging) a.resetBodyOrientation(this.shuttlePos);
+          }
+          a.update(dt, this.sound, false);
+          if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
+        });
+        this.stepShuttlePhysics(dt);
+        if (this.isOnlineMatch && this.onlineIsHost) {
+          this.social.sendHostSnapshot({
+            r: this.isRallyActive ? 1 : 0,
+            f: this.shuttleInFlight ? 1 : 0,
+            sp: [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)],
+            sv: [+this.shuttleVel.x.toFixed(2), +this.shuttleVel.y.toFixed(2), +this.shuttleVel.z.toFixed(2)],
+            sc: [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam],
+            a: this.athletes.map(a => [+a.root.position.x.toFixed(2), +a.root.position.y.toFixed(2), +a.root.position.z.toFixed(2), +a.root.rotation.y.toFixed(2)])
+          });
+        }
+      }
 
       // Record 30Hz ring-buffer with FULL athlete animations, swings, grips & hit events for Point-Winner Slow-Mo Replay!
       if (this.isRallyActive && this.mode !== 'Training') {
@@ -4779,19 +4990,24 @@ class BadmintonGame {
       swapBtn.classList.toggle('pulse-shuttle', needSwap);
 
       const ring = this.dom.ring || (this.dom.ring = document.getElementById('timing-ring'));
+      const bhInd = this.dom.bhInd || (this.dom.bhInd = document.getElementById('bh-indicator'));
       const canHit = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== -1 &&
                      this.human.canReach(this.shuttlePos, 0.48) && this.shuttlePos.z < 0.28;
+      const incomingBH = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== -1 &&
+                         this.shuttlePos.z < 1.2 &&
+                         (this.shuttlePos.x - this.human.root.position.x) > (this.shuttlePos.y > 1.65 ? 0.14 : 0.06);
+      if (bhInd) bhInd.style.display = incomingBH ? 'block' : 'none';
       ring.style.display = canHit ? 'block' : 'none';
       if (canHit) {
         const { w, h } = this.getViewportSize();
         this._tmpProj.copy(this.shuttlePos).project(this.camera);
         ring.style.left = `${(this._tmpProj.x * 0.5 + 0.5) * w}px`;
         ring.style.top = `${(-this._tmpProj.y * 0.5 + 0.5) * h}px`;
-        // Closing Concentric Timing Ring: Gold (Early) -> Emerald (Perfect!) -> Red (Late!)
+        // Closing Concentric Timing Ring: Cyan (Backhand!) | Gold (Early) -> Emerald (Perfect!) -> Red (Late!)
         const localZ = this.shuttlePos.z - this.human.root.position.z;
         const tScale = THREE.MathUtils.clamp(0.75 + Math.max(0, localZ) * 0.95, 0.65, 1.85);
         ring.style.transform = `translate(-50%, -50%) scale(${tScale.toFixed(2)})`;
-        ring.style.borderColor = localZ > 0.72 ? '#ffd65a' : (localZ < -0.06 || this.shuttlePos.y < 0.85 ? '#ff5c4d' : '#35f5c6');
+        ring.style.borderColor = incomingBH ? '#4ee6ff' : (localZ > 0.72 ? '#ffd65a' : (localZ < -0.06 || this.shuttlePos.y < 0.85 ? '#ff5c4d' : '#35f5c6'));
       }
 
       const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
