@@ -31,6 +31,9 @@ namespace BadmintonPro
         public bool IsJumping { get; private set; }
         public bool IsSwinging { get; private set; }
         public float SwingCooldown { get; private set; }
+        public bool LastStrokeWasBackhand { get; private set; }
+        public bool LastStrokeWasJumpSmash { get; private set; }
+        public bool LastStrokeWasDive { get; private set; }
 
         private Vector3 _moveInput;
         private Vector3 _lungeVel;
@@ -253,13 +256,17 @@ namespace BadmintonPro
         }
 
         /// <summary>
-        /// Execute a biomechanically accurate badminton stroke!
+        /// Execute a biomechanically accurate badminton stroke (with explicit Jump Smash, Backhand, and Dive Rescue support)!
         /// </summary>
-        public bool TryHitShuttle(ShotType requestedShot, Vector3 targetOnCourt, float assistRadius = 0.25f)
+        public bool TryHitShuttle(ShotType requestedShot, Vector3 targetOnCourt, float assistRadius = 0.25f, bool isJumpSmash = false, bool forceBackhand = false, bool isDive = false)
         {
             if (Shuttle == null || SwingCooldown > 0f) return false;
+            // Official BWF Rule: Cannot double-hit on the same team's stroke
+            if (Shuttle.IsInFlight && Shuttle.LastHitterTeam == TeamSide) return false;
+
             Vector3 sPos = Shuttle.transform.position;
-            if (!CanReachShuttle(sPos, assistRadius)) return false;
+            float reachBonus = assistRadius + (isDive ? 0.55f : 0f) + (isJumpSmash ? 0.2f : 0f);
+            if (!CanReachShuttle(sPos, reachBonus)) return false;
 
             // Only hit if shuttle is on our side of the net (or tight net kill above tape)
             if (TeamSide < 0 && sPos.z > 0.18f) return false;
@@ -267,30 +274,44 @@ namespace BadmintonPro
 
             // Determine local offset to choose exact biomechanical animation (Forehand vs Backhand, High vs Net Lunge)
             Vector3 localS = transform.InverseTransformPoint(sPos);
-            bool isBackhand = localS.x < -0.18f;
+            bool isBackhand = forceBackhand || localS.x < -0.14f;
             bool nearNet = Mathf.Abs(sPos.z) < 2.25f;
-            bool isHigh = sPos.y >= 1.95f;
+            bool isHigh = sPos.y >= 1.82f;
             bool isLow = sPos.y < 1.15f;
 
             ShotType actualShot = requestedShot;
             string trigName;
+            LastStrokeWasBackhand = isBackhand;
+            LastStrokeWasJumpSmash = false;
+            LastStrokeWasDive = false;
 
-            if (actualShot == ShotType.Smash)
+            if (isDive)
             {
-                if (isHigh)
+                actualShot = ShotType.Lift;
+                trigName = "TrigDiveRescue";
+                LastStrokeWasDive = true;
+                TriggerLungeToward(sPos);
+                Stamina = Mathf.Max(0f, Stamina - 9f);
+            }
+            else if (actualShot == ShotType.Smash)
+            {
+                if (isJumpSmash && sPos.y >= 1.45f)
                 {
                     trigName = "TrigJumpSmash";
-                    // Trigger physical upward leap!
-                    if (!IsJumping && Stamina >= 12f)
+                    LastStrokeWasJumpSmash = true;
+                    if (!IsJumping && Stamina >= 10f)
                     {
                         IsJumping = true;
-                        _verticalVel = 4.6f;
-                        Stamina = Mathf.Max(0f, Stamina - 10f);
+                        _verticalVel = 5.4f;
+                        Stamina = Mathf.Max(0f, Stamina - 12f);
                     }
+                }
+                else if (isHigh)
+                {
+                    trigName = isBackhand ? "TrigBHClear" : "TrigOverhead";
                 }
                 else
                 {
-                    // Too low to overhead smash -> fast aggressive flat drive!
                     actualShot = ShotType.Drive;
                     trigName = isBackhand ? "TrigBHDrive" : "TrigFHDrive";
                 }
@@ -315,7 +336,7 @@ namespace BadmintonPro
             }
             else if (actualShot == ShotType.Clear || actualShot == ShotType.Lift)
             {
-                if (isLow)
+                if (isLow && !forceBackhand)
                 {
                     actualShot = ShotType.Lift;
                     trigName = "TrigLift";
@@ -336,13 +357,22 @@ namespace BadmintonPro
             float dist = new Vector2(sPos.x - transform.position.x, sPos.z - transform.position.z).magnitude;
             float stretch = Mathf.Clamp01((dist - 0.65f) / 1.15f);
             float staminaPenalty = Stamina < 25f ? 0.35f : 0f;
-            float scatter = (0.14f + stretch * 0.36f + staminaPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
+            float scatter = (0.14f + stretch * 0.34f + staminaPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
             Vector3 aimedTarget = targetOnCourt + new Vector3(Random.Range(-scatter, scatter), 0f, Random.Range(-scatter * 0.8f, scatter * 0.8f));
 
             // Launch shuttle with aerodynamic solver
             Vector3 launchPos = sPos;
-            if (actualShot == ShotType.Smash && isHigh) launchPos.y = Mathf.Max(sPos.y, 2.45f);
-            Vector3 launchVel = Shuttle.SolveShotVelocity(launchPos, aimedTarget, actualShot, Attributes.smashPower);
+            float powerMul = Attributes.smashPower;
+            if (LastStrokeWasJumpSmash)
+            {
+                launchPos.y = Mathf.Max(sPos.y, 2.75f);
+                powerMul *= 1.18f;
+            }
+            else if (actualShot == ShotType.Smash && isHigh)
+            {
+                launchPos.y = Mathf.Max(sPos.y, 2.42f);
+            }
+            Vector3 launchVel = Shuttle.SolveShotVelocity(launchPos, aimedTarget, actualShot, powerMul);
             Shuttle.Launch(launchPos, launchVel, TeamSide, actualShot);
 
             // Trigger biomechanical animation & swing trail

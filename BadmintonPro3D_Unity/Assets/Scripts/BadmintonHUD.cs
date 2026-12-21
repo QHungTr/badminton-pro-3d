@@ -197,12 +197,13 @@ namespace BadmintonPro
             _coinsTxt = CreateText(_menuPanel.transform, "XU: 500", 30, new Color(1f, 0.85f, 0.25f), TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(180, -60), new Vector2(300, 50));
             _rankTxt = CreateText(_menuPanel.transform, "HẠNG TG: #150", 30, new Color(0.35f, 0.88f, 1f), TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-190, -60), new Vector2(320, 50));
 
-            CreateButton(_menuPanel.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.08f, 0.58f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, 110), new Vector2(440, 95), () => StartPlay(GameMode.QuickMatchSingles, AIDifficulty.National));
-            CreateButton(_menuPanel.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.12f, 0.45f, 0.78f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, 110), new Vector2(440, 95), () => StartPlay(GameMode.QuickMatchDoubles, AIDifficulty.National));
-            CreateButton(_menuPanel.transform, "SỰ NGHIỆP (CAREER TOUR)", new Color(0.85f, 0.42f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, -10), new Vector2(440, 95), () => { _menuPanel.SetActive(false); RefreshCareerPanel(); _careerPanel.SetActive(true); });
-            CreateButton(_menuPanel.transform, "LUYỆN TẬP (TRAINING)", new Color(0.45f, 0.28f, 0.75f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, -10), new Vector2(440, 95), () => StartPlay(GameMode.TrainingDrill, AIDifficulty.National));
-            CreateButton(_menuPanel.transform, "CỬA HÀNG & NÂNG CẤP", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, -130), new Vector2(440, 85), () => { _menuPanel.SetActive(false); RefreshShopPanel(); _shopPanel.SetActive(true); });
-            CreateButton(_menuPanel.transform, "CÀI ĐẶT (SETTINGS)", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, -130), new Vector2(440, 85), () => { _menuPanel.SetActive(false); _settingsPanel.SetActive(true); });
+            CreateButton(_menuPanel.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.08f, 0.58f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, 145), new Vector2(440, 86), () => StartPlay(GameMode.QuickMatchSingles, AIDifficulty.National));
+            CreateButton(_menuPanel.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.12f, 0.45f, 0.78f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, 145), new Vector2(440, 86), () => StartPlay(GameMode.QuickMatchDoubles, AIDifficulty.National));
+            CreateButton(_menuPanel.transform, "GIẢI LOẠI TRỰC TIẾP (KNOCKOUT)", new Color(0.78f, 0.18f, 0.28f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, 40), new Vector2(440, 86), () => StartPlay(GameMode.KnockoutTournament, AIDifficulty.WorldTop10));
+            CreateButton(_menuPanel.transform, "SỰ NGHIỆP (CAREER TOUR)", new Color(0.85f, 0.42f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, 40), new Vector2(440, 86), () => { _menuPanel.SetActive(false); RefreshCareerPanel(); _careerPanel.SetActive(true); });
+            CreateButton(_menuPanel.transform, "LUYỆN TẬP (TRÁI TAY & ĐẬP)", new Color(0.45f, 0.28f, 0.75f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240, -65), new Vector2(440, 86), () => StartPlay(GameMode.TrainingDrill, AIDifficulty.National, 0, TrainingType.BackhandMastery));
+            CreateButton(_menuPanel.transform, "CỬA HÀNG & NÂNG CẤP", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(240, -65), new Vector2(440, 86), () => { _menuPanel.SetActive(false); RefreshShopPanel(); _shopPanel.SetActive(true); });
+            CreateButton(_menuPanel.transform, "CÀI ĐẶT (SETTINGS)", new Color(0.18f, 0.25f, 0.36f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -170), new Vector2(440, 80), () => { _menuPanel.SetActive(false); _settingsPanel.SetActive(true); });
         }
 
         private void BuildCareerPanel()
@@ -306,11 +307,11 @@ namespace BadmintonPro
                 if (CamCtrl != null)
                     CamCtrl.Preset = CamCtrl.Preset == CameraPreset.ProBroadcast ? CameraPreset.BehindPlayer : CameraPreset.ProBroadcast;
             }, 26);
-            CreateButton(_settingsPanel.transform, "HỖ TRỢ BƯỚC CHÂN: BẬT / TẮT", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(680, 85), () =>
+            CreateButton(_settingsPanel.transform, "HỖ TRỢ BƯỚC CHÂN: BẬT / TẮT (MẶC ĐỊNH TẮT)", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(680, 85), () =>
             {
-                float cur = PlayerPrefs.GetFloat("FootworkAssist", 0.72f);
-                Match?.SetFootworkAssist(cur > 0.2f ? 0.15f : 0.78f);
-            }, 26);
+                float cur = PlayerPrefs.GetFloat("FootworkAssist", 0f);
+                Match?.SetFootworkAssist(cur > 0.2f ? 0f : 0.65f);
+            }, 24);
 
             _settingsPanel.SetActive(false);
         }
@@ -404,13 +405,78 @@ namespace BadmintonPro
             AddTrigger(trigger, EventTriggerType.Drag, OnJoyDrag);
             AddTrigger(trigger, EventTriggerType.PointerUp, OnJoyUp);
 
-            // Right Side 4 Tactical Shot Buttons
-            CreateButton(_hudPanel.transform, "PHÔNG\n(CLEAR)", new Color(0.12f, 0.58f, 0.78f, 0.88f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-300, 270), new Vector2(165, 115), () => Match?.OnPlayerShotButton(ShotType.Clear), 24);
-            CreateButton(_hudPanel.transform, "ĐẬP CẦU\n(SMASH)", new Color(0.88f, 0.24f, 0.18f, 0.92f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-120, 290), new Vector2(175, 125), () => Match?.OnPlayerShotButton(ShotType.Smash), 25);
-            CreateButton(_hudPanel.transform, "BỎ NHỎ\n(DROP)", new Color(0.15f, 0.68f, 0.45f, 0.88f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-300, 130), new Vector2(165, 115), () => Match?.OnPlayerShotButton(ShotType.Drop), 24);
-            CreateButton(_hudPanel.transform, "TẠT NHANH\n(DRIVE)", new Color(0.75f, 0.52f, 0.12f, 0.88f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-120, 135), new Vector2(165, 115), () => Match?.OnPlayerShotButton(ShotType.Drive), 24);
+            // Right Side Badminton 27-style Circular Action Buttons (Press + Drag UP on Smash = Jump Smash!)
+            CreateCircularActionButton(_hudPanel.transform, "ĐẬP CẦU\nKÉO ↑ NHẢY", new Color(0.92f, 0.22f, 0.18f, 0.94f), new Vector2(-135, 255), 164f,
+                onTap: () => Match?.OnPlayerShotButton(ShotType.Smash, false, false, false),
+                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Smash, true, false, false),
+                dragUpBanner: "↑ NHẢY ĐẬP!");
+
+            CreateCircularActionButton(_hudPanel.transform, "PHÔNG\nTHỦ [J]", new Color(0.12f, 0.55f, 0.88f, 0.92f), new Vector2(-305, 315), 140f,
+                onTap: () => Match?.OnPlayerShotButton(ShotType.Clear, false, false, false),
+                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Clear, false, false, false),
+                dragUpBanner: "↑ PHÔNG TẤN CÔNG!");
+
+            CreateCircularActionButton(_hudPanel.transform, "BỎ NHỎ\nLƯỚI [K]", new Color(0.14f, 0.72f, 0.44f, 0.92f), new Vector2(-295, 145), 140f,
+                onTap: () => Match?.OnPlayerShotButton(ShotType.Drop, false, false, false),
+                onDragUp: () => Match?.OnPlayerShotButton(ShotType.NetShot, false, false, false),
+                dragUpBanner: "↑ GÀI LƯỚI SÁT!");
+
+            CreateCircularActionButton(_hudPanel.transform, "TRÁI TAY\nCỨU [H]", new Color(0.54f, 0.28f, 0.88f, 0.92f), new Vector2(-130, 100), 130f,
+                onTap: () => Match?.OnPlayerShotButton(ShotType.Clear, false, true, false),
+                onDragUp: () => Match?.OnPlayerShotButton(ShotType.Lift, false, true, true),
+                dragUpBanner: "↑ BAY NGƯỜI CỨU CẦU!");
 
             _hudPanel.SetActive(false);
+        }
+
+        private void CreateCircularActionButton(Transform parent, string label, Color bg, Vector2 pos, float diameter, Action onTap, Action onDragUp, string dragUpBanner)
+        {
+            GameObject go = new GameObject("CircleBtn_" + label.Split('\n')[0]);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1, 0); rt.anchorMax = new Vector2(1, 0);
+            rt.anchoredPosition = pos; rt.sizeDelta = new Vector2(diameter, diameter);
+            var img = go.AddComponent<Image>();
+            img.sprite = _circleSprite;
+            img.color = bg;
+
+            var txt = CreateText(go.transform, label, diameter > 150 ? 22 : 20, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            txt.raycastTarget = false;
+
+            var et = go.AddComponent<EventTrigger>();
+            Vector2 startPos = Vector2.zero;
+            bool draggedUp = false;
+            Color origColor = bg;
+
+            AddTrigger(et, EventTriggerType.PointerDown, d =>
+            {
+                var pd = (PointerEventData)d;
+                startPos = pd.position;
+                draggedUp = false;
+                rt.localScale = Vector3.one * 0.93f;
+            });
+            AddTrigger(et, EventTriggerType.Drag, d =>
+            {
+                var pd = (PointerEventData)d;
+                if (pd.position.y - startPos.y > 38f)
+                {
+                    if (!draggedUp)
+                    {
+                        draggedUp = true;
+                        img.color = Color.Lerp(origColor, Color.yellow, 0.45f);
+                        rt.localScale = Vector3.one * 1.08f;
+                        ShowBanner(dragUpBanner, new Color(1f, 0.85f, 0.2f));
+                    }
+                }
+            });
+            AddTrigger(et, EventTriggerType.PointerUp, d =>
+            {
+                img.color = origColor;
+                rt.localScale = Vector3.one;
+                AudioManager.Instance?.PlayUIClick();
+                if (draggedUp) onDragUp?.Invoke();
+                else onTap?.Invoke();
+            });
         }
 
         private void BuildEndPanel()
@@ -460,7 +526,7 @@ namespace BadmintonPro
             Match?.SetMoveJoystick(clamped / maxR);
         }
 
-        private void StartPlay(GameMode mode, AIDifficulty diff, int tourIdx = 0)
+        private void StartPlay(GameMode mode, AIDifficulty diff, int tourIdx = 0, TrainingType trainType = TrainingType.SmashTarget)
         {
             _menuPanel.SetActive(false);
             _careerPanel.SetActive(false);
@@ -468,7 +534,7 @@ namespace BadmintonPro
             _settingsPanel.SetActive(false);
             _endPanel.SetActive(false);
             _hudPanel.SetActive(true);
-            Match?.StartGame(mode, diff, tourIdx);
+            Match?.StartGame(mode, diff, tourIdx, trainType);
             RefreshHUD();
         }
 

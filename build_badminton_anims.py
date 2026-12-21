@@ -257,11 +257,31 @@ POSE_BH_HIT = {
     "r_hand": (-0.65, 0.35, 0.67),
 }
 
+POSE_BH_CLEAR_PREP = {
+    "hips_offset": (0.0, -0.09, -0.04), "hips_yaw": 128, "spine_pitch": 12, "spine_yaw": 28, "head_pitch": -20, "head_yaw": -78,
+    "lu_leg": (0.20, -0.88, -0.36), "ll_leg": (0.14, -0.94, -0.30),
+    "ru_leg": (-0.25, -0.82, 0.50), "rl_leg": (-0.18, -0.95, -0.25),
+    "l_arm": (0.40, -0.65, -0.45), "l_forearm": (0.35, -0.35, 0.50),
+    "r_arm": (0.35, 0.25, 0.88), "r_forearm": (0.72, -0.25, 0.65), "r_fa_roll": -65,
+    "r_hand": (0.75, -0.32, 0.58),
+}
+
 POSE_BH_CLEAR_HIT = {
-    **POSE_BH_HIT,
-    "hips_offset": (0.0, -0.03, 0.0), "hips_yaw": 55, "spine_pitch": 8, "spine_yaw": 18, "head_pitch": -24,
-    "r_arm": (-0.42, 0.72, 0.55), "r_forearm": (-0.28, 0.88, 0.38), "r_fa_roll": 65,
-    "r_hand": (-0.22, 0.90, 0.36),
+    "hips_offset": (0.0, 0.04, 0.02), "hips_yaw": 105, "spine_pitch": 6, "spine_yaw": 12, "head_pitch": -26, "head_yaw": -65,
+    "lu_leg": (0.18, -0.92, -0.30), "ll_leg": (0.14, -0.96, -0.22),
+    "ru_leg": (-0.22, -0.88, 0.42), "rl_leg": (-0.16, -0.96, -0.20),
+    "l_arm": (0.48, -0.68, -0.42), "l_forearm": (0.42, -0.40, 0.35),
+    "r_arm": (-0.28, 0.86, 0.42), "r_forearm": (-0.18, 0.94, 0.28), "r_fa_roll": 78,
+    "r_hand": (-0.12, 0.95, 0.26), "r_hand_hint": (1, 0, 0),
+}
+
+POSE_DIVE_RESCUE = {
+    "hips_offset": (0.0, -0.42, 0.24), "hips_yaw": -28, "spine_pitch": 46, "spine_yaw": 14, "head_pitch": -34,
+    "lu_leg": (0.18, -0.48, -0.86), "ll_leg": (0.14, -0.42, -0.89),
+    "ru_leg": (-0.22, -0.22, 0.95), "rl_leg": (-0.14, -0.96, 0.22),
+    "l_arm": (0.55, -0.15, -0.82), "l_forearm": (0.62, 0.05, -0.78),
+    "r_arm": (-0.42, -0.35, 0.84), "r_forearm": (-0.20, -0.10, 0.97), "r_fa_roll": -18,
+    "r_hand": (-0.10, 0.18, 0.98),
 }
 
 # Deep Front-Right Lunge Net Drop (Signature Badminton Footwork!)
@@ -369,7 +389,8 @@ def build_and_export_anims():
         "Anim_JumpSmash": [(0, POSE_READY), (7, POSE_JS_CROUCH), (14, POSE_JS_APEX_PREP), (18, POSE_JS_APEX_STRIKE), (25, POSE_JS_LAND), (34, POSE_READY)],
         "Anim_ForehandDrive": [(0, POSE_READY), (6, POSE_FH_DRIVE_PREP), (11, POSE_FH_DRIVE_HIT), (19, POSE_READY)],
         "Anim_BackhandDrive": [(0, POSE_READY), (6, POSE_BH_PREP), (11, POSE_BH_HIT), (19, POSE_READY)],
-        "Anim_BackhandClear": [(0, POSE_READY), (8, POSE_BH_PREP), (14, POSE_BH_CLEAR_HIT), (24, POSE_READY)],
+        "Anim_BackhandClear": [(0, POSE_READY), (7, POSE_BH_CLEAR_PREP), (13, POSE_BH_CLEAR_HIT), (24, POSE_READY)],
+        "Anim_DiveRescue": [(0, POSE_READY), (7, POSE_DIVE_RESCUE), (15, POSE_DIVE_RESCUE), (26, POSE_READY)],
         "Anim_ForehandNetDrop": [(0, POSE_READY), (9, POSE_NET_LUNGE_FH), (15, POSE_NET_LUNGE_FH), (26, POSE_READY)],
         "Anim_BackhandNetDrop": [(0, POSE_READY), (9, POSE_NET_LUNGE_BH), (15, POSE_NET_LUNGE_BH), (26, POSE_READY)],
         "Anim_UnderhandLift": [(0, POSE_READY), (8, POSE_LIFT_LOW), (13, POSE_LIFT_HIGH), (23, POSE_READY)],
@@ -377,9 +398,16 @@ def build_and_export_anims():
         "Anim_ServeHigh": [(0, POSE_SERVE_HIGH_PREP), (10, POSE_SERVE_HIGH_PREP), (17, POSE_SERVE_HIGH_FOLLOW), (28, POSE_READY)],
     }
 
-    # Export each animation clip as a clean armature-only FBX with simplify_factor=0 so every pose is preserved!
+    # Export each animation clip cleanly using NLA track baking in Blender 4.5
     for clip_name, kfs in clips.items():
         act = make_action(arm, clip_name, kfs)
+        arm.animation_data.action = None
+        for tr in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(tr)
+        tr = arm.animation_data.nla_tracks.new()
+        tr.name = clip_name
+        tr.strips.new(clip_name, int(act.frame_range[0]), act)
+
         bpy.context.scene.frame_start = kfs[0][0]
         bpy.context.scene.frame_end = kfs[-1][0]
         bpy.ops.object.select_all(action='DESELECT')
@@ -392,7 +420,7 @@ def build_and_export_anims():
             object_types={'ARMATURE'},
             bake_anim=True,
             bake_anim_use_all_actions=False,
-            bake_anim_use_nla_strips=False,
+            bake_anim_use_nla_strips=True,
             bake_anim_step=1.0,
             bake_anim_simplify_factor=0.0,
             add_leaf_bones=False,

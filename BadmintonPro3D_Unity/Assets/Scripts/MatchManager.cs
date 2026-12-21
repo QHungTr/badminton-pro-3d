@@ -30,11 +30,12 @@ namespace BadmintonPro
         public int ServingTeam { get; private set; } = -1; // -1 player, +1 opponent
         public bool IsRallyActive { get; private set; }
         public bool IsWaitingForPlayerServe { get; private set; }
-        public int PlayerChallengesLeft { get; private set; } = 3;
+        public int PlayerChallengesLeft { get; private set; } = 2;
         public bool CanChallengeLastCall { get; private set; }
         public bool IsMatchOver { get; private set; }
         public int TrainingHits { get; private set; }
         public int TrainingAttempts { get; private set; }
+        public int KnockoutRound { get; private set; } = 0; // 0: QF, 1: SF, 2: Final
 
         public BadmintonPlayerController HumanPlayer { get; private set; }
         public BadmintonPlayerController PrimaryOpponent { get; private set; }
@@ -44,10 +45,13 @@ namespace BadmintonPro
         // Input state from HUD / Keyboard
         private Vector2 _joystickMove;
         private Vector2 _aimOffset = Vector2.zero; // [-1..1] lateral, [-1..1] depth
-        private float _footworkAssist = 0.72f;
+        private float _footworkAssist = 0f; // Default 0 so manual WASD/Joystick is 1:1 responsive
         private Vector3 _lastImpactPos;
         private bool _lastImpactWasIn;
         private int _lastPointWinner;
+        private bool _isCurrentStrokeServe;
+        private bool _serveFromRightBox;
+        private bool _intervalShownThisSet;
         private float _trainingTimer;
         private Vector3 _trainingTargetPos;
 
@@ -73,7 +77,7 @@ namespace BadmintonPro
             if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
             if (TrainingTargetRing != null) TrainingTargetRing.gameObject.SetActive(false);
 
-            _footworkAssist = PlayerPrefs.GetFloat("FootworkAssist", 0.72f);
+            _footworkAssist = PlayerPrefs.GetFloat("FootworkAssist", 0f);
         }
 
         public void SetMoveJoystick(Vector2 dir) => _joystickMove = dir;
@@ -101,7 +105,9 @@ namespace BadmintonPro
             OpponentScore = 0;
             PlayerSets = 0;
             OpponentSets = 0;
-            PlayerChallengesLeft = 3;
+            PlayerChallengesLeft = 2; // Official BWF: 2 challenges per set
+            _intervalShownThisSet = false;
+            _isCurrentStrokeServe = false;
             IsMatchOver = false;
             ServingTeam = -1;
             TrainingHits = 0;
@@ -267,6 +273,8 @@ namespace BadmintonPro
             float targetX = -Mathf.Sign(farBoxX) * Random.Range(0.7f, 1.75f);
             float targetZ = highServe ? Random.Range(-5.6f, -6.15f) : Random.Range(-2.2f, -2.75f);
             IsRallyActive = true;
+            _isCurrentStrokeServe = true;
+            _serveFromRightBox = (OpponentScore % 2) == 0;
             PrimaryOpponent.ExecuteServe(new Vector3(targetX, 0f, targetZ), highServe);
             HumanPlayer.TriggerSplitStep();
         }
@@ -305,8 +313,8 @@ namespace BadmintonPro
             Vector2 move2D = (_joystickMove.sqrMagnitude > 0.02f) ? _joystickMove : kb;
             Vector3 moveDir = new Vector3(move2D.x, 0f, move2D.y);
 
-            // Smart footwork assist: gently helps align toward shuttle landing when shuttle is on player's side!
-            if (IsRallyActive && Shuttle.IsInFlight && Shuttle.LastHitterTeam > 0 && _footworkAssist > 0.05f)
+            // Smart footwork assist: ONLY helps gently when user is NOT actively steering (never fights WASD/Joystick!)
+            if (IsRallyActive && Shuttle.IsInFlight && Shuttle.LastHitterTeam > 0 && _footworkAssist > 0.05f && moveDir.sqrMagnitude < 0.05f)
             {
                 Vector3 pred = Shuttle.PredictLanding(out _);
                 if (pred.z < 0.1f)
@@ -314,11 +322,7 @@ namespace BadmintonPro
                     Vector3 toPred = new Vector3(pred.x - HumanPlayer.transform.position.x, 0f, pred.z - HumanPlayer.transform.position.z);
                     if (toPred.magnitude > 0.45f)
                     {
-                        Vector3 assistDir = toPred.normalized;
-                        if (moveDir.sqrMagnitude < 0.05f)
-                            moveDir = assistDir * (_footworkAssist * 0.65f);
-                        else
-                            moveDir = Vector3.Lerp(moveDir, assistDir, _footworkAssist * 0.35f);
+                        moveDir = toPred.normalized * (_footworkAssist * 0.72f);
                     }
                 }
             }
@@ -340,6 +344,8 @@ namespace BadmintonPro
             if (Input.GetKeyDown(KeyCode.J) || Input.GetKeyDown(KeyCode.Alpha1)) OnPlayerShotButton(ShotType.Clear);
             if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.Alpha2)) OnPlayerShotButton(ShotType.Drop);
             if (Input.GetKeyDown(KeyCode.L) || Input.GetKeyDown(KeyCode.Alpha3)) OnPlayerShotButton(ShotType.Smash);
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.U)) OnPlayerShotButton(ShotType.Smash, true, false, false);
+            if (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.E)) OnPlayerShotButton(ShotType.Clear, false, true, false);
             if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Alpha4)) OnPlayerShotButton(ShotType.Drive);
 
             // Training drill shuttle feeder
@@ -353,7 +359,9 @@ namespace BadmintonPro
                     Vector3 feedStart = new Vector3(Random.Range(-1.2f, 1.2f), 1.65f, 4.8f);
                     Vector3 feedTarget = CurrentTraining == TrainingType.NetPrecision
                         ? new Vector3(Random.Range(-1.6f, 1.6f), 0f, -1.6f)
-                        : new Vector3(Random.Range(-1.6f, 1.6f), 0f, -4.1f);
+                        : (CurrentTraining == TrainingType.BackhandMastery
+                            ? new Vector3(Random.Range(-2.15f, -0.95f), 0f, -4.2f) // Feed to player's backhand (-X in Unity)
+                            : new Vector3(Random.Range(-1.6f, 1.6f), 0f, -4.1f));
                     ShotType feedType = CurrentTraining == TrainingType.DefenseSurvival ? ShotType.Smash : ShotType.Clear;
                     Vector3 vel = Shuttle.SolveShotVelocity(feedStart, feedTarget, feedType, 0.95f);
                     Shuttle.Launch(feedStart, vel, 1, feedType);
@@ -384,7 +392,7 @@ namespace BadmintonPro
             return new Vector3(targetX, 0f, targetZ);
         }
 
-        public void OnPlayerShotButton(ShotType shot)
+        public void OnPlayerShotButton(ShotType shot, bool isJumpSmash = false, bool forceBackhand = false, bool isDive = false)
         {
             if (HumanPlayer == null || IsMatchOver) return;
 
@@ -393,11 +401,13 @@ namespace BadmintonPro
                 IsWaitingForPlayerServe = false;
                 IsRallyActive = true;
                 bool rightBox = (PlayerScore % 2) == 0;
-                bool highServe = (shot == ShotType.Clear || shot == ShotType.Lift);
+                bool highServe = (shot == ShotType.Clear || shot == ShotType.Lift || isJumpSmash);
                 float targetX = (rightBox ? -1f : 1f) * Random.Range(0.75f, 1.65f);
                 float targetZ = highServe
                     ? (CurrentMode == GameMode.QuickMatchDoubles ? 5.35f : 5.95f)
                     : 2.32f;
+                _isCurrentStrokeServe = true;
+                _serveFromRightBox = rightBox;
                 HumanPlayer.ExecuteServe(new Vector3(targetX, 0f, targetZ), highServe);
                 OnBannerMessage?.Invoke("", Color.white);
                 return;
@@ -406,12 +416,27 @@ namespace BadmintonPro
             if (!IsRallyActive) return;
 
             Vector3 target = ComputePlayerTarget(shot, _joystickMove);
-            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.45f);
+            bool hit = HumanPlayer.TryHitShuttle(shot, target, 0.45f, isJumpSmash, forceBackhand, isDive);
             if (hit)
             {
-                if (shot == ShotType.Smash)
+                _isCurrentStrokeServe = false;
+                if (HumanPlayer.LastStrokeWasJumpSmash)
                 {
-                    CamCtrl?.TriggerShake(0.06f, 0.14f);
+                    CamCtrl?.TriggerShake(0.08f, 0.16f);
+                    OnBannerMessage?.Invoke("NHẢY ĐẬP SẤM SÉT! (JUMP SMASH)", new Color(1f, 0.42f, 0.15f));
+                    OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
+                }
+                else if (HumanPlayer.LastStrokeWasDive)
+                {
+                    OnBannerMessage?.Invoke("BAY NGƯỜI CỨU CẦU! (DIVE RESCUE)", new Color(0.72f, 0.45f, 1f));
+                }
+                else if (HumanPlayer.LastStrokeWasBackhand)
+                {
+                    OnBannerMessage?.Invoke("TRÁI TAY CHUẨN (BACKHAND)!", new Color(1f, 0.85f, 0.25f));
+                }
+                else if (shot == ShotType.Smash)
+                {
+                    CamCtrl?.TriggerShake(0.05f, 0.12f);
                     OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
                 }
             }
@@ -430,7 +455,7 @@ namespace BadmintonPro
         {
             if (!CanChallengeLastCall || PlayerChallengesLeft <= 0) return;
             CanChallengeLastCall = false;
-            PlayerChallengesLeft--;
+            // Official BWF Rule: Only lose a challenge if the call stood against you
             StartCoroutine(HawkEyeSequence());
         }
 
@@ -439,7 +464,11 @@ namespace BadmintonPro
             CamCtrl?.EnterHawkEye(_lastImpactPos);
             OnBannerMessage?.Invoke("HAWK-EYE CHECK...", new Color(0.25f, 0.85f, 1f));
             yield return new WaitForSeconds(1.8f);
-            string call = _lastImpactWasIn ? "IN! (TRONG SÂN)" : "OUT! (NGOÀI SÂN)";
+            bool playerCorrect = (_lastPointWinner < 0);
+            if (!playerCorrect) PlayerChallengesLeft = Mathf.Max(0, PlayerChallengesLeft - 1);
+            string call = _lastImpactWasIn
+                ? $"IN! (TRONG SÂN) • CÒN {PlayerChallengesLeft} CHALLENGE"
+                : $"OUT! (NGOÀI SÂN) • CÒN {PlayerChallengesLeft} CHALLENGE";
             OnBannerMessage?.Invoke(call, _lastImpactWasIn ? new Color(0.2f, 1f, 0.45f) : new Color(1f, 0.3f, 0.3f));
             yield return new WaitForSeconds(1.5f);
             CamCtrl?.ExitHawkEye();
@@ -486,10 +515,34 @@ namespace BadmintonPro
             int hitter = Shuttle.LastHitterTeam; // -1 player, +1 opponent
             int pointWinner;
 
-            // Check which half it landed in
-            if (pos.z * hitter > 0f)
+            // Check official BWF Service Fault validation if this was a serve!
+            if (_isCurrentStrokeServe)
             {
-                // Landed on hitter's own side (e.g. hit into net!)
+                _isCurrentStrokeServe = false;
+                if (pos.z * hitter > 0f)
+                {
+                    pointWinner = -hitter;
+                    OnBannerMessage?.Invoke(hitNet ? "LỖI GIAO CẦU VƯỚNG LƯỚI!" : "LỖI GIAO CẦU!", new Color(1f, 0.45f, 0.35f));
+                }
+                else if (!CourtConstants.IsValidServiceLanding(pos, hitter, _serveFromRightBox, doubles))
+                {
+                    pointWinner = -hitter;
+                    string reason = Mathf.Abs(pos.z) < CourtConstants.ShortServiceZ
+                        ? "LỖI GIAO CẦU NGẮN (SHORT FAULT)!"
+                        : (doubles && Mathf.Abs(pos.z) > CourtConstants.DoublesLongServiceZ
+                            ? "LỖI GIAO CẦU DÀI (DOUBLES LONG)!"
+                            : "LỖI GIAO CẦU SAI Ô CHÉO!");
+                    OnBannerMessage?.Invoke(reason, new Color(1f, 0.45f, 0.35f));
+                }
+                else
+                {
+                    pointWinner = hitter;
+                    OnBannerMessage?.Invoke("ACE! GIAO CẦU ĂN ĐIỂM!", new Color(0.25f, 1f, 0.55f));
+                }
+            }
+            // Normal rally landing
+            else if (pos.z * hitter > 0f)
+            {
                 pointWinner = -hitter;
                 OnBannerMessage?.Invoke(hitNet ? "CẦU VƯỚNG LƯỚI!" : "LỖI!", new Color(1f, 0.45f, 0.35f));
             }
@@ -522,6 +575,23 @@ namespace BadmintonPro
             AudioManager.Instance?.PlayPointResult(playerWonPoint);
             HumanPlayer.PlayCelebrate(playerWonPoint);
             PrimaryOpponent.PlayCelebrate(!playerWonPoint);
+
+            // Official BWF 11-point Mid-Set Interval stamina recovery + Deuce / Sudden Death callouts
+            if (!_intervalShownThisSet && (PlayerScore == 11 || OpponentScore == 11))
+            {
+                _intervalShownThisSet = true;
+                HumanPlayer.Stamina = HumanPlayer.Attributes.maxStamina;
+                PrimaryOpponent.Stamina = PrimaryOpponent.Attributes.maxStamina;
+                OnBannerMessage?.Invoke("NGHỈ GIỮA HIỆP (11 ĐIỂM) • HỒI PHỤC THỂ LỰC!", new Color(0.25f, 0.88f, 1f));
+            }
+            else if (PlayerScore == 29 && OpponentScore == 29)
+            {
+                OnBannerMessage?.Invoke("29 - 29 • ĐIỂM QUYẾT ĐỊNH (SUDDEN DEATH 30)!", new Color(1f, 0.35f, 0.2f));
+            }
+            else if (PlayerScore >= 20 && OpponentScore >= 20 && PlayerScore == OpponentScore)
+            {
+                OnBannerMessage?.Invoke($"DEUCE {PlayerScore} - {OpponentScore} • CÁCH BIỆT 2 ĐIỂM!", new Color(1f, 0.82f, 0.25f));
+            }
 
             // Check Set Win (BWF 21 points, win by 2, cap at 30)
             bool setEnded = false;
@@ -566,6 +636,8 @@ namespace BadmintonPro
                 {
                     PlayerScore = 0;
                     OpponentScore = 0;
+                    PlayerChallengesLeft = 2; // Reset 2 BWF challenges for new set
+                    _intervalShownThisSet = false;
                     OnBannerMessage?.Invoke(playerWonSet ? "THẮNG SET!" : "THUA SET!", playerWonSet ? Color.green : Color.red);
                 }
             }

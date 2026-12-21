@@ -20,7 +20,8 @@ namespace BadmintonPro
         QuickMatchSingles,
         QuickMatchDoubles,
         CareerMatch,
-        TrainingDrill
+        TrainingDrill,
+        KnockoutTournament
     }
 
     public enum AIDifficulty
@@ -35,7 +36,8 @@ namespace BadmintonPro
     {
         SmashTarget,
         NetPrecision,
-        DefenseSurvival
+        DefenseSurvival,
+        BackhandMastery
     }
 
     public static class CourtConstants

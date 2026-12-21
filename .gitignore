@@ -13,6 +13,10 @@ BadmintonPro3D_Unity/*.sln
 # Raw temporary downloads / test artifacts
 ExternalAssets/
 test_ready.*
+test_all_anims.fbx
+android_*.png
+unity_build.log
+*_BurstDebugInformation_DoNotShip/
 *.apk
 *.aab
 *.blend1

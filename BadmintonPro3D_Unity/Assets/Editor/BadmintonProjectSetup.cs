@@ -117,21 +117,28 @@ namespace BadmintonPro.Editor
 
         private static void ConfigureMaterialsAndTextures()
         {
-            string arenaPath = "Assets/Models/BadmintonArena.fbx";
-            var arenaImp = AssetImporter.GetAtPath(arenaPath) as ModelImporter;
-            if (arenaImp != null)
+            string[] extractPaths = { "Assets/Models/BadmintonArena.fbx", "Assets/Models/ProRacket.fbx" };
+            foreach (string ep in extractPaths)
             {
-                arenaImp.ExtractTextures("Assets/Textures");
-                arenaImp.materialLocation = ModelImporterMaterialLocation.External;
-                arenaImp.SaveAndReimport();
+                var imp = AssetImporter.GetAtPath(ep) as ModelImporter;
+                if (imp != null)
+                {
+                    imp.ExtractTextures("Assets/Textures");
+                    imp.materialLocation = ModelImporterMaterialLocation.External;
+                    imp.SaveAndReimport();
+                }
             }
 
-            // Ensure net_mesh.png has alpha transparency enabled
-            var netTexImp = AssetImporter.GetAtPath("Assets/Textures/net_mesh.png") as TextureImporter;
-            if (netTexImp != null)
+            // Ensure transparent alpha textures have alphaIsTransparency enabled
+            string[] alphaTexPaths = { "Assets/Textures/net_mesh.png", "Assets/Textures/racket_strings.png" };
+            foreach (string tp in alphaTexPaths)
             {
-                netTexImp.alphaIsTransparency = true;
-                netTexImp.SaveAndReimport();
+                var texImp = AssetImporter.GetAtPath(tp) as TextureImporter;
+                if (texImp != null)
+                {
+                    texImp.alphaIsTransparency = true;
+                    texImp.SaveAndReimport();
+                }
             }
 
             // Remap or patch Arena materials cleanly for URP
@@ -176,6 +183,32 @@ namespace BadmintonPro.Editor
                         m.SetTexture("_EmissionMap", adTex);
                         m.SetColor("_EmissionColor", Color.white * 1.35f);
                     }
+                    else if (m.name.Contains("StadiumCrowd"))
+                    {
+                        m.shader = urpLit;
+                        var crowdTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/stadium_crowd.png");
+                        if (crowdTex != null) m.mainTexture = crowdTex;
+                        m.SetFloat("_Smoothness", 0.12f);
+                    }
+                    else if (m.name.Contains("FloodlightLamp"))
+                    {
+                        m.shader = urpLit;
+                        m.color = new Color(0.98f, 0.99f, 1f, 1f);
+                        m.EnableKeyword("_EMISSION");
+                        m.SetColor("_EmissionColor", new Color(0.95f, 0.98f, 1f) * 2.2f);
+                    }
+                    else if (m.name.Contains("RacketStrings"))
+                    {
+                        m.shader = urpLit;
+                        var strTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/racket_strings.png");
+                        if (strTex != null) m.mainTexture = strTex;
+                        m.SetFloat("_AlphaClip", 1f);
+                        m.EnableKeyword("_ALPHATEST_ON");
+                        m.SetFloat("_Cutoff", 0.22f);
+                        m.SetFloat("_Cull", 0f);
+                        m.SetOverrideTag("RenderType", "TransparentCutout");
+                        m.renderQueue = 2450;
+                    }
                     EditorUtility.SetDirty(m);
                 }
             }
@@ -199,7 +232,7 @@ namespace BadmintonPro.Editor
             string[] triggers = {
                 "TrigSplitStep", "TrigOverhead", "TrigJumpSmash",
                 "TrigFHDrive", "TrigBHDrive", "TrigBHClear",
-                "TrigFHNet", "TrigBHNet", "TrigLift",
+                "TrigFHNet", "TrigBHNet", "TrigLift", "TrigDiveRescue",
                 "TrigServeShort", "TrigServeHigh",
                 "TrigCelebrate", "TrigFrustrated"
             };
@@ -258,6 +291,7 @@ namespace BadmintonPro.Editor
             AddActionState("ForehandNetDrop", "TrigFHNet",      "Assets/Animations/Anim_ForehandNetDrop.fbx", 1.25f);
             AddActionState("BackhandNetDrop", "TrigBHNet",      "Assets/Animations/Anim_BackhandNetDrop.fbx", 1.25f);
             AddActionState("UnderhandLift",   "TrigLift",       "Assets/Animations/Anim_UnderhandLift.fbx", 1.3f);
+            AddActionState("DiveRescue",      "TrigDiveRescue", "Assets/Animations/Anim_DiveRescue.fbx", 1.25f);
             AddActionState("ServeShort",      "TrigServeShort", "Assets/Animations/Anim_ServeShort.fbx", 1.15f);
             AddActionState("ServeHigh",       "TrigServeHigh",  "Assets/Animations/Anim_ServeHigh.fbx", 1.2f);
             AddActionState("Celebrate",       "TrigCelebrate",  "Assets/Animations/M_Standing_Expressions_001.fbx", 1.0f);
