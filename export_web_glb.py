@@ -25,21 +25,59 @@ def make_mocap_action(arm, clip_name, json_path):
     act = bpy.data.actions.new(name=clip_name)
     arm.animation_data.action = act
 
+    import math
+    from mathutils import Matrix
+
+    # Existing mocap JSONs stored (-mp.x, -mp.y, -mp.z) which has det=-1 (X-mirrored!).
+    # Restore proper right-handed chirality (+mp.x, -mp.y, -mp.z), det=+1 BEFORE yaw alignment!
+    def unmirror(pt):
+        return Vector((-pt[0], pt[1], pt[2]))
+
+    # Align clip's average horizontal hip line (l_hip -> r_hip) onto rig's local -X axis
+    # (rig has RightArm/RightUpLeg at -X, LeftArm/LeftUpLeg at +X, facing +Z toward net).
+    avg_lr = Vector((0.0, 0.0, 0.0))
+    for f in frames:
+        avg_lr += (unmirror(f["r_hip"]) - unmirror(f["l_hip"]))
+    avg_lr.y = 0.0
+    if avg_lr.length > 1e-4:
+        # Angle in XZ plane from avg_lr to (-1, 0, 0) around +Y
+        # In Blender right-handed Y-up: rotating (x,0,z) by +theta around Y maps:
+        #   x' = x cos(t) + z sin(t),  z' = -x sin(t) + z cos(t)
+        yaw = math.atan2(avg_lr.z, avg_lr.x) - math.pi
+        yaw = (yaw + math.pi) % (2.0 * math.pi) - math.pi
+        yaw_mat = Matrix.Rotation(yaw, 3, 'Y')
+    else:
+        yaw = 0.0
+        yaw_mat = Matrix.Identity(3)
+    print(f"  [YawAlign] {clip_name}: avg_lr=({avg_lr.x/len(frames):+.3f},{avg_lr.z/len(frames):+.3f}) -> yaw={math.degrees(yaw):+.1f} deg")
+
+    def rot_pt(pt):
+        return yaw_mat @ unmirror(pt)
+
     def dir_vec(f, a, b):
-        va = Vector(f[a])
-        vb = Vector(f[b])
+        va = rot_pt(f[a])
+        vb = rot_pt(f[b])
         d = vb - va
         return d.normalized() if d.length > 1e-4 else Vector((0, -1, 0))
+
+    # Ground hip-height reference (keeps feet planted and allows authentic athletic dip/hop!)
+    hip_heights = []
+    for f in frames:
+        hm = (rot_pt(f["l_hip"]) + rot_pt(f["r_hip"])) * 0.5
+        am = (rot_pt(f["l_ankle"]) + rot_pt(f["r_ankle"])) * 0.5
+        hip_heights.append(hm.y - am.y)
+    ref_hip_h = max(0.3, sum(hip_heights) / len(hip_heights))
 
     for fi, f in enumerate(frames):
         frame_num = fi + 1
         bba.reset_pose(arm)
-        # Keep feet grounded near court & subtle athletic lean from hip-to-shoulder vector
-        hip_mid = (Vector(f["l_hip"]) + Vector(f["r_hip"])) * 0.5
-        sh_mid = (Vector(f["l_shoulder"]) + Vector(f["r_shoulder"])) * 0.5
+        hip_mid = (rot_pt(f["l_hip"]) + rot_pt(f["r_hip"])) * 0.5
+        sh_mid = (rot_pt(f["l_shoulder"]) + rot_pt(f["r_shoulder"])) * 0.5
         torso_d = (sh_mid - hip_mid).normalized()
+        # Subtle hip dip/hop mapped to rig cm (clamped so character never sinks/flies wildly)
+        dh_cm = max(-14.0, min(14.0, (hip_heights[fi] - ref_hip_h) * 85.0))
         hips = arm.pose.bones["Hips"]
-        hips.location = (0.0, -8.0, 0.0)
+        hips.location = (0.0, -7.0 + dh_cm, 0.0)
         hips.keyframe_insert(data_path="location", frame=frame_num)
 
         # Gentle torso pitch/yaw lean from real player motion
@@ -143,10 +181,13 @@ def export_animated_athlete(model_fbx, glb_name):
         "ServeHigh":        [(0, bba.POSE_SERVE_HIGH_PREP), (9, bba.POSE_SERVE_HIGH_PREP), (16, bba.POSE_SERVE_HIGH_FOLLOW), (27, bba.POSE_READY)],
     }
 
+    # Only retarget clips visually verified zero-twist & full-body in Blender QA renders.
+    # JumpSmash & ForehandOverhead stay on clean biomechanical keyframes until GVHMR (SMPL-X) runs.
+    VERIFIED_MOCAP_CLIPS = {"SplitStep", "BackhandClear", "DiveRescue", "ForehandNetDrop"}
     for cname, kfs in biomech_clips.items():
         mocap_json = os.path.join(MOCAP_DIR, f"{cname}.json")
         act = None
-        if os.path.exists(mocap_json):
+        if cname in VERIFIED_MOCAP_CLIPS and os.path.exists(mocap_json):
             print(f"Using REAL YouTube MediaPipe mocap for {cname}: {mocap_json}")
             act = make_mocap_action(main_arm, cname, mocap_json)
         if act is None:
