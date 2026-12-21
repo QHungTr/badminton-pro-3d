@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=40';
-import { getLang, setLang, t } from './i18n.js?v=40';
+import { SocialMultiManager } from './multiplayer.js?v=41';
+import { getLang, setLang, t } from './i18n.js?v=41';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -221,59 +221,92 @@ class HawkEyeSystem {
     this.hiddenAthletes = athletes;
     athletes.forEach(a => { a.root.visible = false; });
 
-    // Build smooth trajectory curve ending precisely at landingPos
-    const pts = (data.trajectory && data.trajectory.length >= 3)
-      ? data.trajectory.map(v => v.clone())
-      : [
-          new THREE.Vector3(data.landingPos.x, 2.2, data.landingPos.z * 0.3),
-          new THREE.Vector3(data.landingPos.x, 1.1, data.landingPos.z * 0.7),
-          data.landingPos.clone()
-        ];
-    if (pts[pts.length - 1].distanceTo(data.landingPos) > 0.05) pts.push(data.landingPos.clone());
+    // Build deduplicated smooth trajectory curve ending precisely at landingPos (prevents NaN on mobile!)
+    const rawPts = (data.trajectory && data.trajectory.length >= 2) ? data.trajectory : [];
+    const pts = [];
+    for (let i = 0; i < rawPts.length; i++) {
+      const p = rawPts[i];
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) continue;
+      if (pts.length === 0 || pts[pts.length - 1].distanceTo(p) > 0.04) pts.push(p.clone());
+    }
+    const lp = data.landingPos.clone();
+    if (pts.length < 2) {
+      pts.length = 0;
+      const startZ = lp.z >= 0 ? Math.max(-2.5, lp.z - 4.2) : Math.min(2.5, lp.z + 4.2);
+      pts.push(
+        new THREE.Vector3(lp.x * 0.65, 2.35, startZ),
+        new THREE.Vector3(lp.x * 0.88, 1.35, (startZ + lp.z) * 0.5),
+        lp.clone()
+      );
+    } else if (pts[pts.length - 1].distanceTo(lp) > 0.04) {
+      pts.push(lp.clone());
+    }
     this.curve = new THREE.CatmullRomCurve3(pts);
 
-    const tubeGeo = new THREE.TubeGeometry(this.curve, 48, 0.014, 8, false);
-    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.78 });
+    const tubeGeo = new THREE.TubeGeometry(this.curve, 52, 0.016, 8, false);
+    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.82 });
     this.group.add(new THREE.Mesh(tubeGeo, tubeMat));
 
     this.mockShuttle = new THREE.Mesh(
-      new THREE.SphereGeometry(SHUTTLE_RADIUS, 16, 16),
+      new THREE.SphereGeometry(SHUTTLE_RADIUS * 1.15, 16, 16),
       new THREE.MeshBasicMaterial({ color: 0xffe600 })
     );
     this.group.add(this.mockShuttle);
 
-    const markGeo = new THREE.CircleGeometry(SHUTTLE_RADIUS, 32);
+    const markGeo = new THREE.CircleGeometry(SHUTTLE_RADIUS * 1.15, 32);
     markGeo.rotateX(-Math.PI / 2);
     this.impactMark = new THREE.Mesh(
       markGeo,
-      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff2222, transparent: true, opacity: 0.95 })
+      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff2222, transparent: true, opacity: 0.96 })
     );
-    this.impactMark.position.set(data.landingPos.x, 0.015, data.landingPos.z);
+    this.impactMark.position.set(lp.x, 0.016, lp.z);
     this.impactMark.visible = false;
     this.group.add(this.impactMark);
+
+    const pulseGeo = new THREE.RingGeometry(SHUTTLE_RADIUS * 1.4, SHUTTLE_RADIUS * 2.1, 32);
+    pulseGeo.rotateX(-Math.PI / 2);
+    this.pulseRing = new THREE.Mesh(
+      pulseGeo,
+      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff3b30, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    this.pulseRing.position.set(lp.x, 0.018, lp.z);
+    this.pulseRing.visible = false;
+    this.group.add(this.pulseRing);
   }
   update(dt) {
     if (!this.isPlaying || !this.curve) return;
-    this.progress = Math.min(1, this.progress + dt / this.duration);
+    const stepDt = Math.min(0.05, Math.max(0.001, dt));
+    this.progress = Math.min(1, this.progress + stepDt / this.duration);
     const lp = this.data.landingPos;
-    if (this.progress < 0.5) {
-      const t = this.progress / 0.5;
+    const isPortrait = this.camera.aspect < 0.95;
+    if (this.progress < 0.52) {
+      const t = this.progress / 0.52;
       const p = this.curve.getPointAt(t);
       this.mockShuttle.position.copy(p);
       this.mockShuttle.visible = true;
       this.impactMark.visible = false;
-      const camX = p.x + (p.x >= 0 ? 0.65 : -0.65);
-      this.camera.position.lerp(new THREE.Vector3(camX, Math.max(0.28, p.y + 0.35), p.z + (p.z >= 0 ? -0.85 : 0.85)), 8 * dt);
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 42, 6 * dt);
+      if (this.pulseRing) this.pulseRing.visible = false;
+      const sideOff = isPortrait ? 0.95 : 0.72;
+      const camX = p.x + (p.x >= 0 ? sideOff : -sideOff);
+      const camGoal = new THREE.Vector3(camX, Math.max(0.38, p.y + 0.42), p.z + (p.z >= 0 ? -1.05 : 1.05));
+      this.camera.position.lerp(camGoal, Math.min(1, 9 * stepDt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 52 : 42, Math.min(1, 7 * stepDt));
       this.camera.updateProjectionMatrix();
       this.camera.lookAt(p);
     } else {
       this.mockShuttle.visible = false;
       this.impactMark.visible = true;
-      const tZoom = (this.progress - 0.5) / 0.5;
-      const topCam = new THREE.Vector3(lp.x, 0.55, lp.z + 0.015);
-      this.camera.position.lerp(topCam, Math.min(1, (0.14 + tZoom * 0.25) * 60 * dt));
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 34, 6 * dt);
+      const tZoom = (this.progress - 0.52) / 0.48;
+      if (this.pulseRing) {
+        this.pulseRing.visible = true;
+        const sc = 1.0 + Math.sin(tZoom * Math.PI * 4) * 0.25 + tZoom * 0.6;
+        this.pulseRing.scale.setScalar(sc);
+        this.pulseRing.material.opacity = Math.max(0.15, 0.9 * (1 - tZoom * 0.65));
+      }
+      const topY = isPortrait ? 1.15 : 0.62;
+      const topCam = new THREE.Vector3(lp.x, topY, lp.z + 0.02);
+      this.camera.position.lerp(topCam, Math.min(1, (0.14 + tZoom * 0.28) * 60 * stepDt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 46 : 36, Math.min(1, 7 * stepDt));
       this.camera.updateProjectionMatrix();
       this.camera.lookAt(lp.x, 0, lp.z);
     }
@@ -282,12 +315,14 @@ class HawkEyeSystem {
       const b = document.getElementById('hawkeye-banner');
       const v = document.getElementById('he-verdict');
       const m = document.getElementById('he-mm');
+      const en = getLang() === 'en';
       if (b && v && m) {
         v.textContent = this.data.isIn ? 'IN' : 'OUT';
         v.className = 'he-verdict ' + (this.data.isIn ? 'in' : 'out');
-        m.textContent = this.data.isIn
-          ? `TRONG SÂN • CÁCH VẠCH ${this.data.distanceToLineMM.toFixed(1)} MM`
-          : `NGOÀI SÂN • LỆCH VẠCH ${this.data.distanceToLineMM.toFixed(1)} MM`;
+        const mm = (this.data.distanceToLineMM || 0).toFixed(1);
+        m.textContent = en
+          ? (this.data.isIn ? `IN COURT • ${mm} MM FROM LINE` : `OUT • ${mm} MM WIDE/LONG`)
+          : (this.data.isIn ? `TRONG SÂN • CÁCH VẠCH ${mm} MM` : `NGOÀI SÂN • LỆCH VẠCH ${mm} MM`);
         b.style.display = 'block';
       }
       setTimeout(() => {
@@ -437,7 +472,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=40';
+    const V = '?v=41';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -1900,8 +1935,12 @@ class BadmintonGame {
     this.hitStopScale = 0.04;
     this.crowdCheerTimer = 0;
     this.umpireHead = null;
+    this.umpireModel = null;
     this.umpireRightArm = null;
+    this.umpireRightForeArm = null;
+    this.umpireSpine = null;
     this.umpireToss = null;
+    this.joystickScale = Math.max(70, Math.min(150, +(localStorage.getItem('bp_joy_scale') ?? 100)));
     this.officialMixers = [];
     this.crowdData = null;
     this.queuedShot = null;
@@ -2134,7 +2173,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=40';
+    const V = '?v=41';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -2256,12 +2295,18 @@ class BadmintonGame {
       this.officialMixers.push(mixer);
       officialsGroup.add(model);
       if (trackHead) {
-        let head = null, rArm = null;
+        let head = null, rArm = null, rForeArm = null, spine = null;
         model.traverse(b => {
-          if (b.isBone && b.name === 'Head') head = b;
-          else if (b.isBone && b.name === 'RightArm') rArm = b;
+          if (!b.isBone) return;
+          if (b.name === 'Head') head = b;
+          else if (b.name === 'RightArm') rArm = b;
+          else if (b.name === 'RightForeArm') rForeArm = b;
+          else if (b.name === 'Spine1' || b.name === 'Spine') spine = spine || b;
         });
+        this.umpireModel = model;
         this.umpireRightArm = rArm;
+        this.umpireRightForeArm = rForeArm;
+        this.umpireSpine = spine;
         this.umpireRightArmRestQ = rArm ? rArm.quaternion.clone() : null;
         this.umpireHeadRestQ = head ? head.quaternion.clone() : null;
         return head;
@@ -2575,7 +2620,7 @@ class BadmintonGame {
     $('btn-hud-pause').addEventListener('click', e => { e.stopPropagation(); this.sound.play('click'); this.togglePause(); });
     $('btn-pause-resume').onclick = () => { this.sound.play('click'); this.setPaused(false); };
     $('btn-pause-restart').onclick = () => { this.sound.play('click'); this.setPaused(false); this.startMatch(this.mode, this.difficulty, this.tourIdx); };
-    $('btn-pause-shuttle').onclick = () => { this.replaceShuttlecock(true); this.setPaused(false); };
+    $('btn-pause-shuttle').onclick = () => { this.setPaused(false); this.replaceShuttlecock(true); };
     $('btn-pause-cam').onclick = () => { $('btn-hud-cam').click(); };
     $('btn-pause-replay').onclick = () => { this.togglePointReplay(); };
     $('btn-pause-assist').onclick = () => { this.sound.play('click'); this.cycleMoveAssist(); };
@@ -2599,8 +2644,12 @@ class BadmintonGame {
     };
     $('btn-diff-arena').onclick = cycleArena;
     $('btn-toggle-arena').onclick = cycleArena;
-    $('btn-change-shuttle').onclick = () => this.replaceShuttlecock(false);
-    $('btn-challenge').onclick = () => this.triggerHawkEye();
+    const onSwapClick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } this.replaceShuttlecock(false); };
+    $('btn-change-shuttle').addEventListener('pointerdown', onSwapClick);
+    $('btn-change-shuttle').addEventListener('click', (e) => { e.stopPropagation(); });
+    const onChalTrigger = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } this.triggerHawkEye(); };
+    $('btn-challenge').addEventListener('pointerdown', onChalTrigger);
+    $('btn-challenge').addEventListener('click', onChalTrigger);
     $('btn-replay').onclick = () => this.startMatch(this.mode, this.difficulty, this.tourIdx);
     $('btn-next-ko').onclick = () => { this.renderKnockout(); showOnly('knockout-screen'); };
     $('btn-end-menu').onclick = () => this.showMenu();
@@ -2668,6 +2717,17 @@ class BadmintonGame {
     bindSlider('vol-hit', 'vol-hit-val', 'volHit', 'bp_vol_hit');
     bindSlider('vol-court', 'vol-court-val', 'volCourt', 'bp_vol_court');
     bindSlider('vol-crowd', 'vol-crowd-val', 'volCrowd', 'bp_vol_crowd');
+
+    // Synced Joystick Size Sliders (Settings + Pause ESC menu!)
+    const bindJoySlider = (id) => {
+      const el = $(id);
+      if (!el) return;
+      el.value = this.joystickScale;
+      el.addEventListener('input', () => this.setJoystickScale(+el.value));
+    };
+    bindJoySlider('joy-size-settings');
+    bindJoySlider('joy-size-pause');
+    this.setJoystickScale(this.joystickScale);
     if ($('btn-test-smash')) $('btn-test-smash').onclick = () => { this.sound.init(); this.sound.playHit('JumpSmash', false, 0, 1.0, false); };
     if ($('btn-test-drop')) $('btn-test-drop').onclick = () => { this.sound.init(); this.sound.playHit('Drop', false, 0, 1.0, false); };
 
@@ -2786,7 +2846,7 @@ class BadmintonGame {
       else if (code === 'Space' || code === 'KeyU') { btnType = 'Smash'; dragUp = true; }
       else if (code === 'KeyI' || code === 'KeyH' || code === 'Digit4') btnType = 'Drive';
       if (btnType) {
-        if (this.waitingPlayerServe) {
+        if (this.waitingPlayerServe && !this.umpireToss) {
           this.onPlayerCircularShot(btnType, dragUp, null);
         } else {
           this.kbChargeKey = code;
@@ -2832,33 +2892,64 @@ class BadmintonGame {
     this.showToast(`Replay pha ăn điểm: ${this.pointReplayEnabled ? 'BẬT' : 'TẮT'}`);
   }
 
+  setJoystickScale(pct) {
+    const clamped = Math.max(70, Math.min(150, Math.round(pct)));
+    this.joystickScale = clamped;
+    localStorage.setItem('bp_joy_scale', clamped);
+    document.documentElement.style.setProperty('--joy-scale', (clamped / 100).toFixed(2));
+    ['joy-size-settings', 'joy-size-pause'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = clamped;
+      const vl = document.getElementById(id + '-val');
+      if (vl) vl.textContent = `${clamped}%`;
+    });
+  }
+
   replaceShuttlecock(allowDuringPause = false) {
+    const en = (this.lang === 'en');
     // Official BWF Shuttle Change Rule:
-    // Allowed ONLY between points when wear <= 50% (OR emergency swap anytime when utterly wrecked <= 10%!)
+    // Allowed between points when wear <= 50%, emergency swap <= 10%, OR anytime from Pause menu!
     if (this.shuttleWear > 50 && !allowDuringPause) {
-      this.showToast(`Cầu còn tốt (${Math.round(this.shuttleWear)}%)! Chỉ được xin đổi khi cầu ≤ 50%.`);
+      this.showToast(en
+        ? `Shuttle is still fresh (${Math.round(this.shuttleWear)}%)! Change allowed at ≤ 50%.`
+        : `Cầu còn tốt (${Math.round(this.shuttleWear)}%)! Chỉ được xin đổi khi cầu ≤ 50%.`);
       return;
     }
     if (this.isRallyActive && this.shuttleWear > 10 && !allowDuringPause) {
-      this.showToast('Chờ hết pha cầu (điểm xong) mới được đổi cầu mới!');
+      this.showToast(en ? 'Wait until the rally ends to change shuttle!' : 'Chờ hết pha cầu (điểm xong) mới được đổi cầu mới!');
       return;
     }
+    if (this.umpireToss) return; // Already animating exchange!
+    if (this.replayActive) this.finishPointReplay();
     this.shuttleWear = 100;
-    // Reset crisp tight snow-white new feather shuttlecock visually!
     if (this.shuttleInnerRef) this.shuttleInnerRef.scale.setScalar(1.68);
     if (this.shuttleFeatherMat) this.shuttleFeatherMat.color.setHex(0xfbfdff);
-    this.sound.play('win', 0.65);
-    this.showBanner('TRỌNG TÀI ĐỒNG Ý ĐỔI CẦU MỚI (100%)!', '#35f5c6');
-    this.showToast('Trọng tài chính đang tung cầu lông vũ mới cho bạn...');
-    // Trigger 3D Chair Umpire arm raise + parabolic shuttle toss from umpire chair to server!
+    this.sound.play('click', 0.8);
+    this.showToast(en ? '🏸 Umpire tossing a fresh feather shuttlecock...' : '🏸 Trọng tài chính đang tung cầu lông vũ mới cho bạn...', 2200);
+
+    // Launch Full 1.85s 3-Phase Cinematic Exchange (Umpire arm raise -> High Arc Toss -> Player Catch!)
     if (this.human && this.tossShuttleObj) {
+      const pPos = this.human.root.position;
       this.umpireToss = {
         elapsed: 0,
-        dur: 0.85,
-        start: new THREE.Vector3(-3.55, 2.58, 0.0),
-        end: new THREE.Vector3(this.human.root.position.x + 0.12, 1.05, this.human.root.position.z + 0.25)
+        dur: 1.85,
+        tossedSound: false,
+        caughtSound: false,
+        playerRequested: false,
+        playerCaught: false,
+        savedRotY: this.human.targetBodyRotY,
+        start: new THREE.Vector3(-3.42, 2.52, 0.06),
+        end: new THREE.Vector3(pPos.x + 0.18, 1.32, pPos.z + 0.22)
       };
+      // Turn player toward Chair Umpire (-3.85, 0) & wave hand up to request shuttle!
+      const dxU = -3.85 - pPos.x;
+      const dzU = 0.0 - pPos.z;
+      this.human.targetBodyRotY = Math.atan2(dxU, dzU);
+      this.human.playStrokeAnim('ForehandDrive', false, 0.85, 'forehand');
+      this.tossShuttleObj.position.copy(this.umpireToss.start);
+      this.tossShuttleObj.scale.setScalar(1.38); // Slightly boosted during toss so clearly visible on mobile!
       this.tossShuttleObj.visible = true;
+      if (this.shuttleObj) this.shuttleObj.visible = false; // Hide old shuttle while Umpire tosses fresh one!
     }
   }
 
@@ -2936,6 +3027,7 @@ class BadmintonGame {
     setT('.mixer-title', 'mixerTitle');
     const mRows = document.querySelectorAll('.mixer-row span');
     ['volMaster', 'volHit', 'volCourt', 'volCrowd'].forEach((k, idx) => { if (mRows[idx]) mRows[idx].textContent = t(k, l); });
+    document.querySelectorAll('.joy-size-lbl').forEach(el => { el.textContent = t('joySize', l); });
     setT('#btn-test-smash', 'testSmash'); setT('#btn-test-drop', 'testDrop');
     setH('.controls-help', 'controlsHelp');
 
@@ -4472,11 +4564,11 @@ class BadmintonGame {
         if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.isRallyActive) {
           this.startPointReplay();
         }
-      }, this.canChallenge ? 1600 : 750);
+      }, this.canChallenge ? 2600 : 750);
     } else {
       setTimeout(() => {
         if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo) this.prepareServe();
-      }, this.canChallenge ? 2400 : 1500);
+      }, this.canChallenge ? 3200 : 1500);
     }
   }
 
@@ -4543,9 +4635,9 @@ class BadmintonGame {
       return;
     }
     this.replayActive = true;
-    this.canChallenge = false;
     this._lastReplayIdx = -1;
-    document.getElementById('btn-challenge').style.display = 'none';
+    // Keep HAWK-EYE button visible & clickable during replay if player still has a close-line challenge!
+    document.getElementById('btn-challenge').style.display = this.canChallenge ? 'block' : 'none';
     document.getElementById('replay-overlay').style.display = 'flex';
     this.shuttleTrail.clear();
     // Play back up to the final ~2.5s of the winning rally (up to 76 frames @ 30Hz) at crisp 0.48x slow-mo!
@@ -4745,24 +4837,95 @@ class BadmintonGame {
       this._uQuat.setFromAxisAngle(this._uAxis, this._uYaw);
       this.umpireHead.quaternion.copy(this.umpireHeadRestQ).multiply(this._uQuat);
     }
-    // Animate Chair Umpire arm raise + fresh shuttlecock toss arc when swapping shuttle (no += accumulation!)
+    // FULL 1.85s 3-PHASE CINEMATIC SHUTTLE EXCHANGE (Umpire Arm Lift -> Parabolic Toss -> Player Catch!)
     if (this.umpireToss) {
-      this.umpireToss.elapsed += rawDt;
-      const t = Math.min(1, this.umpireToss.elapsed / this.umpireToss.dur);
-      if (this.umpireRightArm && this.umpireRightArmRestQ) {
-        const lift = Math.sin(Math.min(1, t * 2.2) * Math.PI) * 1.05;
-        this._uQuat.setFromAxisAngle(this._tmpProj.set(1, 0, 0), -lift);
-        this.umpireRightArm.quaternion.copy(this.umpireRightArmRestQ).multiply(this._uQuat);
+      const ut = this.umpireToss;
+      ut.elapsed += rawDt;
+      const t = Math.min(1, ut.elapsed / ut.dur);
+      const isPortrait = this.camera.aspect < 0.95;
+
+      // Update Player endpoint live
+      if (this.human) {
+        ut.end.set(this.human.root.position.x + 0.18, 1.32, this.human.root.position.z + 0.22);
       }
+
+      // 1. Chair Umpire animated arm lift & overhead flick toss (applied AFTER mixer so always visibly moves!)
+      let armLift = 0;
+      if (t < 0.32) {
+        armLift = (t / 0.32) * 1.45; // Raise arm high holding new shuttle
+      } else if (t < 0.56) {
+        const f = (t - 0.32) / 0.24;
+        armLift = 1.45 - Math.sin(f * Math.PI * 0.5) * 1.15; // Brisk forward toss flick!
+      } else {
+        armLift = Math.max(0, 0.30 * (1 - (t - 0.56) / 0.44));
+      }
+      if (this.umpireRightArm) {
+        this._uQuat.setFromAxisAngle(this._tmpProj.set(1, 0, 0), -armLift);
+        this.umpireRightArm.quaternion.multiply(this._uQuat);
+      }
+      if (this.umpireRightForeArm) {
+        this._uQuat.setFromAxisAngle(this._tmpProj.set(1, 0, 0), -armLift * 0.45);
+        this.umpireRightForeArm.quaternion.multiply(this._uQuat);
+      }
+      if (this.umpireSpine) {
+        const lean = Math.sin(Math.min(1, t * 1.5) * Math.PI) * 0.24;
+        this._uQuat.setFromAxisAngle(this._tmpProj.set(1, 0, 0), lean);
+        this.umpireSpine.quaternion.multiply(this._uQuat);
+      }
+
+      // 2. Shuttlecock trajectory across phases (held -> high arc toss -> caught in player's hand!)
       if (this.tossShuttleObj) {
-        this.tossShuttleObj.position.lerpVectors(this.umpireToss.start, this.umpireToss.end, t);
-        this.tossShuttleObj.position.y += Math.sin(t * Math.PI) * 1.35;
-        this.tossShuttleObj.rotation.y += rawDt * 8;
-        this.tossShuttleObj.rotation.x = -0.6 + t * 1.4;
+        if (t < 0.32) {
+          this.tossShuttleObj.position.set(ut.start.x, ut.start.y + (t / 0.32) * 0.32, ut.start.z);
+          this.tossShuttleObj.rotation.set(-0.4, t * 6, 0);
+        } else if (t < 0.74) {
+          if (!ut.tossedSound) {
+            ut.tossedSound = true;
+            this.sound.playHit('NetShot', false, -2.5, 0.9, false, 0);
+          }
+          const ft = (t - 0.32) / 0.42;
+          this.tossShuttleObj.position.lerpVectors(ut.start, ut.end, ft);
+          this.tossShuttleObj.position.y += 0.32 * (1 - ft) + Math.sin(ft * Math.PI) * 1.55;
+          this.tossShuttleObj.rotation.y += rawDt * 11;
+          this.tossShuttleObj.rotation.x = -0.8 + ft * 1.8;
+        } else {
+          if (!ut.caughtSound) {
+            ut.caughtSound = true;
+            this.sound.play('win', 0.58);
+            if (this.human) this.human.playStrokeAnim('ServeShort', false, 1.15, 'serve');
+          }
+          this.tossShuttleObj.position.copy(ut.end);
+          this.tossShuttleObj.position.y = 1.12;
+          this.tossShuttleObj.scale.setScalar(1.0);
+        }
       }
+
+      // 3. Broadcast Camera pan framing BOTH Chair Umpire (-3.85, 2.4, 0) & Player cleanly on mobile + PC!
+      if (this.human && !this.hawkEyeActive && !this.replayActive) {
+        const pPos = this.human.root.position;
+        const focusX = THREE.MathUtils.lerp(-2.35, pPos.x, Math.min(1, Math.max(0, (t - 0.15) / 0.65)));
+        const focusY = THREE.MathUtils.lerp(2.05, 1.30, Math.min(1, Math.max(0, (t - 0.20) / 0.60)));
+        const focusZ = THREE.MathUtils.lerp(0.0, pPos.z, Math.min(1, Math.max(0, (t - 0.15) / 0.65)));
+        const camDist = isPortrait ? 6.8 : 5.2;
+        this._camGoal.set(focusX * 0.45 + 1.2, 2.85, pPos.z - camDist);
+        this.camera.position.lerp(this._camGoal, Math.min(1, 5.5 * rawDt));
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 56 : 46, Math.min(1, 5 * rawDt));
+        this.camera.updateProjectionMatrix();
+        this.camera.lookAt(focusX, focusY, focusZ);
+        if (this.tossShuttleObj) this.human.updateHeadTracking(this.tossShuttleObj.position);
+      }
+
       if (t >= 1) {
+        if (this.human) {
+          this.human.targetBodyRotY = 0;
+          this.human.playAnim('ReadyIdle', 0.15, 1.0);
+        }
+        if (this.tossShuttleObj) {
+          this.tossShuttleObj.scale.setScalar(1.0);
+          this.tossShuttleObj.visible = false;
+        }
+        if (this.shuttleObj) this.shuttleObj.visible = true;
         this.umpireToss = null;
-        if (this.tossShuttleObj) this.tossShuttleObj.visible = false;
       }
     }
     if (this.crowdData && this.crowdCheerTimer > 0) {
@@ -4789,7 +4952,7 @@ class BadmintonGame {
     }
 
     if (this.hawkEyeActive && this.hawkEyeSystem && this.hawkEyeSystem.isPlaying) {
-      this.hawkEyeSystem.update(dt);
+      this.hawkEyeSystem.update(Math.min(0.05, rawDt));
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame(t => this.loop(t));
       return;
@@ -4934,7 +5097,7 @@ class BadmintonGame {
         if (fired || this.queuedShot.ttl <= 0) this.queuedShot = null;
       }
 
-      if (this.waitingPlayerServe) {
+      if (this.waitingPlayerServe && !this.umpireToss) {
         // Allow subtle stance adjustment while preparing to serve (stepping on line triggers BWF Foot Fault on serve!)
         mx *= 0.38; mz *= 0.38;
       } else if (this.waitingPartnerServe) {
@@ -5070,7 +5233,7 @@ class BadmintonGame {
         }
       }
 
-      if (this.waitingPlayerServe) {
+      if (this.waitingPlayerServe && !this.umpireToss) {
         // Pinch the shuttlecock by the feather rim with Left Thumb + Index fingertips (NOT stabbed into wrist!)
         this.human.isHoldingServeShuttle = true;
         if (this.human.currentUpperAction !== this.human.upperActions['ServeShort']) {
@@ -5140,40 +5303,42 @@ class BadmintonGame {
         ring.style.borderColor = incomingBH ? '#4ee6ff' : (localZ > 0.72 ? '#ffd65a' : (localZ < -0.06 || this.shuttlePos.y < 0.85 ? '#ff5c4d' : '#35f5c6'));
       }
 
-      const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
+      if (!this.umpireToss) {
+        const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
 
-      // DYNAMIC CONTEXTUAL FOV & ZOOM + 2v2 WIDER DOUBLES CAMERA (+5 deg FOV & +1.75m back so Partner is always in view!)
-      const isDoubles = this.mode === 'Doubles';
-      const isHighDeepLob = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam > 0 &&
-                            (this.shuttlePos.y > 3.5 || (predSim && predSim.pos.z < -4.8));
-      const isJumpSmashing = this.human.isJumping;
-      const doublesFov = isDoubles ? 5.0 : 0;
-      const targetFov = this.baseFov + doublesFov + (isJumpSmashing ? -4.5 : (isHighDeepLob ? 5.0 : 0));
-      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 5.5 * dt);
-        this.camera.updateProjectionMatrix();
-      }
-      const doublesPullZ = isDoubles ? -1.75 : 0;
-      const zoomZ = (isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0)) + doublesPullZ;
+        // DYNAMIC CONTEXTUAL FOV & ZOOM + 2v2 WIDER DOUBLES CAMERA (+5 deg FOV & +1.75m back so Partner is always in view!)
+        const isDoubles = this.mode === 'Doubles';
+        const isHighDeepLob = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam > 0 &&
+                              (this.shuttlePos.y > 3.5 || (predSim && predSim.pos.z < -4.8));
+        const isJumpSmashing = this.human.isJumping;
+        const doublesFov = isDoubles ? 5.0 : 0;
+        const targetFov = this.baseFov + doublesFov + (isJumpSmashing ? -4.5 : (isHighDeepLob ? 5.0 : 0));
+        if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 5.5 * dt);
+          this.camera.updateProjectionMatrix();
+        }
+        const doublesPullZ = isDoubles ? -1.75 : 0;
+        const zoomZ = (isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0)) + doublesPullZ;
 
-      if (this.camPreset === 0) {
-        const followX = this.human.root.position.x * 0.35;
-        const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.65);
-        this._camGoal.set(followX, 4.25 + (isDoubles ? 0.45 : 0) + portraitPull * 0.40, -11.45 - portraitPull - deepBackPull + zoomZ);
-        this.camera.position.lerp(this._camGoal, 6.0 * dt);
-        this.camera.lookAt(followX * 0.45, 0.72, -1.55 - deepBackPull * 0.25);
-      } else if (this.camPreset === 1) {
-        const p = this.human.root.position;
-        const followX = p.x * 0.40;
-        const cz = Math.min(-10.4, p.z - 5.2) - portraitPull * 0.7 + zoomZ;
-        this._camGoal.set(followX, 3.65 + (isDoubles ? 0.4 : 0) + portraitPull * 0.35, cz);
-        this.camera.position.lerp(this._camGoal, 6.5 * dt);
-        this.camera.lookAt(followX * 0.45, 1.15, 0.65);
-      } else {
-        const followX = this.human.root.position.x * 0.30;
-        this._camGoal.set(followX, 7.6 + (isDoubles ? 0.6 : 0) + portraitPull * 0.5, -12.4 - portraitPull + zoomZ);
-        this.camera.position.lerp(this._camGoal, 6.0 * dt);
-        this.camera.lookAt(followX * 0.35, 0.45, -0.55);
+        if (this.camPreset === 0) {
+          const followX = this.human.root.position.x * 0.35;
+          const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.65);
+          this._camGoal.set(followX, 4.25 + (isDoubles ? 0.45 : 0) + portraitPull * 0.40, -11.45 - portraitPull - deepBackPull + zoomZ);
+          this.camera.position.lerp(this._camGoal, 6.0 * dt);
+          this.camera.lookAt(followX * 0.45, 0.72, -1.55 - deepBackPull * 0.25);
+        } else if (this.camPreset === 1) {
+          const p = this.human.root.position;
+          const followX = p.x * 0.40;
+          const cz = Math.min(-10.4, p.z - 5.2) - portraitPull * 0.7 + zoomZ;
+          this._camGoal.set(followX, 3.65 + (isDoubles ? 0.4 : 0) + portraitPull * 0.35, cz);
+          this.camera.position.lerp(this._camGoal, 6.5 * dt);
+          this.camera.lookAt(followX * 0.45, 1.15, 0.65);
+        } else {
+          const followX = this.human.root.position.x * 0.30;
+          this._camGoal.set(followX, 7.6 + (isDoubles ? 0.6 : 0) + portraitPull * 0.5, -12.4 - portraitPull + zoomZ);
+          this.camera.position.lerp(this._camGoal, 6.0 * dt);
+          this.camera.lookAt(followX * 0.35, 0.45, -0.55);
+        }
       }
 
       if (this.shakeTimer > 0) {
