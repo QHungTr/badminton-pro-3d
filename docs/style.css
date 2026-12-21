@@ -25,7 +25,11 @@ html, body {
   touch-action: none;
   -webkit-touch-callout: none;
   background: #08101f;
-  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Be Vietnam Pro', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
   color: #f4f8ff;
 }
 
@@ -125,7 +129,7 @@ html, body {
 .hero-header { margin-bottom: 12px; }
 .brand-title {
   font-size: clamp(24px, 3.8vw, 42px);
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 1px;
   background: linear-gradient(90deg, #35f5c6, #5fc5ff, #ffd65a);
   -webkit-background-clip: text;
@@ -165,8 +169,8 @@ html, body {
 .mode-card:active { transform: scale(0.97); }
 .mode-card:hover { filter: brightness(1.08); border-color: rgba(255,255,255,0.38); }
 .mode-card.compact-row { align-items: center; padding: 9px 12px; }
-.mc-title { font-size: clamp(12px, 1.5vw, 14px); font-weight: 900; letter-spacing: 0.3px; }
-.mc-sub { font-size: clamp(10px, 1.1vw, 11px); color: rgba(240,248,255,0.82); font-weight: 500; }
+.mc-title { font-size: clamp(12.5px, 1.5vw, 14.5px); font-weight: 800; letter-spacing: 0.2px; }
+.mc-sub { font-size: clamp(10.5px, 1.1vw, 11.5px); color: rgba(240,248,255,0.88); font-weight: 500; }
 
 .mode-card.emerald { background: linear-gradient(135deg, rgba(16, 168, 123, 0.92), rgba(9, 98, 72, 0.92)); }
 .mode-card.sky     { background: linear-gradient(135deg, rgba(28, 124, 224, 0.92), rgba(16, 68, 142, 0.92)); }
@@ -206,7 +210,7 @@ html, body {
 
 .bwf-badge {
   display: inline-block; padding: 4px 12px; border-radius: 99px;
-  font-size: 11px; font-weight: 900; letter-spacing: 1.4px;
+  font-size: 11px; font-weight: 800; letter-spacing: 1.4px;
   color: #ffd65a; background: rgba(255, 214, 90, 0.14); border: 1px solid rgba(255, 214, 90, 0.4);
   margin-bottom: 8px;
 }
@@ -282,7 +286,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 900;
+  font-weight: 800;
 }
 .team-stripe { width: 4px; height: 22px; border-radius: 3px; }
 .bwf-team.p1 .team-stripe { background: linear-gradient(180deg, #35f5c6, #0ea87a); }
@@ -293,7 +297,7 @@ html, body {
 .srv-ind { width: 8px; height: 8px; border-radius: 50%; background: transparent; transition: background 0.15s; }
 .srv-ind.on { background: #ffd65a; box-shadow: 0 0 8px #ffd65a; }
 .set-pip {
-  font-size: 11px; font-weight: 900;
+  font-size: 11px; font-weight: 800;
   padding: 2px 6px; border-radius: 5px;
   background: rgba(255,255,255,0.11); color: #dce9ff;
 }
@@ -303,7 +307,7 @@ html, body {
   min-width: 26px; text-align: center; color: #fff;
 }
 .bwf-vs {
-  font-size: 10px; font-weight: 900; letter-spacing: 0.8px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.8px;
   color: #9cb4d6; padding: 3px 7px; border-radius: 6px;
   background: rgba(255,255,255,0.07);
 }
@@ -318,7 +322,7 @@ html, body {
   border-top: 1px solid rgba(255,255,255,0.08);
 }
 .micro-meter { display: flex; align-items: center; gap: 6px; flex: 1; }
-.micro-meter span { font-size: 9px; font-weight: 800; letter-spacing: 0.4px; color: #adc2df; white-space: nowrap; }
+.micro-meter span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.2px; color: #c8daf2; white-space: nowrap; }
 .micro-track { flex: 1; height: 5px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
 .micro-fill { width: 100%; height: 100%; transition: width 0.08s linear, background 0.2s ease; }
 .micro-fill.green { background: linear-gradient(90deg, #1fe08a, #35f5c6); }
@@ -330,7 +334,7 @@ html, body {
   0% { opacity: 1; }
   100% { opacity: 0.55; }
 }
-.challenge-badge { font-size: 9px; font-weight: 900; color: #ffd65a; letter-spacing: 0.5px; white-space: nowrap; }
+.challenge-badge { font-size: 10.5px; font-weight: 700; color: #ffd65a; letter-spacing: 0.2px; white-space: nowrap; }
 
 .hud-utils { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
 .util-btn {
@@ -384,23 +388,23 @@ html, body {
 }
 .banner-msg {
   position: absolute; top: calc(92px + var(--sat)); left: 50%; transform: translateX(-50%);
-  font-size: clamp(14px, 2.2vw, 24px); font-weight: 900; letter-spacing: 0.4px;
+  font-size: clamp(14px, 2.2vw, 24px); font-weight: 800; letter-spacing: 0.4px;
   text-shadow: 0 3px 14px rgba(0,0,0,0.92); text-align: center; white-space: nowrap;
 }
 .timing-badge {
   position: absolute; top: calc(126px + var(--sat)); left: 50%; transform: translateX(-50%);
-  font-size: clamp(11px, 1.4vw, 14px); font-weight: 900; letter-spacing: 1px;
+  font-size: clamp(11px, 1.4vw, 14px); font-weight: 800; letter-spacing: 1px;
   padding: 3px 12px; border-radius: 99px; display: none;
   background: rgba(8, 16, 30, 0.82); border: 1px solid rgba(255,255,255,0.25);
 }
 .smash-speed {
   position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
-  font-size: clamp(22px, 3.8vw, 42px); font-weight: 900; color: #ff7a2b;
+  font-size: clamp(22px, 3.8vw, 42px); font-weight: 800; color: #ff7a2b;
   text-shadow: 0 4px 18px rgba(0,0,0,0.95); display: none; white-space: nowrap;
 }
 .drag-hint {
   position: absolute; bottom: calc(205px + var(--sab)); right: calc(28px + var(--sar));
-  font-size: 15px; font-weight: 900; color: #fff;
+  font-size: 15px; font-weight: 800; color: #fff;
   background: linear-gradient(135deg, #f04124, #c21b12);
   padding: 6px 14px; border-radius: 99px; border: 2px solid #ffd65a;
   box-shadow: 0 6px 20px rgba(0,0,0,0.55); display: none;
@@ -410,7 +414,7 @@ html, body {
   position: absolute; top: 44%; left: 50%; transform: translateX(-50%);
   pointer-events: auto; border: 2px solid #fff;
   background: linear-gradient(135deg, #f58a1f, #d94c14);
-  color: #fff; font-weight: 900; font-size: 15px; padding: 10px 20px;
+  color: #fff; font-weight: 800; font-size: 15px; padding: 10px 20px;
   border-radius: 99px; cursor: pointer; box-shadow: 0 8px 25px rgba(0,0,0,0.55);
 }
 
@@ -434,7 +438,7 @@ html, body {
   background: rgba(10, 16, 30, 0.88);
   border: 1.5px solid rgba(255, 75, 65, 0.75);
   color: #fff;
-  font-weight: 900;
+  font-weight: 800;
   font-size: 13px;
   letter-spacing: 0.8px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.6);
@@ -451,7 +455,7 @@ html, body {
   padding: 8px 16px;
   background: rgba(20, 32, 56, 0.92);
   color: #ffd65a;
-  font-weight: 900;
+  font-weight: 800;
   font-size: 12px;
   cursor: pointer;
 }
@@ -471,8 +475,8 @@ html, body {
   z-index: 28;
   pointer-events: none;
 }
-.he-tag { font-size: 11px; font-weight: 900; letter-spacing: 2px; color: #00f0ff; }
-.he-verdict { font-size: clamp(32px, 5vw, 54px); font-weight: 900; line-height: 1.05; margin: 2px 0; }
+.he-tag { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #00f0ff; }
+.he-verdict { font-size: clamp(32px, 5vw, 54px); font-weight: 800; line-height: 1.05; margin: 2px 0; }
 .he-verdict.in { color: #2ef59d; text-shadow: 0 0 22px rgba(46, 245, 157, 0.7); }
 .he-verdict.out { color: #ff3b30; text-shadow: 0 0 22px rgba(255, 59, 48, 0.7); }
 .he-mm { font-size: 13px; font-weight: 800; color: #e2f1ff; letter-spacing: 0.6px; }
@@ -495,7 +499,7 @@ html, body {
 }
 .power-pct-lbl {
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   color: #fff;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   letter-spacing: 0.4px;
@@ -551,12 +555,12 @@ html, body {
   pointer-events: none;
 }
 .power-zone-lbl {
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
   padding: 2px 8px;
   border-radius: 99px;
-  background: rgba(8, 16, 30, 0.90);
+  background: rgba(8, 16, 30, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #fff;
 }
@@ -625,8 +629,8 @@ html, body {
   border-color: #fff;
   box-shadow: 0 0 36px rgba(255, 92, 28, 1);
 }
-.circle-btn .c-glyph { font-size: clamp(12px, 1.8vmin, 16px); font-weight: 900; margin-bottom: 1px; }
-.circle-btn .c-title { font-size: clamp(10px, 1.5vmin, 13px); font-weight: 900; letter-spacing: 0.25px; }
+.circle-btn .c-glyph { font-size: clamp(12px, 1.8vmin, 16px); font-weight: 800; margin-bottom: 1px; }
+.circle-btn .c-title { font-size: clamp(10px, 1.5vmin, 13px); font-weight: 800; letter-spacing: 0.25px; }
 .circle-btn .c-sub   { font-size: clamp(7.5px, 1.05vmin, 9px); font-weight: 700; opacity: 0.88; margin-top: 1px; }
 
 .circle-btn.smash {
