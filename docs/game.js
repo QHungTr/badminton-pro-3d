@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=42';
+import { SocialMultiManager } from './multiplayer.js?v=43';
 import { getLang, setLang, t } from './i18n.js?v=42';
 
 // ============================================================================
@@ -959,6 +959,22 @@ const AI_PROFILES = [
   { name: 'HUYỀN THOẠI',  moveSpeed: 6.30, reaction: 0.07, aiHitRadius: 1.24, predictionError: 0.04, gripFactor: 15.0, recovery: 1.00, iq: 0.97, margin: 0.10, unforcedErr: 0.01, jumpSmash: 0.90, smashPower: 1.22, netPrec: 1.26, stamRec: 1.24, maxStam: 136 }
 ];
 
+// Online multiplayer physics and synchronization constants
+const NET_PHYSICS_DT = 1 / 120;
+const NET_MAX_SUBSTEPS = 8;
+const NET_HISTORY_MS = 320;
+const NET_MAX_REWIND_MS = 150;
+const NET_MAX_SHOT_AGE_MS = 450;
+const NET_INPUT_TIMEOUT_MS = 320;
+const NET_INTERP_DELAY_P2P_MS = 55;
+const NET_INTERP_DELAY_CLOUD_MS = 85;
+const NET_SHUTTLE_SNAP_ERR = 1.15;
+const NET_RECONCILE_SNAP_ERR = 1.40;
+const NET_VISUAL_DECAY_RATE = 18;
+const NET_REMOTE_MAX_BUF = 24;
+const NET_REMOTE_BUF_MAX_AGE_MS = 600;
+const NET_SHUTTLE_MAX_EXTRAP_SEC = 0.22;
+
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER
 // ============================================================================
@@ -1462,6 +1478,9 @@ class AthleteActor {
     this.primaryOpp = null;
     this.netTargetPos = null;
     this.netTargetRotY = null;
+    this.netInterpBuf = [];
+    this._physX = 0;
+    this._physZ = 0;
   }
 
   applyRacketVisual(spec) {
@@ -1807,6 +1826,9 @@ class AthleteActor {
 
   resetPos(x, z) {
     this.root.position.set(x, 0, z);
+    this._physX = x;
+    this._physZ = z;
+    this.netInterpBuf = [];
     this.root.rotation.y = this.baseRotY;
     this.targetBodyRotY = this.baseRotY;
     this.targetSpineTwistY = 0;
@@ -1847,27 +1869,37 @@ class AthleteActor {
     return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.05;
   }
 
-  // PRECISE 3-AXIS LOCAL OBB HITBOX + HEIGHT AUTO-DOWNGRADE (inspired by SoloShuttlePose / real racket reach!)
-  // Prevents hitting shuttle far behind back, 2m sideways, or Jump-Smashing a ground-skimming ball!
-  checkPreciseHitbox(shuttleWorldPos, requestedShot, reachScale = 1.0) {
-    const lp = this.root.worldToLocal(shuttleWorldPos.clone());
+  // Pure 3-axis local OBB hitbox check at an explicit actor pose for server rewind
+  checkPreciseHitboxAt(actorPos, actorRotY, shuttleWorldPos, requestedShot, reachScale = 1.0) {
+    const dx = shuttleWorldPos.x - actorPos.x;
+    const dz = shuttleWorldPos.z - actorPos.z;
+    const cosY = Math.cos(actorRotY);
+    const sinY = Math.sin(actorRotY);
+    const lx = dx * cosY - dz * sinY;
+    const lz = dx * sinY + dz * cosY;
+    const ly = shuttleWorldPos.y - actorPos.y;
+    const localOffset = new THREE.Vector3(lx, ly, lz);
     const maxSideX = 1.22 * reachScale;
     const maxFrontZ = 1.12 * reachScale;
     const maxBackZ = -0.38 * reachScale;
-    const withinXZ = Math.abs(lp.x) <= maxSideX && lp.z <= maxFrontZ && lp.z >= maxBackZ;
+    const withinXZ = Math.abs(lx) <= maxSideX && lz <= maxFrontZ && lz >= maxBackZ;
     if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > 3.25) {
-      return { canHit: false, resolvedShot: requestedShot, localOffset: lp };
+      return { canHit: false, resolvedShot: requestedShot, localOffset };
     }
     let finalShot = requestedShot;
     if (requestedShot === 'Smash' || requestedShot === 'JumpSmash') {
-      // Allow true Backhand Smash cleanly down to y >= 1.45m (shoulder-head height!)
-      const isLeftBH = lp.x > 0.14;
+      const isLeftBH = lx > 0.14;
       const minSmashY = isLeftBH ? 1.45 : 1.62;
       if (shuttleWorldPos.y < minSmashY) {
         finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
       }
     }
-    return { canHit: true, resolvedShot: finalShot, localOffset: lp };
+    return { canHit: true, resolvedShot: finalShot, localOffset };
+  }
+
+  // PRECISE 3-AXIS LOCAL OBB HITBOX + HEIGHT AUTO-DOWNGRADE
+  checkPreciseHitbox(shuttleWorldPos, requestedShot, reachScale = 1.0) {
+    return this.checkPreciseHitboxAt(this.root.position, this.root.rotation.y, shuttleWorldPos, requestedShot, reachScale);
   }
 
   // Safe clamped Head/Gaze tracking (NEVER accumulates += so head can NEVER spin!)
@@ -1886,7 +1918,77 @@ class AthleteActor {
     this.headBone.quaternion.copy(this.headRestQ).multiply(this._qHead);
   }
 
-  update(dt, soundBank, isMenuDemo = false) {
+  stepKinematics(mx, mz, dt, soundBank = null, isMenuDemo = false) {
+    this.moveInput.set(mx, 0, mz);
+    const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
+    const stamFactor = stamRatio < 0.28 ? THREE.MathUtils.lerp(0.68, 1.0, stamRatio / 0.28) : 1.0;
+    const isStrafing = Math.abs(mx) > Math.abs(mz) * 1.15;
+    const strafeFactor = isStrafing ? 0.85 : 1.0;
+    const maxSpd = this.attrs.moveSpeed * stamFactor * strafeFactor;
+
+    let targetVx = mx * maxSpd;
+    let targetVz = mz * maxSpd;
+    if (this.lungeTimer > 0) {
+      this.lungeTimer -= dt;
+      targetVx = this.lungeVel.x;
+      targetVz = this.lungeVel.z;
+    }
+
+    const inputLenSq = mx * mx + mz * mz;
+    const accel = inputLenSq > 0.01 ? (this.isHuman ? 8.8 : this.gripFactor) : (this.isHuman ? 13.2 : Math.max(5.5, this.gripFactor * 1.35));
+    const blend = Math.min(1, accel * dt);
+    this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, blend);
+    this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, blend);
+
+    if (soundBank && inputLenSq > 0.3 && this.prevDir.lengthSq() > 0.3) {
+      const dot = mx * this.prevDir.x + mz * this.prevDir.z;
+      if (dot < -0.35 && this.vel.length() > 2.8) {
+        soundBank.playSqueak(this.root.position.x, isMenuDemo);
+      }
+    }
+    if (inputLenSq > 0.2) this.prevDir.set(mx, 0, mz).normalize();
+
+    let nx = this.root.position.x + this.vel.x * dt;
+    let nz = this.root.position.z + this.vel.z * dt;
+    if (this.swingAssistActive) {
+      this.swingAssistElapsed += dt;
+      const tA = Math.min(1, this.swingAssistElapsed / this.swingAssistDur);
+      const easeOut = 1 - Math.pow(1 - tA, 3);
+      nx = THREE.MathUtils.lerp(this.swingAssistStart.x, this.swingAssistTarget.x, easeOut);
+      nz = THREE.MathUtils.lerp(this.swingAssistStart.z, this.swingAssistTarget.z, easeOut);
+      if (tA >= 1) this.swingAssistActive = false;
+    }
+    nx = THREE.MathUtils.clamp(nx, -3.95, 3.95);
+    nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
+
+    if (this.isJumping) {
+      this.verticalVel -= 20.5 * dt;
+      this.verticalY += this.verticalVel * dt;
+      if (this.verticalY <= 0) {
+        this.verticalY = 0;
+        this.verticalVel = 0;
+        this.isJumping = false;
+      }
+    }
+    const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
+    let strideBob = 0;
+    if (!this.isJumping && speedRatio >= 0.08) {
+      this.stridePhase += dt * (7.5 + speedRatio * 5.0);
+      strideBob = Math.abs(Math.sin(this.stridePhase)) * 0.032 * Math.min(1, speedRatio);
+    } else {
+      this.stridePhase = 0;
+    }
+    this._physX = nx;
+    this._physZ = nz;
+    this.root.position.set(nx, this.verticalY + strideBob, nz);
+
+    const recMul = this.attrs.staminaRecovery || 1.0;
+    if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 5.2 * dt);
+    else this.stamina = Math.min(this.attrs.maxStamina, this.stamina + 13.8 * recMul * dt);
+    return speedRatio;
+  }
+
+  update(dt, soundBank, isMenuDemo = false, skipKinematics = false) {
     if (this.swingCooldown > 0) this.swingCooldown -= dt;
     if (this.ikTimer > 0) this.ikTimer -= dt;
     if (this.fullBodyTimer > 0) {
@@ -1898,7 +2000,6 @@ class AthleteActor {
     }
     if (this.swingTimer > 0) {
       this.swingTimer -= dt;
-      // 2-Phase Follow-Through Slowdown right after impact frame passes!
       if (this.activeSwingImpactLeft > 0) {
         this.activeSwingImpactLeft -= dt;
         if (this.activeSwingImpactLeft <= 0 && this.activeSwingAction) {
@@ -1916,7 +2017,6 @@ class AthleteActor {
     if (this.racketHolder) {
       this.racketHolder.quaternion.slerp(this.targetGripQuat, Math.min(1, 16 * dt));
     }
-    // Carbon shaft whip oscillation + string-bed trampoline flash decay!
     if (this.shaftFlexTimer > 0 && this.racketMesh) {
       this.shaftFlexTimer = Math.max(0, this.shaftFlexTimer - dt);
       const elapsed = 0.28 - this.shaftFlexTimer;
@@ -1928,77 +2028,16 @@ class AthleteActor {
       this.stringBedMat.emissiveIntensity = Math.max(0, this.stringBedMat.emissiveIntensity - dt * 18);
     }
 
-    // Stamina pacing fatigue curve + Pure Badminton 15% lateral Strafe penalty (forward/back faster than sidestep!)
-    const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
-    const stamFactor = stamRatio < 0.28 ? THREE.MathUtils.lerp(0.68, 1.0, stamRatio / 0.28) : 1.0;
-    const isStrafing = Math.abs(this.moveInput.x) > Math.abs(this.moveInput.z) * 1.15;
-    const strafeFactor = isStrafing ? 0.85 : 1.0;
-    const maxSpd = this.attrs.moveSpeed * stamFactor * strafeFactor;
+    const speedRatio = skipKinematics
+      ? (this.vel.length() / Math.max(0.1, this.attrs.moveSpeed))
+      : this.stepKinematics(this.moveInput.x, this.moveInput.z, dt, soundBank, isMenuDemo);
 
-    let targetVx = this.moveInput.x * maxSpd;
-    let targetVz = this.moveInput.z * maxSpd;
-    if (this.lungeTimer > 0) {
-      this.lungeTimer -= dt;
-      targetVx = this.lungeVel.x;
-      targetVz = this.lungeVel.z;
-    }
-
-    // Weighted Court Grip Inertia: heavier grounded acceleration & braking (no flying/ice-skating feel!)
-    const accel = (this.moveInput.lengthSq() > 0.01) ? (this.isHuman ? 8.8 : this.gripFactor) : (this.isHuman ? 13.2 : Math.max(5.5, this.gripFactor * 1.35));
-    this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, Math.min(1, accel * dt));
-    this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, Math.min(1, accel * dt));
-
-    if (this.moveInput.lengthSq() > 0.3 && this.prevDir.lengthSq() > 0.3) {
-      if (this.moveInput.dot(this.prevDir) < -0.35 && this.vel.length() > 2.8) {
-        soundBank.playSqueak(this.root.position.x, isMenuDemo);
-      }
-    }
-    if (this.moveInput.lengthSq() > 0.2) this.prevDir.copy(this.moveInput).normalize();
-
-    let nx = this.root.position.x + this.vel.x * dt;
-    let nz = this.root.position.z + this.vel.z * dt;
-    // Predictive Swing Slide Assist (Ease-Out step into contact point!)
-    if (this.swingAssistActive) {
-      this.swingAssistElapsed += dt;
-      const tA = Math.min(1, this.swingAssistElapsed / this.swingAssistDur);
-      const easeOut = 1 - Math.pow(1 - tA, 3);
-      nx = THREE.MathUtils.lerp(this.swingAssistStart.x, this.swingAssistTarget.x, easeOut);
-      nz = THREE.MathUtils.lerp(this.swingAssistStart.z, this.swingAssistTarget.z, easeOut);
-      if (tA >= 1) this.swingAssistActive = false;
-    }
-    // Allow full pro rear-court movement deep behind the -6.70m/+6.70m baseline!
-    nx = THREE.MathUtils.clamp(nx, -3.95, 3.95);
-    nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
-
-    if (this.isJumping) {
-      this.verticalVel -= 20.5 * dt;
-      this.verticalY += this.verticalVel * dt;
-      if (this.verticalY <= 0) {
-        this.verticalY = 0;
-        this.verticalVel = 0;
-        this.isJumping = false;
-      }
-    }
-    const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
-    // Grounded Body Mass Stride Bounce (subtle real vertical push-off while running — zero floating skate!)
-    let strideBob = 0;
-    if (!this.isJumping && speedRatio >= 0.08) {
-      this.stridePhase += dt * (7.5 + speedRatio * 5.0);
-      strideBob = Math.abs(Math.sin(this.stridePhase)) * 0.032 * Math.min(1, speedRatio);
-    } else {
-      this.stridePhase = 0;
-    }
-    this.root.position.set(nx, this.verticalY + strideBob, nz);
-    // Keep soft radial Blob Shadow grounded on court floor & shrink gently when jumping!
+    // Keep soft radial blob shadow grounded on court floor and shrink gently when jumping
     if (this.blobShadow) {
-      this.blobShadow.position.y = -(this.verticalY + strideBob) + 0.008;
+      this.blobShadow.position.y = -this.root.position.y + 0.008;
       const shS = THREE.MathUtils.lerp(1.0, 0.62, Math.min(1, this.verticalY / 1.4));
       this.blobShadow.scale.setScalar(shS);
     }
-
-    const recMul = this.attrs.staminaRecovery || 1.0;
-    if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 5.2 * dt);
-    else this.stamina = Math.min(this.attrs.maxStamina, this.stamina + 13.8 * recMul * dt);
 
     // Layer 0 (Legs): Speed-matched footwork (0.08 threshold) so character NEVER slides while standing or walking!
     if (!this.isFullBodyAnim && !this.isJumping) {
@@ -2059,6 +2098,17 @@ class BadmintonGame {
     this.isOnlineMatch = false;
     this.onlineIsHost = false;
     this.onlineSlot = 0;
+    this.netRallyId = 0;
+    this._guestRallyId = -1;
+    this.netHistory = [];
+    this.pendingInputs = [];
+    this._guestPhysAccum = 0;
+    this._hostPhysAccum = 0;
+    this._reconcileOffset = new THREE.Vector2();
+    this._shuttleVisualOffset = new THREE.Vector3();
+    this._remoteWind = new THREE.Vector2();
+    this._remoteVt = BASE_VT;
+    this._lastGuestInputSentSeq = 0;
     this.lastStrokeDebug = null;
     this.assets = {};
     this.athletes = [];
@@ -3612,6 +3662,17 @@ class BadmintonGame {
     this.isOnlineMatch = false;
     this.onlineIsHost = false;
     this.onlineSlot = 0;
+    this.netRallyId = 0;
+    this._guestRallyId = -1;
+    this.netHistory = [];
+    this.pendingInputs = [];
+    this._guestPhysAccum = 0;
+    this._hostPhysAccum = 0;
+    this._reconcileOffset = new THREE.Vector2();
+    this._shuttleVisualOffset = new THREE.Vector3();
+    this._remoteWind = new THREE.Vector2();
+    this._remoteVt = BASE_VT;
+    this._lastGuestInputSentSeq = 0;
     this.isMenuDemo = false;
     this.mode = mode;
     this.difficulty = diff;
@@ -3712,6 +3773,310 @@ class BadmintonGame {
   }
 
   // ---- ONLINE MULTIPLAYER (1v1 PvP) & CO-OP (2v2 CÙNG ĐỘI VS AI / 4 NGƯỜI) ----
+  _resetOnlineRallyState() {
+    this.netHistory = [];
+    this.pendingInputs = [];
+    this._guestPhysAccum = 0;
+    this._hostPhysAccum = 0;
+    this._reconcileOffset.set(0, 0);
+    this._shuttleVisualOffset.set(0, 0, 0);
+    this._lastGuestInputSentSeq = 0;
+    this.athletes.forEach(a => {
+      if (!a) return;
+      a.netInterpBuf = [];
+      a._physX = a.root.position.x;
+      a._physZ = a.root.position.z;
+    });
+  }
+
+  _buildOnlineSnapshot(ev = null) {
+    const ack = {};
+    if (this.social && this.social.guestInputSeqs) {
+      for (const slStr in this.social.guestInputSeqs) {
+        ack[slStr] = this.social.guestInputSeqs[slStr];
+      }
+    }
+    const snap = {
+      r: this.isRallyActive ? 1 : 0,
+      f: this.shuttleInFlight ? 1 : 0,
+      lt: this.shuttleLastTeam,
+      rid: this.netRallyId,
+      sp: [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)],
+      sv: [+this.shuttleVel.x.toFixed(2), +this.shuttleVel.y.toFixed(2), +this.shuttleVel.z.toFixed(2)],
+      sc: [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam],
+      ack,
+      a: this.athletes.map(a => [
+        +a.root.position.x.toFixed(2),
+        +a.root.position.y.toFixed(2),
+        +a.root.position.z.toFixed(2),
+        +a.root.rotation.y.toFixed(2),
+        +a.vel.x.toFixed(2),
+        +a.vel.z.toFixed(2)
+      ])
+    };
+    if (this.shuttleInFlight) {
+      snap.vt = +this.effectiveVt.toFixed(2);
+      if (this.arenaWind) {
+        snap.w = [+this.arenaWind.x.toFixed(3), +this.arenaWind.z.toFixed(3)];
+      }
+    }
+    if (ev) snap.ev = ev;
+    return snap;
+  }
+
+  recordNetHistory() {
+    if (!this.isOnlineMatch || !this.onlineIsHost) return;
+    const now = performance.now();
+    this.netHistory.push({
+      t: now,
+      rallyId: this.netRallyId,
+      shuttle: {
+        x: this.shuttlePos.x,
+        y: this.shuttlePos.y,
+        z: this.shuttlePos.z,
+        vx: this.shuttleVel.x,
+        vy: this.shuttleVel.y,
+        vz: this.shuttleVel.z,
+        inFlight: this.shuttleInFlight,
+        lastTeam: this.shuttleLastTeam
+      },
+      actors: this.athletes.map(a => ({
+        x: a.root.position.x,
+        y: a.root.position.y,
+        z: a.root.position.z,
+        rotY: a.root.rotation.y
+      }))
+    });
+    while (this.netHistory.length > 0 && (now - this.netHistory[0].t) > NET_HISTORY_MS) {
+      this.netHistory.shift();
+    }
+  }
+
+  _shortestAngleLerp(a, b, t) {
+    const diff = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    return a + diff * t;
+  }
+
+  getInterpolatedHistory(targetTime, rallyId) {
+    const buf = this.netHistory;
+    if (!buf || buf.length === 0) return null;
+    let first = null;
+    let last = null;
+    for (let i = 0; i < buf.length; i++) {
+      const h = buf[i];
+      if (h.rallyId !== rallyId) continue;
+      if (!first) first = h;
+      if (h.t >= targetTime && last) {
+        const span = Math.max(0.001, h.t - last.t);
+        const f = THREE.MathUtils.clamp((targetTime - last.t) / span, 0, 1);
+        return {
+          t: targetTime,
+          rallyId,
+          shuttle: {
+            x: THREE.MathUtils.lerp(last.shuttle.x, h.shuttle.x, f),
+            y: THREE.MathUtils.lerp(last.shuttle.y, h.shuttle.y, f),
+            z: THREE.MathUtils.lerp(last.shuttle.z, h.shuttle.z, f),
+            vx: THREE.MathUtils.lerp(last.shuttle.vx, h.shuttle.vx, f),
+            vy: THREE.MathUtils.lerp(last.shuttle.vy, h.shuttle.vy, f),
+            vz: THREE.MathUtils.lerp(last.shuttle.vz, h.shuttle.vz, f),
+            inFlight: h.shuttle.inFlight && last.shuttle.inFlight,
+            lastTeam: last.shuttle.lastTeam
+          },
+          actors: last.actors.map((a0, idx) => {
+            const a1 = h.actors[idx] || a0;
+            return {
+              x: THREE.MathUtils.lerp(a0.x, a1.x, f),
+              y: THREE.MathUtils.lerp(a0.y, a1.y, f),
+              z: THREE.MathUtils.lerp(a0.z, a1.z, f),
+              rotY: this._shortestAngleLerp(a0.rotY, a1.rotY, f)
+            };
+          })
+        };
+      }
+      last = h;
+    }
+    return last || first;
+  }
+
+  _stepShuttleForward(posObj, velObj, dtSec, vt, windX = 0, windZ = 0) {
+    if (dtSec <= 0) return;
+    const safeVt = Math.max(3.0, vt || BASE_VT);
+    const dragC = GRAVITY / (safeVt * safeVt);
+    let rem = Math.min(dtSec, NET_SHUTTLE_MAX_EXTRAP_SEC);
+    while (rem > 1e-4) {
+      const step = Math.min(rem, NET_PHYSICS_DT);
+      stepShuttle(posObj, velObj, step, dragC);
+      if (windX !== 0 || windZ !== 0) {
+        const altFactor = THREE.MathUtils.clamp(posObj.y / 3.5, 0.15, 1.25);
+        velObj.x += windX * altFactor * step;
+        velObj.z += windZ * altFactor * step;
+      }
+      if (posObj.y <= 0.025) {
+        posObj.y = 0.025;
+        velObj.x = 0;
+        velObj.y = 0;
+        velObj.z = 0;
+        break;
+      }
+      rem -= step;
+    }
+  }
+
+  _playRemoteHitFeedback(ev) {
+    if (!ev || ev.kind === 'serve') return;
+    this.shuttleTrail.clear();
+    this.shuttleTrail.setShotStyle(ev.shot || 'Clear');
+    const hitter = this.athletes[ev.ai];
+    if (hitter && hitter !== this._getActorBySlot(this.onlineSlot)) {
+      const anim = ev.shot === 'JumpSmash' ? 'JumpSmash'
+        : (ev.shot === 'NetShot' || ev.shot === 'Drop' ? (ev.bh ? 'BackhandNetDrop' : 'ForehandNetDrop')
+        : (ev.shot === 'Drive' ? (ev.bh ? 'BackhandDrive' : 'ForehandDrive')
+        : (ev.bh ? 'BackhandClear' : 'ForehandOverhead')));
+      hitter.playStrokeAnim(anim, ev.shot === 'JumpSmash', 1.32, ev.bh ? 'backhand' : 'forehand');
+    }
+    this.sound.playHit(ev.shot || 'Clear', !!ev.bh, this.shuttlePos.x, 0.9, false, this.shuttlePos.z);
+    const spdVal = document.getElementById('bwf-speed-val');
+    const spdBox = document.getElementById('bwf-speed-box');
+    if (spdVal && ev.kmh) spdVal.textContent = `${ev.kmh}`;
+    if (spdBox && ev.kmh) spdBox.classList.toggle('hot', ev.kmh >= 260 || ev.shot === 'JumpSmash' || ev.shot === 'Smash');
+  }
+
+  applyReliableNetEvent(eventData) {
+    if (!this.isOnlineMatch || this.onlineIsHost || !eventData) return;
+    if (eventData.sc) {
+      const sc = eventData.sc;
+      if (this.playerScore !== sc[0] || this.oppScore !== sc[1] || this.playerSets !== sc[2] || this.oppSets !== sc[3] || this.servingTeam !== sc[4]) {
+        this.playerScore = sc[0];
+        this.oppScore = sc[1];
+        this.playerSets = sc[2];
+        this.oppSets = sc[3];
+        this.servingTeam = sc[4];
+        this.refreshScoreboard();
+      }
+    }
+    if (eventData.kind === 'MATCH_END') {
+      if (!this.isMatchOver) {
+        this.playerSets = eventData.playerSets ?? this.playerSets;
+        this.oppSets = eventData.oppSets ?? this.oppSets;
+        // Host victory is inverted for guests on team 1
+        const myTeamWon = this.onlineSlot >= 2 ? !eventData.matchWon : !!eventData.matchWon;
+        this.finishMatch(myTeamWon);
+      }
+    } else if (eventData.kind === 'SERVE_RESET' && eventData.rid !== this._guestRallyId) {
+      this._guestRallyId = eventData.rid;
+      this._resetOnlineRallyState();
+    } else if (eventData.kind === 'HIT' && eventData.ev) {
+      const evKey = `${eventData.rid}_${eventData.ev.ai}_${eventData.ev.shot}_${eventData.ev.kmh}`;
+      if (this._lastPlayedHitKey !== evKey) {
+        this._lastPlayedHitKey = evKey;
+        this._playRemoteHitFeedback(eventData.ev);
+      }
+    }
+  }
+
+  _reconcileGuestSelf(myAct, st, ackSeq) {
+    const prevDispX = myAct.root.position.x;
+    const prevDispZ = myAct.root.position.z;
+    const hostVx = st.length >= 6 ? st[4] : myAct.vel.x;
+    const hostVz = st.length >= 6 ? st[5] : myAct.vel.z;
+    if (typeof ackSeq === 'number' && ackSeq > 0) {
+      let dropCount = 0;
+      while (dropCount < this.pendingInputs.length && this.pendingInputs[dropCount].seq <= ackSeq) {
+        dropCount += 1;
+      }
+      if (dropCount > 0) this.pendingInputs.splice(0, dropCount);
+    }
+    const savedX = myAct.root.position.x;
+    const savedY = myAct.root.position.y;
+    const savedZ = myAct.root.position.z;
+    const savedVx = myAct.vel.x;
+    const savedVz = myAct.vel.z;
+    const savedStam = myAct.stamina;
+    const savedStride = myAct.stridePhase;
+    const savedLunge = myAct.lungeTimer;
+    const savedJump = myAct.isJumping;
+    const savedVy = myAct.verticalY;
+    const savedVv = myAct.verticalVel;
+    const savedPrevDirX = myAct.prevDir.x;
+    const savedPrevDirZ = myAct.prevDir.z;
+
+    myAct.root.position.set(st[0], st[1], st[2]);
+    myAct.vel.set(hostVx, 0, hostVz);
+    for (let i = 0; i < this.pendingInputs.length; i++) {
+      const inp = this.pendingInputs[i];
+      myAct.stepKinematics(inp.mx, inp.mz, inp.dt, null, false);
+    }
+    const reconX = myAct._physX;
+    const reconZ = myAct._physZ;
+    const reconVx = myAct.vel.x;
+    const reconVz = myAct.vel.z;
+
+    myAct.root.position.set(savedX, savedY, savedZ);
+    myAct.vel.set(savedVx, 0, savedVz);
+    myAct.stamina = savedStam;
+    myAct.stridePhase = savedStride;
+    myAct.lungeTimer = savedLunge;
+    myAct.isJumping = savedJump;
+    myAct.verticalY = savedVy;
+    myAct.verticalVel = savedVv;
+    myAct.prevDir.set(savedPrevDirX, 0, savedPrevDirZ);
+
+    const err = Math.hypot(prevDispX - reconX, prevDispZ - reconZ);
+    if (err > NET_RECONCILE_SNAP_ERR) {
+      myAct._physX = st[0];
+      myAct._physZ = st[2];
+      myAct.root.position.set(st[0], st[1], st[2]);
+      myAct.vel.set(hostVx, 0, hostVz);
+      this.pendingInputs = [];
+      this._reconcileOffset.set(0, 0);
+    } else if (err > 0.04) {
+      myAct._physX = reconX;
+      myAct._physZ = reconZ;
+      myAct.vel.set(reconVx, 0, reconVz);
+      // Preserve current screen position inside visual offset and decay smoothly to avoid rubber banding
+      this._reconcileOffset.set(prevDispX - reconX, prevDispZ - reconZ);
+    }
+  }
+
+  _pushRemoteInterpSample(act, snapTime, st) {
+    if (!act.netInterpBuf) act.netInterpBuf = [];
+    const buf = act.netInterpBuf;
+    const prev = buf.length > 0 ? buf[buf.length - 1] : null;
+    if (prev && snapTime <= prev.t) return;
+    if (Math.hypot(st[0] - act.root.position.x, st[2] - act.root.position.z) > 2.2) {
+      buf.length = 0;
+      act.root.position.set(st[0], st[1], st[2]);
+      act.root.rotation.y = st[3];
+    }
+    buf.push({ t: snapTime, x: st[0], y: st[1], z: st[2], rotY: st[3] });
+    while (buf.length > NET_REMOTE_MAX_BUF || (buf.length > 2 && (snapTime - buf[0].t) > NET_REMOTE_BUF_MAX_AGE_MS)) {
+      buf.shift();
+    }
+  }
+
+  _sampleRemoteInterp(act, renderTime) {
+    const buf = act.netInterpBuf;
+    if (!buf || buf.length === 0) return null;
+    if (buf.length === 1 || renderTime <= buf[0].t) return buf[0];
+    const last = buf[buf.length - 1];
+    if (renderTime >= last.t) return last;
+    for (let i = buf.length - 1; i >= 1; i--) {
+      const s1 = buf[i];
+      const s0 = buf[i - 1];
+      if (renderTime >= s0.t && renderTime <= s1.t) {
+        const span = Math.max(0.001, s1.t - s0.t);
+        const f = THREE.MathUtils.clamp((renderTime - s0.t) / span, 0, 1);
+        return {
+          x: THREE.MathUtils.lerp(s0.x, s1.x, f),
+          y: THREE.MathUtils.lerp(s0.y, s1.y, f),
+          z: THREE.MathUtils.lerp(s0.z, s1.z, f),
+          rotY: this._shortestAngleLerp(s0.rotY, s1.rotY, f)
+        };
+      }
+    }
+    return last;
+  }
+
   startOnlineMatch(room, mySlot, isHost) {
     const isDoubles = room.mode !== '1v1';
     this.startMatch(isDoubles ? 'Doubles' : 'Singles', this.defaultDifficulty, 0);
@@ -3719,6 +4084,10 @@ class BadmintonGame {
     this.onlineIsHost = isHost;
     this.onlineSlot = mySlot;
     this.onlineRoom = room;
+    this.netRallyId = 0;
+    this._guestRallyId = -1;
+    this._lastPlayedHitKey = '';
+    this._resetOnlineRallyState();
     if (!isHost) {
       // Guest never runs local duplicate serve or slows movement; Host owns serve & rally physics!
       this.waitingPlayerServe = false;
@@ -3747,17 +4116,52 @@ class BadmintonGame {
   }
 
   handleRemoteShotCommand(slot, cmd) {
-    if (!this.isOnlineMatch || !this.onlineIsHost) return;
+    if (!this.isOnlineMatch || !this.onlineIsHost || !cmd) return;
     const actor = this._getActorBySlot(slot);
     if (!actor || !this.isRallyActive || !this.shuttleInFlight) return;
     if (this.shuttleLastTeam === actor.teamSide) return;
+    // Reject shots belonging to an earlier rally
+    if (cmd.rallyId != null && cmd.rallyId !== this.netRallyId) return;
+
+    const now = performance.now();
+    const estRTT = this.social.getSlotRTT(slot);
+    const viewDelay = THREE.MathUtils.clamp(cmd.viewDelayMs || 0, 0, 100);
+    let rewindMs = estRTT * 0.5;
+    if (typeof cmd.hostTime === 'number' && Number.isFinite(cmd.hostTime)) {
+      const rawAge = now - cmd.hostTime;
+      if (rawAge > NET_MAX_SHOT_AGE_MS) return;
+      if (rawAge >= -25 && rawAge <= NET_MAX_REWIND_MS + 120) {
+        rewindMs = Math.max(0, rawAge) + viewDelay * 0.5;
+      }
+    }
+    rewindMs = THREE.MathUtils.clamp(rewindMs, 0, NET_MAX_REWIND_MS);
+
     let shotType = cmd.baseBtn || 'Clear';
     if (cmd.baseBtn === 'Smash') shotType = cmd.isDragUp ? 'JumpSmash' : 'Smash';
     else if (cmd.baseBtn === 'Clear') shotType = cmd.isDragUp ? 'AttackClear' : 'Clear';
     else if (cmd.baseBtn === 'Drop') shotType = cmd.isDragUp ? 'NetShot' : 'Drop';
     else if (cmd.baseBtn === 'Drive') shotType = cmd.isDragUp ? 'DiveRescue' : 'Drive';
-    const hitChk = actor.checkPreciseHitbox(this.shuttlePos, shotType, 1.25);
-    if (!hitChk.canHit) return;
+
+    // Check rewound state first for lag compensation, then fallback to live state
+    let hitChk = null;
+    let contactShuttlePos = null;
+    const past = this.getInterpolatedHistory(now - rewindMs, this.netRallyId);
+    const actorIdx = this.athletes.indexOf(actor);
+    if (past && past.shuttle.inFlight && past.shuttle.lastTeam !== actor.teamSide && actorIdx >= 0 && past.actors[actorIdx]) {
+      const pastShuttle = new THREE.Vector3(past.shuttle.x, past.shuttle.y, past.shuttle.z);
+      const pastActor = past.actors[actorIdx];
+      const rewoundChk = actor.checkPreciseHitboxAt(pastActor, pastActor.rotY, pastShuttle, shotType, 1.25);
+      if (rewoundChk.canHit) {
+        hitChk = rewoundChk;
+        contactShuttlePos = pastShuttle;
+      }
+    }
+    if (!hitChk) {
+      const liveChk = actor.checkPreciseHitbox(this.shuttlePos, shotType, 1.25);
+      if (!liveChk.canHit) return;
+      hitChk = liveChk;
+    }
+
     const oppSide = -actor.teamSide;
     const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.28;
     const tx = -(cmd.aimX || 0) * hw * (actor.teamSide < 0 ? 1 : -1);
@@ -3767,63 +4171,83 @@ class BadmintonGame {
     else if (hitChk.resolvedShot === 'JumpSmash') tz = 3.4;
     else if (hitChk.resolvedShot === 'Smash') tz = 4.1;
     else if (hitChk.resolvedShot === 'Drive') tz = 4.65;
-    this.executeStroke(actor, hitChk.resolvedShot, new THREE.Vector3(tx, 0, tz * oppSide), cmd.powerResult || null);
+    this.executeStroke(actor, hitChk.resolvedShot, new THREE.Vector3(tx, 0, tz * oppSide), cmd.powerResult || null, contactShuttlePos);
   }
 
   applyOnlineSnapshot(snap) {
     if (!this.isOnlineMatch || this.onlineIsHost || !snap) return;
+    const rallyChanged = snap.rid != null && snap.rid !== this._guestRallyId;
+    if (rallyChanged) {
+      this._guestRallyId = snap.rid;
+      this._resetOnlineRallyState();
+    }
     this.isRallyActive = !!snap.r;
     this.shuttleInFlight = !!snap.f;
     this.shuttleLastTeam = snap.lt ?? this.shuttleLastTeam;
+
+    const hostNow = this.social.getHostTimeNow();
+    const snapTime = snap.t != null ? snap.t : hostNow;
+    const ageSec = THREE.MathUtils.clamp((hostNow - snapTime) / 1000, 0, NET_SHUTTLE_MAX_EXTRAP_SEC);
+    if (snap.vt) this._remoteVt = snap.vt;
+    if (snap.w) this._remoteWind.set(snap.w[0], snap.w[1]);
+
     const sp = snap.sp, sv = snap.sv;
     if (sp && sv) {
-      this._tmpProj.set(sp[0], sp[1], sp[2]);
-      const err = this.shuttlePos.distanceTo(this._tmpProj);
-      if (snap.ev || !this.shuttleInFlight || err > 1.1) {
-        this.shuttlePos.copy(this._tmpProj);
-      } else {
-        this.shuttlePos.lerp(this._tmpProj, 0.42);
+      const projP = { x: sp[0], y: sp[1], z: sp[2] };
+      const projV = { x: sv[0], y: sv[1], z: sv[2] };
+      if (this.shuttleInFlight && ageSec > 0.002) {
+        this._stepShuttleForward(projP, projV, ageSec, this._remoteVt, this._remoteWind.x, this._remoteWind.y);
       }
-      this.shuttleVel.set(sv[0], sv[1], sv[2]);
+      this._tmpProj.set(projP.x, projP.y, projP.z);
+      const dispX = this.shuttlePos.x + this._shuttleVisualOffset.x;
+      const dispY = this.shuttlePos.y + this._shuttleVisualOffset.y;
+      const dispZ = this.shuttlePos.z + this._shuttleVisualOffset.z;
+      const err = Math.hypot(dispX - projP.x, dispY - projP.y, dispZ - projP.z);
+      this.shuttlePos.copy(this._tmpProj);
+      this.shuttleVel.set(projV.x, projV.y, projV.z);
+      if (snap.ev || rallyChanged || !this.shuttleInFlight || err > NET_SHUTTLE_SNAP_ERR) {
+        this._shuttleVisualOffset.set(0, 0, 0);
+      } else {
+        this._shuttleVisualOffset.set(dispX - projP.x, dispY - projP.y, dispZ - projP.z);
+      }
     }
-    if (snap.sc && (this.playerScore !== snap.sc[0] || this.oppScore !== snap.sc[1] || this.servingTeam !== snap.sc[4])) {
+    if (snap.sc && (this.playerScore !== snap.sc[0] || this.oppScore !== snap.sc[1] || this.playerSets !== snap.sc[2] || this.oppSets !== snap.sc[3] || this.servingTeam !== snap.sc[4])) {
       this.playerScore = snap.sc[0]; this.oppScore = snap.sc[1];
       this.playerSets = snap.sc[2]; this.oppSets = snap.sc[3];
       this.servingTeam = snap.sc[4];
       this.refreshScoreboard();
     }
     if (snap.a) {
+      const myAct = this._getActorBySlot(this.onlineSlot);
+      const ackSeq = snap.ack ? snap.ack[this.onlineSlot] : null;
       snap.a.forEach((st, i) => {
         const act = this.athletes[i];
         if (!act) return;
         if (!act.netTargetPos) act.netTargetPos = new THREE.Vector3(st[0], st[1], st[2]);
         else act.netTargetPos.set(st[0], st[1], st[2]);
         act.netTargetRotY = st[3];
-        // Snap immediately on first packet or huge teleport (new serve)
-        if (act.root.position.distanceTo(act.netTargetPos) > 2.2) {
-          act.root.position.copy(act.netTargetPos);
-          act.root.rotation.y = st[3];
+        if (act === myAct) {
+          if (rallyChanged) {
+            act._physX = st[0];
+            act._physZ = st[2];
+            act.root.position.set(st[0], st[1], st[2]);
+            act.root.rotation.y = st[3];
+            act.vel.set(st[4] || 0, 0, st[5] || 0);
+            this._reconcileOffset.set(0, 0);
+          } else {
+            this._reconcileGuestSelf(act, st, ackSeq);
+          }
+        } else {
+          this._pushRemoteInterpSample(act, snapTime, st);
         }
       });
     }
-    // Instant Hit Event sync (plays stroke animation, white air-whoosh, real SFX & BWF KM/H on Guest!)
-    if (snap.ev) {
-      const ev = snap.ev;
-      this.shuttleTrail.clear();
-      this.shuttleTrail.setShotStyle(ev.shot || 'Clear');
-      const hitter = this.athletes[ev.ai];
-      if (hitter && hitter !== this._getActorBySlot(this.onlineSlot)) {
-        const anim = ev.shot === 'JumpSmash' ? 'JumpSmash'
-          : (ev.shot === 'NetShot' || ev.shot === 'Drop' ? (ev.bh ? 'BackhandNetDrop' : 'ForehandNetDrop')
-          : (ev.shot === 'Drive' ? (ev.bh ? 'BackhandDrive' : 'ForehandDrive')
-          : (ev.bh ? 'BackhandClear' : 'ForehandOverhead')));
-        hitter.playStrokeAnim(anim, ev.shot === 'JumpSmash', 1.32, ev.bh ? 'backhand' : 'forehand');
+    if (snap.ev && snap.ev.kind !== 'serve') {
+      const evKey = `${snap.rid}_${snap.ev.ai}_${snap.ev.shot}_${snap.ev.kmh}`;
+      if (this._lastPlayedHitKey !== evKey) {
+        this._lastPlayedHitKey = evKey;
+        this._playRemoteHitFeedback(snap.ev);
       }
-      this.sound.playHit(ev.shot || 'Clear', !!ev.bh, this.shuttlePos.x, 0.9, false, this.shuttlePos.z);
-      const spdVal = document.getElementById('bwf-speed-val');
-      const spdBox = document.getElementById('bwf-speed-box');
-      if (spdVal && ev.kmh) spdVal.textContent = `${ev.kmh}`;
-      if (spdBox && ev.kmh) spdBox.classList.toggle('hot', ev.kmh >= 260 || ev.shot === 'JumpSmash' || ev.shot === 'Smash');
     }
   }
 
@@ -3855,6 +4279,11 @@ class BadmintonGame {
 
   prepareServe() {
     if (this.isMatchOver || this.isMenuDemo) return;
+    if (this.isOnlineMatch && this.onlineIsHost) {
+      this.netRallyId += 1;
+      this.netHistory = [];
+      this.social.sendReliableMatchEvent({ kind: 'SERVE_RESET', rid: this.netRallyId });
+    }
     this.isRallyActive = false;
     this.pendingImpacts = [];
     this.replayFrames = [];
@@ -4094,19 +4523,10 @@ class BadmintonGame {
         this.shakeDuration = this.shakeTimer;
         this.shakeAmp = shotType === 'JumpSmash' ? 0.095 : 0.065;
       }
-      // Push immediate zero-delay Hit Event snapshot to Guest players!
+      // Push immediate zero-delay hit event snapshot to guest players
       if (this.isOnlineMatch && this.onlineIsHost) {
         const ai = Math.max(0, this.athletes.indexOf(hitter));
-        this.social.sendHostSnapshot({
-          r: this.isRallyActive ? 1 : 0,
-          f: this.shuttleInFlight ? 1 : 0,
-          lt: this.shuttleLastTeam,
-          sp: [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)],
-          sv: [+this.shuttleVel.x.toFixed(2), +this.shuttleVel.y.toFixed(2), +this.shuttleVel.z.toFixed(2)],
-          sc: [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam],
-          a: this.athletes.map(a => [+a.root.position.x.toFixed(2), +a.root.position.y.toFixed(2), +a.root.position.z.toFixed(2), +a.root.rotation.y.toFixed(2)]),
-          ev: { ai, shot: shotType, bh: isBackhand ? 1 : 0, kmh }
-        }, true);
+        this.social.sendHostSnapshot(this._buildOnlineSnapshot({ ai, shot: shotType, bh: isBackhand ? 1 : 0, kmh }), true);
       }
     }
   }
@@ -4124,7 +4544,10 @@ class BadmintonGame {
           : (baseBtn === 'Drop' ? 'ForehandNetDrop' : (baseBtn === 'Drive' ? 'ForehandDrive' : 'ForehandOverhead'));
         myAct.playStrokeAnim(anim, baseBtn === 'Smash' && isDragUp, 1.30, 'forehand');
       }
-      this.social.sendGuestInput(-stick.x * flip, stick.y * flip, { baseBtn, isDragUp, aimX: stick.x * flip, powerResult });
+      const viewDelayMs = this.social.transportMode === 'P2P' ? NET_INTERP_DELAY_P2P_MS : NET_INTERP_DELAY_CLOUD_MS;
+      const rallyId = this._guestRallyId >= 0 ? this._guestRallyId : 0;
+      const seq = this._lastGuestInputSentSeq || this.social.getCurrentInputSeq();
+      this.social.sendGuestInput(-stick.x * flip, stick.y * flip, { baseBtn, isDragUp, aimX: stick.x * flip, powerResult, rallyId, viewDelayMs }, seq);
       return;
     }
 
@@ -4282,9 +4705,9 @@ class BadmintonGame {
     if (tb) { tb.textContent = label; tb.style.display = 'none'; }
   }
 
-  executeStroke(actor, reqShot, targetPos, powerResult = null) {
+  executeStroke(actor, reqShot, targetPos, powerResult = null, overrideShuttlePos = null) {
     if (actor.swingCooldown > 0) return;
-    const sPos = this.shuttlePos.clone();
+    const sPos = overrideShuttlePos ? overrideShuttlePos.clone() : this.shuttlePos.clone();
 
     // AUTHENTIC RESPONSIVE BADMINTON BACKHAND LOGIC (Works cleanly for Clear, Smash, Drop, Net, Drive, Lift!):
     // In Three.js (-X = Right/Forehand, +X = Left/Backhand for player):
@@ -4508,13 +4931,14 @@ class BadmintonGame {
       targetPos: targetPos.clone(),
       isBackhand,
       sweetSpot,
-      powerExtraMul: gaugeSpeedMul
+      powerExtraMul: gaugeSpeedMul,
+      overrideShuttlePos: overrideShuttlePos ? overrideShuttlePos.clone() : null
     });
   }
 
   onRacketHitBall(imp) {
     if (!this.isRallyActive && !this.isMenuDemo) return;
-    let contactPos = this.shuttlePos.clone();
+    let contactPos = imp.overrideShuttlePos ? imp.overrideShuttlePos.clone() : this.shuttlePos.clone();
     // Clamp biomechanical contact height per shot type (no hitting a knee-high ball on JumpSmash!)
     if (imp.shot === 'JumpSmash') contactPos.y = THREE.MathUtils.clamp(contactPos.y, 2.42, 2.75);
     else if (imp.shot === 'Smash' || imp.shot === 'Clear' || imp.shot === 'AttackClear') {
@@ -4990,6 +5414,11 @@ class BadmintonGame {
     }
 
     this.refreshScoreboard();
+    if (this.isOnlineMatch && this.onlineIsHost) {
+      const sc = [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam];
+      this.social.sendReliableMatchEvent({ kind: 'SCORE', sc });
+      this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
+    }
     // Auto Point-Winner Slow-Mo Broadcast Replay (Default ON, toggleable in Settings!)
     const canReplay = this.pointReplayEnabled && !this.isMenuDemo && this.mode !== 'Training' &&
                       !this.hawkEyeActive && this.replayFrames.length >= 16;
@@ -5135,6 +5564,14 @@ class BadmintonGame {
     }
 
     this.refreshScoreboard();
+    if (this.isOnlineMatch && this.onlineIsHost) {
+      this.social.sendReliableMatchEvent({
+        kind: 'MATCH_END',
+        playerSets: this.playerSets,
+        oppSets: this.oppSets,
+        matchWon: !!matchWon
+      });
+    }
     document.getElementById('hud-screen').classList.remove('active');
     document.getElementById('end-screen').classList.add('active');
     document.getElementById('end-title').textContent = matchWon
@@ -5611,35 +6048,48 @@ class BadmintonGame {
       }
 
       if (this.isOnlineMatch && !this.onlineIsHost) {
-        // ZERO-LAG 60 FPS GUEST CLIENT-SIDE PREDICTION + SMOOTH INTERPOLATION!
         const flip = this.onlineSlot >= 2 ? -1 : 1;
+        const gx = mx * flip;
+        const gz = mz * flip;
         const myAct = this._getActorBySlot(this.onlineSlot) || this.human;
-        this.social.sendGuestInput(mx * flip, mz * flip, null);
+        const seq = this.social.nextInputSeq();
+        this._lastGuestInputSentSeq = seq;
+        this.social.sendGuestInput(gx, gz, null, seq);
 
-        // 1. Move Guest's OWN character immediately at 0ms input lag with full footwork animation!
+        // Fixed timestep client prediction for local player with smooth visual offset decay
         if (myAct) {
-          myAct.moveInput.set(mx * flip, 0, mz * flip);
-          myAct.update(dt, this.sound, false);
-          if (myAct.netTargetPos) {
-            const err = myAct.root.position.distanceTo(myAct.netTargetPos);
-            if (err > 1.65) myAct.root.position.copy(myAct.netTargetPos);
-            else if (err > 0.18) myAct.root.position.lerp(myAct.netTargetPos, Math.min(1, 5.5 * dt));
+          this._guestPhysAccum = Math.min(this._guestPhysAccum + dt, NET_PHYSICS_DT * NET_MAX_SUBSTEPS);
+          myAct.root.position.x = myAct._physX;
+          myAct.root.position.z = myAct._physZ;
+          while (this._guestPhysAccum >= NET_PHYSICS_DT) {
+            this._guestPhysAccum -= NET_PHYSICS_DT;
+            myAct.stepKinematics(gx, gz, NET_PHYSICS_DT, this.sound, false);
+            this.pendingInputs.push({ seq, mx: gx, mz: gz, dt: NET_PHYSICS_DT });
+            if (this.pendingInputs.length > 180) this.pendingInputs.shift();
           }
+          const offDecay = Math.exp(-NET_VISUAL_DECAY_RATE * dt);
+          this._reconcileOffset.multiplyScalar(offDecay);
+          if (this._reconcileOffset.lengthSq() < 0.0001) this._reconcileOffset.set(0, 0);
+          myAct.root.position.x = myAct._physX + this._reconcileOffset.x;
+          myAct.root.position.z = myAct._physZ + this._reconcileOffset.y;
+          myAct.update(dt, this.sound, false, true);
           if (this.shuttleInFlight) myAct.updateHeadTracking(this.shuttlePos);
         }
 
-        // 2. Smoothly interpolate ALL other athletes at 60 FPS with velocity-driven leg animations!
+        // Snapshot interpolation buffer for remote athletes
+        const interpDelay = this.social.transportMode === 'P2P' ? NET_INTERP_DELAY_P2P_MS : NET_INTERP_DELAY_CLOUD_MS;
+        const renderTime = this.social.getHostTimeNow() - interpDelay;
         this.athletes.forEach(a => {
           if (a === myAct) return;
-          if (a.netTargetPos) {
-            const dx = a.netTargetPos.x - a.root.position.x;
-            const dz = a.netTargetPos.z - a.root.position.z;
-            const dist = Math.hypot(dx, dz);
-            const alpha = Math.min(1, 13 * dt);
-            a.root.position.lerp(a.netTargetPos, alpha);
-            if (a.netTargetRotY != null) a.root.rotation.y = THREE.MathUtils.lerp(a.root.rotation.y, a.netTargetRotY, alpha);
+          const sample = this._sampleRemoteInterp(a, renderTime);
+          if (sample) {
+            const dx = sample.x - a.root.position.x;
+            const dz = sample.z - a.root.position.z;
+            const moveSpd = Math.hypot(dx, dz) / Math.max(0.001, dt);
+            a.root.position.set(sample.x, sample.y, sample.z);
+            a.root.rotation.y = sample.rotY;
             if (!a.isFullBodyAnim && !a.isSwinging) {
-              if (dist > 0.08) {
+              if (moveSpd > 0.35) {
                 const fwd = a.teamSide < 0 ? dz : -dz;
                 a.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.10, 1.15);
               } else {
@@ -5652,34 +6102,56 @@ class BadmintonGame {
           if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
         });
 
-        // 3. Local 60 FPS aerodynamic shuttle extrapolation between Host packets (ZERO choppy teleport!)
+        // Fixed-substep shuttle extrapolation between snapshots with decaying error offset
         if (this.shuttleInFlight) {
-          const vt = this.getEffectiveVt();
-          const dragC = GRAVITY / (vt * vt);
-          stepShuttle(this.shuttlePos, this.shuttleVel, dt, dragC);
-          if (this.shuttlePos.y < 0.025) {
-            this.shuttlePos.y = 0.025;
-            this.shuttleVel.set(0, 0, 0);
-          }
+          this._stepShuttleForward(this.shuttlePos, this.shuttleVel, dt, this._remoteVt, this._remoteWind.x, this._remoteWind.y);
+          const sDecay = Math.exp(-NET_VISUAL_DECAY_RATE * dt);
+          this._shuttleVisualOffset.multiplyScalar(sDecay);
+          if (this._shuttleVisualOffset.lengthSq() < 0.0001) this._shuttleVisualOffset.set(0, 0, 0);
           const spd = this.shuttleVel.length();
           if (spd > 0.4) {
             this._tmpDir.copy(this.shuttleVel).divideScalar(spd);
             this._tmpQ.setFromUnitVectors(this._shuttleNoseAxis, this._tmpDir);
             this.shuttleObj.quaternion.slerp(this._tmpQ, Math.min(1, THREE.MathUtils.clamp(spd * 1.4, 4, 22) * dt));
           }
+        } else {
+          this._shuttleVisualOffset.set(0, 0, 0);
         }
         this.shuttleTrail.update(this.shuttlePos, this.camera.position, this.shuttleInFlight);
-      } else {
-        // Host (or offline singleplayer): apply remote guest inputs for any connected online friends!
-        if (this.isOnlineMatch && this.onlineIsHost) {
-          for (const slStr in this.social.guestInputs) {
-            const gi = this.social.guestInputs[slStr];
-            const remAct = this._getActorBySlot(+slStr);
-            if (remAct && gi && (Date.now() - gi.ts) < 1500) {
-              remAct.moveInput.set(gi.mx, 0, gi.mz);
-            }
+      } else if (this.isOnlineMatch && this.onlineIsHost) {
+        // Host online path with strict input timeout zeroing and fixed physics timestep
+        const nowPerf = performance.now();
+        for (const slStr in this.social.guestInputs) {
+          const gi = this.social.guestInputs[slStr];
+          const remAct = this._getActorBySlot(+slStr);
+          if (!remAct) continue;
+          if (gi && (nowPerf - gi.ts) < NET_INPUT_TIMEOUT_MS) {
+            remAct.moveInput.set(gi.mx, 0, gi.mz);
+          } else {
+            remAct.moveInput.set(0, 0, 0);
           }
         }
+        this._hostPhysAccum = Math.min(this._hostPhysAccum + dt, NET_PHYSICS_DT * NET_MAX_SUBSTEPS);
+        while (this._hostPhysAccum >= NET_PHYSICS_DT) {
+          this._hostPhysAccum -= NET_PHYSICS_DT;
+          this.athletes.forEach(a => {
+            if (!a.isHuman && !a.isRemoteHuman) this.updateAI(a, NET_PHYSICS_DT);
+            a.stepKinematics(a.moveInput.x, a.moveInput.z, NET_PHYSICS_DT, this.sound, false);
+          });
+          this.stepShuttlePhysics(NET_PHYSICS_DT);
+          this.recordNetHistory();
+        }
+        this.athletes.forEach(a => {
+          if (this.isRallyActive && this.shuttleInFlight) {
+            a.updatePreSwingGrip(this.shuttlePos);
+            if (!a.isSwinging) a.resetBodyOrientation(this.shuttlePos);
+          }
+          a.update(dt, this.sound, false, true);
+          if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
+        });
+        this.social.sendHostSnapshot(this._buildOnlineSnapshot());
+      } else {
+        // Offline singleplayer path
         this.athletes.forEach(a => {
           if (!a.isHuman && !a.isRemoteHuman) this.updateAI(a, dt);
           if (this.isRallyActive && this.shuttleInFlight) {
@@ -5690,17 +6162,6 @@ class BadmintonGame {
           if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
         });
         this.stepShuttlePhysics(dt);
-        if (this.isOnlineMatch && this.onlineIsHost) {
-          this.social.sendHostSnapshot({
-            r: this.isRallyActive ? 1 : 0,
-            f: this.shuttleInFlight ? 1 : 0,
-            lt: this.shuttleLastTeam,
-            sp: [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)],
-            sv: [+this.shuttleVel.x.toFixed(2), +this.shuttleVel.y.toFixed(2), +this.shuttleVel.z.toFixed(2)],
-            sc: [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam],
-            a: this.athletes.map(a => [+a.root.position.x.toFixed(2), +a.root.position.y.toFixed(2), +a.root.position.z.toFixed(2), +a.root.rotation.y.toFixed(2)])
-          });
-        }
       }
 
       // Record 30Hz ring-buffer with FULL athlete animations, swings, grips & hit events for Point-Winner Slow-Mo Replay!
@@ -5747,9 +6208,13 @@ class BadmintonGame {
         this.human.isHoldingServeShuttle = false;
       }
 
-      this.shuttleObj.position.copy(this.shuttlePos);
-      this.shadowBlob.position.set(this.shuttlePos.x, 0.012, this.shuttlePos.z);
-      this.shadowBlob.scale.setScalar(THREE.MathUtils.lerp(0.7, 1.6, Math.min(1, this.shuttlePos.y / 6)));
+      if (this.isOnlineMatch && !this.onlineIsHost && this.shuttleInFlight) {
+        this.shuttleObj.position.copy(this.shuttlePos).add(this._shuttleVisualOffset);
+      } else {
+        this.shuttleObj.position.copy(this.shuttlePos);
+      }
+      this.shadowBlob.position.set(this.shuttleObj.position.x, 0.012, this.shuttleObj.position.z);
+      this.shadowBlob.scale.setScalar(THREE.MathUtils.lerp(0.7, 1.6, Math.min(1, this.shuttleObj.position.y / 6)));
 
       const stamRatio = this.human.stamina / Math.max(1, this.human.attrs.maxStamina);
       const stamFill = this.dom.stamFill || (this.dom.stamFill = document.getElementById('stamina-fill'));

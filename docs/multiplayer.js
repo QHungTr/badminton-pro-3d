@@ -1,20 +1,35 @@
 // ============================================================================
-// BADMINTON PRO 3D — LOW-LATENCY MULTIPLAYER, CO-OP & ADD-FRIEND ENGINE (v42)
-// Triple-Layer Zero-Bloat Transport:
-//   1. BroadcastChannel (0ms same-browser cross-tab fast-path)
-//   2. Direct Native WebRTC UDP DataChannel (ordered:false, maxRetransmits:0 -> 15-45ms!)
-//      signaled automatically over the Cloud WSS room channel (zero PeerJS CDN!).
-//   3. Separated-Topic Cloud WSS MQTT 3.1.1 Relay (zero echo-flooding / zero TCP bloat):
-//      - bp3d/v4/r/{CODE}   : Lobby control (JOIN/SYNC/START/RTC signaling)
-//      - bp3d/v4/r/{CODE}/s : Host -> Guest state ONLY (Host never echoes to self!)
-//      - bp3d/v4/r/{CODE}/i : Guest -> Host input ONLY (Guest never echoes to self!)
-//   + Live Real-Time RTT Ping Monitor (PING: XX ms)
+// BADMINTON PRO 3D — LOW-LATENCY MULTIPLAYER, CO-OP & ADD-FRIEND ENGINE v43
+// Triple-Layer Transport:
+//   1. BroadcastChannel 0ms same-browser cross-tab fast-path
+//   2. Direct Native WebRTC Dual DataChannel:
+//      - state  : ordered false, maxRetransmits 0 for low-latency snapshots & input
+//      - events : ordered true for reliable shots, serve & score events
+//   3. Separated-Topic Cloud WSS MQTT 3.1.1 Relay:
+//      - bp3d/v4/r/{CODE}   : Lobby control & signaling
+//      - bp3d/v4/r/{CODE}/s : Host to Guest state only
+//      - bp3d/v4/r/{CODE}/i : Guest to Host input only
+//   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
 import { t, getLang } from './i18n.js?v=42';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
+const STATE_CHANNEL_LABEL = 'state';
+const EVENT_CHANNEL_LABEL = 'events';
+const LEGACY_STATE_CHANNEL_LABEL = 'bp3d_udp';
+const RTC_STATE_INTERVAL_MS = 28;
+const WSS_STATE_INTERVAL_MS = 45;
+const RTC_INPUT_INTERVAL_MS = 25;
+const WSS_INPUT_INTERVAL_MS = 45;
+const INPUT_KEEPALIVE_MS = 80;
+const INPUT_CHANGE_EPS = 0.03;
+const PING_PROBE_INTERVAL_MS = 1000;
+const WSS_MAX_NONCRIT_BUFFER = 2048;
+const WSS_MAX_PUB_BUFFER = 4096;
+const WSS_MAX_CRIT_BUFFER = 65536;
+const MAX_SEEN_SHOT_IDS = 128;
 const WSS_BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt'
@@ -214,10 +229,11 @@ class CloudRelayClient {
     try { this.ws.send(pkt); } catch {}
   }
 
-  _sendPub(topic, payloadStr) {
+  _sendPub(topic, payloadStr, critical = false) {
     if (!this.ws || this.ws.readyState !== 1) return false;
-    // Drop non-critical frames if WebSocket send buffer backs up (> 4KB) -> ZERO 1000ms TCP bufferbloat!
-    if (this.ws.bufferedAmount > 4096) return false;
+    // Allow critical events through a larger buffer so shots and scores are not dropped
+    const cap = critical ? WSS_MAX_CRIT_BUFFER : WSS_MAX_PUB_BUFFER;
+    if (this.ws.bufferedAmount > cap) return false;
     const tBytes = encodeStr(topic);
     const pBytes = _enc.encode(payloadStr);
     const body = concatBytes(tBytes, pBytes);
@@ -240,8 +256,8 @@ class CloudRelayClient {
   publish(topic, obj, critical = true) {
     const payload = JSON.stringify(obj);
     if (this.connected) {
-      if (!critical && this.ws && this.ws.bufferedAmount > 2048) return false;
-      return this._sendPub(topic, payload);
+      if (!critical && this.ws && this.ws.bufferedAmount > WSS_MAX_NONCRIT_BUFFER) return false;
+      return this._sendPub(topic, payload, critical);
     }
     if (critical) {
       if (this.outQueue.length > 40) this.outQueue.shift();
@@ -274,20 +290,32 @@ export class SocialMultiManager {
     this.netRole = null;
     this.mySlot = 0;
     this.guestInputs = {};
+    this.guestInputSeqs = {};
     this.latestState = null;
     this.lastSendTime = 0;
     this._lastGuestVec = { mx: 0, mz: 0, ts: 0 };
+    this._inputSeqOut = 0;
+    this._shotSeqOut = 0;
+    this._seenShotIds = new Set();
+    this._seenShotQueue = [];
+    this._seenEventIds = new Set();
+    this._seenEventQueue = [];
     this._stateSeqOut = 0;
     this._stateSeqIn = -1;
+    this._eventSeqOut = 0;
     this._activeRoomTopics = [];
     this._joinRetryTimers = [];
     this._seenMsgIds = new Set();
     this._msgSeq = 0;
 
-    // Live Ping Monitor (ms) + Direct WebRTC UDP Fast-Path!
+    // Live Ping monitor, per-peer RTT, clock sync & dual WebRTC DataChannels
     this.pingMs = null;
-    this.transportMode = 'CLOUD'; // 'LOCAL' | 'P2P' | 'CLOUD'
-    this.rtcPeers = new Map();    // remoteId -> { pc, dc }
+    this.peerPings = new Map();
+    this.clockOffsetMs = 0;
+    this._bestPingForClock = Infinity;
+    this._clockSynced = false;
+    this.transportMode = 'CLOUD';
+    this.rtcPeers = new Map();
     this.cloudReady = false;
     this.peerReady = false;
     this.bc = null;
@@ -296,12 +324,12 @@ export class SocialMultiManager {
     this._initBroadcastChannel();
     this._initCloudRelay();
 
-    // Periodic Ping probe every 1.4s during live online match + pending friend reminder every 6s in lobby
+    // Periodic ping probe during live online match and pending friend reminder in lobby
     setInterval(() => {
       if (this.room && this.game && this.game.isOnlineMatch) {
         this._sendPingProbe();
       }
-    }, 1400);
+    }, PING_PROBE_INTERVAL_MS);
 
     setInterval(() => {
       if (!this.cloudReady && !this.bc) return;
@@ -396,31 +424,117 @@ export class SocialMultiManager {
     this.relay.subscribe(TOPIC_USER + this.myId);
   }
 
-  // ---- LAYER 3: Direct Native WebRTC UDP DataChannel (15-45ms Zero-Bloat P2P!) ----
+  _resetMatchNetState() {
+    this.guestInputs = {};
+    this.guestInputSeqs = {};
+    this.latestState = null;
+    this._lastGuestVec = { mx: 0, mz: 0, ts: 0 };
+    this._inputSeqOut = 0;
+    this._shotSeqOut = 0;
+    this._stateSeqOut = 0;
+    this._stateSeqIn = -1;
+    this._eventSeqOut = 0;
+    this._seenShotIds.clear();
+    this._seenShotQueue = [];
+    this._seenEventIds.clear();
+    this._seenEventQueue = [];
+    this.peerPings.clear();
+    this.clockOffsetMs = 0;
+    this._bestPingForClock = Infinity;
+    this._clockSynced = false;
+  }
+
+  _rememberId(setObj, queueArr, id) {
+    if (!id) return false;
+    if (setObj.has(id)) return true;
+    setObj.add(id);
+    queueArr.push(id);
+    if (queueArr.length > MAX_SEEN_SHOT_IDS) {
+      const oldest = queueArr.shift();
+      setObj.delete(oldest);
+    }
+    return false;
+  }
+
+  getHostTimeNow() {
+    if (this.netRole === 'HOST') return performance.now();
+    return performance.now() + this.clockOffsetMs;
+  }
+
+  getSlotRTT(slot) {
+    if (this.room && this.room.slots) {
+      const entry = this.room.slots.find(s => s.slot === slot);
+      if (entry && entry.id && this.peerPings.has(entry.id)) {
+        return this.peerPings.get(entry.id);
+      }
+    }
+    return this.pingMs != null ? this.pingMs : 80;
+  }
+
+  getCurrentInputSeq() {
+    return this._inputSeqOut;
+  }
+
+  nextInputSeq() {
+    this._inputSeqOut += 1;
+    return this._inputSeqOut;
+  }
+
+  _getRemoteRoomPeerIds() {
+    if (!this.room || !Array.isArray(this.room.slots)) return [];
+    const seen = new Set();
+    const ids = [];
+    for (const s of this.room.slots) {
+      if (!s || !s.id || s.isAI || s.id === this.myId || seen.has(s.id)) continue;
+      seen.add(s.id);
+      ids.push(s.id);
+    }
+    return ids;
+  }
+
+  // ---- LAYER 3: Direct Native WebRTC Dual DataChannel ----
   _closeAllRTC() {
     this.rtcPeers.forEach(entry => {
-      try { if (entry.dc) entry.dc.close(); } catch {}
+      try { if (entry.stateDc) entry.stateDc.close(); } catch {}
+      try { if (entry.eventDc) entry.eventDc.close(); } catch {}
       try { if (entry.pc) entry.pc.close(); } catch {}
     });
     this.rtcPeers.clear();
     this.transportMode = 'CLOUD';
   }
 
+  _isChannelOpen(dc) {
+    return !!(dc && dc.readyState === 'open');
+  }
+
   _hasOpenRTC(targetId = null) {
     if (targetId) {
       const e = this.rtcPeers.get(targetId);
-      return !!(e && e.dc && e.dc.readyState === 'open');
+      return !!(e && this._isChannelOpen(e.stateDc));
     }
     for (const e of this.rtcPeers.values()) {
-      if (e.dc && e.dc.readyState === 'open') return true;
+      if (this._isChannelOpen(e.stateDc)) return true;
     }
     return false;
   }
 
-  _wireRTCChannel(remoteId, dc) {
+  _hasOpenEventRTC(targetId = null) {
+    if (targetId) {
+      const e = this.rtcPeers.get(targetId);
+      return !!(e && this._isChannelOpen(e.eventDc));
+    }
+    for (const e of this.rtcPeers.values()) {
+      if (this._isChannelOpen(e.eventDc)) return true;
+    }
+    return false;
+  }
+
+  _wireRTCChannel(remoteId, dc, kind = 'state') {
     dc.onopen = () => {
-      this.transportMode = 'P2P';
-      this._sendPingProbe();
+      if (kind === 'state') {
+        this.transportMode = 'P2P';
+        this._sendPingProbe();
+      }
       this._updatePingHUD();
     };
     dc.onclose = () => {
@@ -440,10 +554,13 @@ export class SocialMultiManager {
     if (this.rtcPeers.has(remoteId)) return;
     try {
       const pc = new RTCPeerConnection({ iceServers: RTC_ICE });
-      // Unreliable unordered UDP DataChannel -> ZERO TCP head-of-line blocking!
-      const dc = pc.createDataChannel('bp3d_udp', { ordered: false, maxRetransmits: 0 });
-      this.rtcPeers.set(remoteId, { pc, dc });
-      this._wireRTCChannel(remoteId, dc);
+      // Unreliable unordered channel for continuous state and input streams
+      const stateDc = pc.createDataChannel(STATE_CHANNEL_LABEL, { ordered: false, maxRetransmits: 0 });
+      // Reliable ordered channel for critical match events and backup shot commands
+      const eventDc = pc.createDataChannel(EVENT_CHANNEL_LABEL, { ordered: true });
+      this.rtcPeers.set(remoteId, { pc, stateDc, eventDc });
+      this._wireRTCChannel(remoteId, stateDc, 'state');
+      this._wireRTCChannel(remoteId, eventDc, 'events');
       pc.onicecandidate = (e) => {
         if (e.candidate) this._sendToUser(remoteId, { type: 'RTC_ICE', cand: e.candidate.toJSON() });
       };
@@ -459,11 +576,17 @@ export class SocialMultiManager {
       const prev = this.rtcPeers.get(fromId);
       if (prev) { try { prev.pc.close(); } catch {} }
       const pc = new RTCPeerConnection({ iceServers: RTC_ICE });
-      const entry = { pc, dc: null };
+      const entry = { pc, stateDc: null, eventDc: null };
       this.rtcPeers.set(fromId, entry);
       pc.ondatachannel = (ev) => {
-        entry.dc = ev.channel;
-        this._wireRTCChannel(fromId, ev.channel);
+        const ch = ev.channel;
+        if (ch.label === EVENT_CHANNEL_LABEL) {
+          entry.eventDc = ch;
+          this._wireRTCChannel(fromId, ch, 'events');
+        } else if (ch.label === STATE_CHANNEL_LABEL || ch.label === LEGACY_STATE_CHANNEL_LABEL) {
+          entry.stateDc = ch;
+          this._wireRTCChannel(fromId, ch, 'state');
+        }
       };
       pc.onicecandidate = (e) => {
         if (e.candidate) this._sendToUser(fromId, { type: 'RTC_ICE', cand: e.candidate.toJSON() });
@@ -487,31 +610,63 @@ export class SocialMultiManager {
     try { await entry.pc.addIceCandidate(cand); } catch {}
   }
 
-  _sendFast(targetId, topic, msg) {
-    // 1. Local BroadcastChannel (0ms same-browser)
-    if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
-    // 2. Direct WebRTC UDP DataChannel if open (15-45ms P2P!)
-    let sentRTC = false;
+  _sendOnChannelSet(targetId, msg, channelKey) {
+    const raw = JSON.stringify(msg);
     if (targetId && targetId !== '*') {
       const e = this.rtcPeers.get(targetId);
-      if (e && e.dc && e.dc.readyState === 'open') {
-        try { e.dc.send(JSON.stringify(msg)); sentRTC = true; } catch {}
+      const dc = e ? e[channelKey] : null;
+      if (this._isChannelOpen(dc)) {
+        try {
+          dc.send(raw);
+          return { anySent: true, allCovered: true };
+        } catch {
+          return { anySent: false, allCovered: false };
+        }
       }
-    } else if (this.rtcPeers.size > 0) {
-      let allOpen = true;
-      const raw = JSON.stringify(msg);
-      this.rtcPeers.forEach(e => {
-        if (e.dc && e.dc.readyState === 'open') {
-          try { e.dc.send(raw); sentRTC = true; } catch { allOpen = false; }
-        } else { allOpen = false; }
-      });
-      if (sentRTC && allOpen) return; // Skip Cloud WSS completely when all peers are on direct UDP!
+      return { anySent: false, allCovered: false };
     }
-    if (sentRTC) return;
-    // 3. Fallback: Separated-topic Cloud WSS (non-critical drops if buffered > 2KB -> ZERO lag spike!)
+    const expectedIds = this._getRemoteRoomPeerIds();
+    const sentSet = new Set();
+    let anySent = false;
+    this.rtcPeers.forEach((e, remoteId) => {
+      const dc = e ? e[channelKey] : null;
+      if (!this._isChannelOpen(dc)) return;
+      try {
+        dc.send(raw);
+        sentSet.add(remoteId);
+        anySent = true;
+      } catch {}
+    });
+    if (expectedIds.length === 0) {
+      return { anySent, allCovered: anySent && sentSet.size >= this.rtcPeers.size };
+    }
+    let allCovered = true;
+    for (const rid of expectedIds) {
+      if (!sentSet.has(rid)) {
+        allCovered = false;
+        break;
+      }
+    }
+    return { anySent, allCovered };
+  }
+
+  _sendFast(targetId, topic, msg) {
+    if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
+    const rtcRes = this._sendOnChannelSet(targetId, msg, 'stateDc');
+    // Skip WSS only when every required recipient was sent over WebRTC
+    if (rtcRes.allCovered) return;
     if (this.relay && topic) {
-      const crit = (msg.type !== 'NET_STATE' && msg.type !== 'NET_INPUT' && msg.type !== 'NET_PING');
+      const crit = (msg.type !== 'NET_STATE' && msg.type !== 'NET_INPUT' && msg.type !== 'NET_PING' && msg.type !== 'NET_PONG');
       this.relay.publish(topic, msg, crit);
+    }
+  }
+
+  _sendReliable(targetId, topic, msg) {
+    if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
+    const rtcRes = this._sendOnChannelSet(targetId, msg, 'eventDc');
+    if (rtcRes.allCovered) return;
+    if (this.relay && topic) {
+      this.relay.publish(topic, msg, true);
     }
   }
 
@@ -687,9 +842,8 @@ export class SocialMultiManager {
     this.room = { code, mode, maxSlots, hostId: this.myId, isHost: true, slots };
     this.netRole = 'HOST';
     this.mySlot = 0;
-    this.guestInputs = {};
     this.pingMs = null;
-    this._stateSeqOut = 0;
+    this._resetMatchNetState();
     this._subscribeRoomRole(code, 'HOST');
     this.renderUI();
     this.game.showToast(en ? `Room ${code} created (${this._modeLabel(mode)})!` : `Đã tạo phòng ${code} (${this._modeLabel(mode)})!`);
@@ -769,89 +923,198 @@ export class SocialMultiManager {
     this.room = null;
     this.netRole = null;
     this.mySlot = 0;
-    this.guestInputs = {};
+    this._resetMatchNetState();
     this._updatePingHUD();
     this.renderUI();
   }
 
   startNetMatch() {
     if (!this.room || !this.room.isHost) return false;
-    this._stateSeqOut = 0;
+    this._resetMatchNetState();
     this._sendToRoomControl(this.room.code, { type: 'MATCH_START', room: this.room });
     this.game.startOnlineMatch(this.room, this.mySlot, true);
     this._updatePingHUD();
-    setTimeout(() => this._sendPingProbe(), 350);
+    setTimeout(() => this._sendPingProbe(), 250);
     return true;
   }
 
-  // ---- ULTRA-LEAN ZERO-BLOAT REAL-TIME SYNC ----
-  sendGuestInput(mx, mz, shotCmd = null) {
+  // ---- REAL-TIME SYNC WITH RELIABLE SHOT & MATCH EVENTS ----
+  sendGuestInput(mx, mz, shotCmd = null, seqOverride = null) {
     if (this.netRole !== 'GUEST' || !this.room) return;
     const now = performance.now();
-    const minInterval = this._hasOpenRTC(this.room.hostId) ? 33 : 66; // 30Hz over UDP P2P, 15Hz over Cloud WSS!
-    const changed = Math.abs(mx - this._lastGuestVec.mx) > 0.04 || Math.abs(mz - this._lastGuestVec.mz) > 0.04;
-    const keepAliveDue = (now - this._lastGuestVec.ts) > 220;
+    const minInterval = this._hasOpenRTC(this.room.hostId) ? RTC_INPUT_INTERVAL_MS : WSS_INPUT_INTERVAL_MS;
+    const changed = Math.abs(mx - this._lastGuestVec.mx) > INPUT_CHANGE_EPS || Math.abs(mz - this._lastGuestVec.mz) > INPUT_CHANGE_EPS;
+    const keepAliveDue = (now - this._lastGuestVec.ts) > INPUT_KEEPALIVE_MS;
     if (!shotCmd && !changed && !keepAliveDue) return;
     if (!shotCmd && (now - this.lastSendTime) < minInterval) return;
+
     this.lastSendTime = now;
     this._lastGuestVec = { mx, mz, ts: now };
+    const seq = seqOverride != null ? seqOverride : this.nextInputSeq();
+    const topic = TOPIC_ROOM + this.room.code + '/i';
     const msg = {
       type: 'NET_INPUT',
       fromId: this.myId,
       toId: this.room.hostId,
       slot: this.mySlot,
+      seq,
       mx: +mx.toFixed(2),
-      mz: +mz.toFixed(2),
-      shotCmd
+      mz: +mz.toFixed(2)
     };
-    this._sendFast(this.room.hostId, TOPIC_ROOM + this.room.code + '/i', msg);
+    if (shotCmd) {
+      const enrichedShot = {
+        ...shotCmd,
+        shotId: `${this.myId}_${++this._shotSeqOut}`,
+        hostTime: this.getHostTimeNow()
+      };
+      msg.shotCmd = enrichedShot;
+      // Fast path over unreliable state channel for lowest latency
+      this._sendFast(this.room.hostId, topic, msg);
+      // Redundant reliable copy over ordered events channel and WSS fallback
+      this._sendReliable(this.room.hostId, topic, {
+        type: 'NET_SHOT',
+        fromId: this.myId,
+        toId: this.room.hostId,
+        slot: this.mySlot,
+        seq,
+        shotCmd: enrichedShot
+      });
+      return;
+    }
+    this._sendFast(this.room.hostId, topic, msg);
   }
 
   sendHostSnapshot(snap, forceNow = false) {
     if (this.netRole !== 'HOST' || !this.room) return;
     const now = performance.now();
-    const minInterval = this._hasOpenRTC() ? 33 : 66; // 30Hz UDP P2P, 15Hz Cloud WSS (zero TCP bufferbloat!)
+    const minInterval = this._hasOpenRTC() ? RTC_STATE_INTERVAL_MS : WSS_STATE_INTERVAL_MS;
     if (!forceNow && !snap.ev && (now - this.lastSendTime) < minInterval) return;
     this.lastSendTime = now;
     snap.q = ++this._stateSeqOut;
+    snap.t = now;
     const msg = { type: 'NET_STATE', fromId: this.myId, toId: '*', snap };
     this._sendFast('*', TOPIC_ROOM + this.room.code + '/s', msg);
+    if (snap.ev) {
+      this.sendReliableMatchEvent({ kind: 'HIT', rid: snap.rid, ev: snap.ev, sc: snap.sc });
+    }
+  }
+
+  sendReliableMatchEvent(eventData) {
+    if (this.netRole !== 'HOST' || !this.room) return;
+    const eid = `${this.myId}_e_${++this._eventSeqOut}`;
+    const msg = {
+      type: 'NET_EVENT',
+      eid,
+      fromId: this.myId,
+      toId: '*',
+      eventData
+    };
+    this._sendReliable('*', TOPIC_ROOM + this.room.code + '/s', msg);
   }
 
   // ---- INCOMING MESSAGE ROUTER ----
+  _recordPeerRTT(peerId, rtt, via) {
+    if (!peerId || rtt <= 0 || rtt >= 5000) return;
+    const prev = this.peerPings.get(peerId);
+    const smooth = prev == null ? rtt : (prev * 0.65 + rtt * 0.35);
+    this.peerPings.set(peerId, smooth);
+    if (this.netRole === 'GUEST' || this.peerPings.size === 1) {
+      this.pingMs = this.pingMs == null ? rtt : (this.pingMs * 0.65 + rtt * 0.35);
+    } else {
+      let maxRtt = 0;
+      this.peerPings.forEach(v => { if (v > maxRtt) maxRtt = v; });
+      this.pingMs = maxRtt;
+    }
+    if (via === 'rtc') this.transportMode = 'P2P';
+    else if (via === 'bc') this.transportMode = 'LOCAL';
+    else if (!this._hasOpenRTC()) this.transportMode = 'CLOUD';
+    this._updatePingHUD();
+  }
+
+  _updateClockOffset(hostTs, t0, rtt) {
+    if (hostTs == null || !Number.isFinite(hostTs)) return;
+    const sampleOffset = hostTs - (t0 + rtt * 0.5);
+    if (!this._clockSynced || rtt <= this._bestPingForClock * 1.15) {
+      this._clockSynced = true;
+      this._bestPingForClock = Math.min(this._bestPingForClock, rtt);
+      this.clockOffsetMs = sampleOffset;
+    } else if (rtt < 250) {
+      this.clockOffsetMs = this.clockOffsetMs * 0.88 + sampleOffset * 0.12;
+      this._bestPingForClock = this._bestPingForClock * 0.995 + rtt * 0.005;
+    }
+  }
+
+  _processIncomingShot(slot, shotCmd, fromId) {
+    if (!shotCmd || !this.game || !this.game.handleRemoteShotCommand) return;
+    if (shotCmd.shotId && this._rememberId(this._seenShotIds, this._seenShotQueue, shotCmd.shotId)) {
+      return;
+    }
+    this.game.handleRemoteShotCommand(slot, shotCmd, fromId);
+  }
+
   _handleMessage(msg, via = 'wss') {
     const en = getLang() === 'en';
     const { type, fromId, fromName } = msg;
 
-    // Fast-path hot loop packets (NET_PING, NET_PONG, NET_INPUT, NET_STATE)
     if (type === 'NET_PING') {
       const replyTopic = this.netRole === 'HOST'
         ? (TOPIC_ROOM + (this.room?.code || '') + '/s')
         : (TOPIC_ROOM + (this.room?.code || '') + '/i');
-      this._sendFast(fromId, replyTopic, { type: 'NET_PONG', t0: msg.t0, fromId: this.myId, toId: fromId });
+      const pong = {
+        type: 'NET_PONG',
+        t0: msg.t0,
+        fromId: this.myId,
+        toId: fromId
+      };
+      if (this.netRole === 'HOST') pong.hTs = performance.now();
+      this._sendFast(fromId, replyTopic, pong);
       return;
     }
     if (type === 'NET_PONG') {
       const rtt = Math.max(1, performance.now() - (msg.t0 || 0));
       if (rtt < 5000) {
-        this.pingMs = this.pingMs == null ? rtt : (this.pingMs * 0.65 + rtt * 0.35);
-        if (via === 'rtc') this.transportMode = 'P2P';
-        else if (via === 'bc') this.transportMode = 'LOCAL';
-        else if (!this._hasOpenRTC()) this.transportMode = 'CLOUD';
-        this._updatePingHUD();
+        this._recordPeerRTT(fromId, rtt, via);
+        if (this.netRole === 'GUEST' && msg.hTs != null) {
+          this._updateClockOffset(msg.hTs, msg.t0 || 0, rtt);
+        }
       }
       return;
     }
+    if (type === 'NET_SHOT' && this.netRole === 'HOST') {
+      this._processIncomingShot(msg.slot, msg.shotCmd, fromId);
+      return;
+    }
     if (type === 'NET_INPUT' && this.netRole === 'HOST') {
-      this.guestInputs[msg.slot] = { mx: msg.mx, mz: msg.mz, shotCmd: msg.shotCmd, ts: Date.now() };
-      if (msg.shotCmd && this.game.handleRemoteShotCommand) {
-        this.game.handleRemoteShotCommand(msg.slot, msg.shotCmd);
+      const slot = msg.slot;
+      const incomingSeq = typeof msg.seq === 'number' ? msg.seq : 0;
+      const lastSeq = this.guestInputSeqs[slot] ?? -1;
+      if (!incomingSeq || incomingSeq >= lastSeq) {
+        this.guestInputSeqs[slot] = incomingSeq || lastSeq;
+        this.guestInputs[slot] = {
+          mx: msg.mx,
+          mz: msg.mz,
+          seq: incomingSeq,
+          ts: performance.now()
+        };
+      }
+      if (msg.shotCmd) {
+        this._processIncomingShot(slot, msg.shotCmd, fromId);
+      }
+      return;
+    }
+    if (type === 'NET_EVENT' && this.netRole === 'GUEST') {
+      if (msg.eid && this._rememberId(this._seenEventIds, this._seenEventQueue, msg.eid)) {
+        return;
+      }
+      if (this.game && this.game.applyReliableNetEvent && msg.eventData) {
+        this.game.applyReliableNetEvent(msg.eventData);
       }
       return;
     }
     if (type === 'NET_STATE' && this.netRole === 'GUEST') {
       const q = msg.snap?.q || 0;
-      if (q && q < this._stateSeqIn && (this._stateSeqIn - q) < 100) return; // Drop stale out-of-order UDP frames!
+      // Drop duplicate and stale out-of-order frames when RTC and WSS overlap
+      if (q && q <= this._stateSeqIn && (this._stateSeqIn - q) < 200) return;
       this._stateSeqIn = q;
       this.latestState = msg.snap;
       if (this.game.applyOnlineSnapshot) this.game.applyOnlineSnapshot(msg.snap);
@@ -966,9 +1229,20 @@ export class SocialMultiManager {
       if (!this.room || !this.room.isHost) return;
       const sl = this.room.slots.find(s => s.id === fromId);
       if (sl) {
+        const leftSlot = sl.slot;
         sl.id = null; sl.isAI = true;
         sl.name = en ? 'Left room (AI fill)' : 'Đã rời phòng (AI thay)';
         sl.ready = false;
+        delete this.guestInputs[leftSlot];
+        delete this.guestInputSeqs[leftSlot];
+        this.peerPings.delete(fromId);
+        const prevRtc = this.rtcPeers.get(fromId);
+        if (prevRtc) {
+          try { if (prevRtc.stateDc) prevRtc.stateDc.close(); } catch {}
+          try { if (prevRtc.eventDc) prevRtc.eventDc.close(); } catch {}
+          try { if (prevRtc.pc) prevRtc.pc.close(); } catch {}
+          this.rtcPeers.delete(fromId);
+        }
         this._sendToRoomControl(this.room.code, { type: 'ROOM_SYNC', room: this.room });
         this.renderUI();
       }
@@ -987,7 +1261,7 @@ export class SocialMultiManager {
     if (type === 'MATCH_START') {
       if (this.room && this.room.isHost) return;
       this._clearJoinTimers();
-      this._stateSeqIn = -1;
+      this._resetMatchNetState();
       this.room = { ...msg.room, isHost: false };
       const myEntry = this.room.slots.find(s => s.id === this.myId);
       this.mySlot = myEntry ? myEntry.slot : 2;
@@ -995,7 +1269,7 @@ export class SocialMultiManager {
       this._subscribeRoomRole(this.room.code, 'GUEST');
       this.game.startOnlineMatch(this.room, this.mySlot, false);
       this._updatePingHUD();
-      setTimeout(() => this._sendPingProbe(), 350);
+      setTimeout(() => this._sendPingProbe(), 250);
       return;
     }
   }
