@@ -373,7 +373,7 @@ namespace BadmintonPro.Editor
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // 1. Arena
+            // 1. Arena + 3D Chair Umpire, Service Judge, Line Judges & Seated Stadium Spectators!
             var arenaPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/BadmintonArena.fbx");
             if (arenaPrefab != null)
             {
@@ -381,6 +381,7 @@ namespace BadmintonPro.Editor
                 arena.name = "BadmintonArena";
                 arena.transform.position = Vector3.zero;
             }
+            BuildStadiumOfficialsAndCrowd();
 
             // 2. Dark Theater BWF Arena Lighting (Dim ambiance + focused court spotlights so WHITE shuttlecock pops!)
             var sunGo = new GameObject("ArenaMainLight");
@@ -519,6 +520,98 @@ namespace BadmintonPro.Editor
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        private static void BuildStadiumOfficialsAndCrowd()
+        {
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material MakeMat(Color c)
+            {
+                var m = new Material(urpLit);
+                m.color = c;
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.22f);
+                return m;
+            }
+
+            var root = new GameObject("StadiumOfficialsAndCrowd");
+            var skinMat = MakeMat(new Color(0.90f, 0.72f, 0.58f));
+            var pantsMat = MakeMat(new Color(0.10f, 0.12f, 0.17f));
+            var shirtMat = MakeMat(new Color(0.95f, 0.96f, 0.98f));
+            var hairMat = MakeMat(new Color(0.12f, 0.10f, 0.08f));
+
+            void SpawnOfficial(string name, Vector3 seatPos, float rotY, Color blazerCol, Color tieCol)
+            {
+                var g = new GameObject(name);
+                g.transform.SetParent(root.transform, false);
+                g.transform.position = seatPos;
+                g.transform.rotation = Quaternion.Euler(0f, rotY, 0f);
+                var blazerMat = MakeMat(blazerCol);
+                var tieMat = MakeMat(tieCol);
+
+                void Part(PrimitiveType pt, Vector3 lp, Vector3 ls, Material mat, Vector3? lr = null)
+                {
+                    var o = GameObject.CreatePrimitive(pt);
+                    Object.DestroyImmediate(o.GetComponent<Collider>());
+                    o.transform.SetParent(g.transform, false);
+                    o.transform.localPosition = lp;
+                    o.transform.localScale = ls;
+                    if (lr.HasValue) o.transform.localRotation = Quaternion.Euler(lr.Value);
+                    o.GetComponent<Renderer>().sharedMaterial = mat;
+                }
+
+                Part(PrimitiveType.Cube, new Vector3(0f, 0.08f, 0.12f), new Vector3(0.38f, 0.14f, 0.42f), pantsMat);
+                Part(PrimitiveType.Cube, new Vector3(0f, -0.18f, 0.28f), new Vector3(0.36f, 0.44f, 0.14f), pantsMat);
+                Part(PrimitiveType.Cube, new Vector3(0f, 0.38f, -0.02f), new Vector3(0.42f, 0.50f, 0.24f), blazerMat);
+                Part(PrimitiveType.Cube, new Vector3(0f, 0.44f, -0.01f), new Vector3(0.14f, 0.34f, 0.255f), shirtMat);
+                Part(PrimitiveType.Cube, new Vector3(0f, 0.40f, -0.005f), new Vector3(0.045f, 0.26f, 0.265f), tieMat);
+                Part(PrimitiveType.Sphere, new Vector3(0f, 0.72f, 0f), new Vector3(0.24f, 0.25f, 0.24f), skinMat);
+                Part(PrimitiveType.Sphere, new Vector3(0f, 0.77f, -0.02f), new Vector3(0.25f, 0.15f, 0.25f), hairMat);
+            }
+
+            // Chair Umpire, Service Judge & 2 Baseline Line Judges
+            SpawnOfficial("ChairUmpire", new Vector3(3.85f, 1.93f, 0f), -90f, new Color(0.09f, 0.14f, 0.24f), new Color(0.85f, 0.15f, 0.15f));
+            SpawnOfficial("ServiceJudge", new Vector3(-3.85f, 0.58f, 0f), 90f, new Color(0.11f, 0.17f, 0.28f), new Color(0.21f, 0.96f, 0.78f));
+            SpawnOfficial("LineJudge_L", new Vector3(-2.9f, 0.45f, 7.65f), 180f, new Color(0.12f, 0.16f, 0.24f), new Color(1f, 0.84f, 0.35f));
+            SpawnOfficial("LineJudge_R", new Vector3(2.9f, 0.45f, 7.65f), 180f, new Color(0.12f, 0.16f, 0.24f), new Color(1f, 0.84f, 0.35f));
+
+            // 130+ Seated 3D Spectators across Side & Far Stands (GPU-instanced shared materials!)
+            Color[] palette = {
+                new Color(0.82f, 0.16f, 0.16f), new Color(0.16f, 0.38f, 0.86f), new Color(0.08f, 0.62f, 0.88f),
+                new Color(0.90f, 0.60f, 0.10f), new Color(0.08f, 0.68f, 0.46f), new Color(0.82f, 0.86f, 0.92f)
+            };
+            Material[] bodyMats = palette.Select(c => { var m = MakeMat(c); m.enableInstancing = true; return m; }).ToArray();
+            skinMat.enableInstancing = true;
+
+            int idx = 0;
+            void AddSpectator(Vector3 pos, float rotY)
+            {
+                var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Object.DestroyImmediate(body.GetComponent<Collider>());
+                body.transform.SetParent(root.transform, false);
+                body.transform.position = pos;
+                body.transform.rotation = Quaternion.Euler(0f, rotY, 0f);
+                body.transform.localScale = new Vector3(0.42f, 0.52f, 0.26f);
+                body.GetComponent<Renderer>().sharedMaterial = bodyMats[idx % bodyMats.Length];
+                body.isStatic = true;
+
+                var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.DestroyImmediate(head.GetComponent<Collider>());
+                head.transform.SetParent(root.transform, false);
+                head.transform.position = pos + new Vector3(0f, 0.39f, 0f);
+                head.transform.localScale = Vector3.one * 0.25f;
+                head.GetComponent<Renderer>().sharedMaterial = skinMat;
+                head.isStatic = true;
+                idx++;
+            }
+
+            for (int side = -1; side <= 1; side += 2)
+                for (int row = 0; row < 4; row++)
+                    for (float z = -8.0f; z <= 9.0f; z += 1.45f)
+                        AddSpectator(new Vector3(side * (8.05f + row * 0.72f), 0.78f + row * 0.88f, z), side < 0 ? 90f : -90f);
+
+            for (int row = 0; row < 3; row++)
+                for (float x = -8.4f; x <= 8.4f; x += 1.25f)
+                    AddSpectator(new Vector3(x, 0.70f + row * 0.82f, 11.6f + row * 0.88f), 180f);
         }
 
         private static void ConfigureAndroidPlayerSettings()

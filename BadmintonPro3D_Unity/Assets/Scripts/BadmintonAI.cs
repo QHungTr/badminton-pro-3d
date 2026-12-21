@@ -122,13 +122,16 @@ namespace BadmintonPro
                     _hasReactedToCurrentShot = true;
                     _lastSeenHitterTeam = Shuttle.LastHitterTeam;
                     bool isFastSmash = Shuttle.Velocity.magnitude > 52f;
-                    _reactionTimer = Difficulty switch
+                    float fatigueDelay = Player.StaminaRatio < 0.30f ? 0.06f : 0f;
+                    float jsReward = (Player.TeamSide > 0 && MatchManager.Instance != null && MatchManager.Instance.LastPlayerWasSweetJumpSmash) ? 0.12f : 0f;
+                    float baseReact = Difficulty switch
                     {
-                        AIDifficulty.Club => 0.26f,
-                        AIDifficulty.National => 0.16f,
-                        AIDifficulty.WorldTop10 => 0.10f,
-                        _ => isFastSmash ? 0.095f : 0.068f
+                        AIDifficulty.Club => 0.30f,
+                        AIDifficulty.National => 0.20f,
+                        AIDifficulty.WorldTop10 => 0.13f,
+                        _ => isFastSmash ? 0.095f : 0.080f
                     };
+                    _reactionTimer = baseReact + fatigueDelay + jsReward;
                     Player.TriggerSplitStep();
                 }
 

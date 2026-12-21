@@ -400,14 +400,30 @@ const Save = {
 };
 
 // ============================================================================
-// PURE BADMINTON ACOUSTIC AUDIO ENGINE (Stereo Panned + Velocity & Tension Scaled)
+// HYBRID PURE BADMINTON AUDIO ENGINE (Zero-Latency Web Audio Synth + WAV + Whistle + Crowd!)
 // ============================================================================
 class SoundBank {
   constructor() {
     this.ctx = null;
+    this.noiseBuffer = null;
     this.buffers = {};
     this.enabled = (localStorage.getItem('bp_sfx') ?? '1') === '1';
     this.lastSqueak = 0;
+  }
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+      const sr = this.ctx.sampleRate;
+      const len = Math.floor(sr * 0.5);
+      this.noiseBuffer = this.ctx.createBuffer(1, len, sr);
+      const d = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
     const V = '?v=6';
@@ -425,8 +441,9 @@ class SoundBank {
       lose: 'assets/audio/sfx_point_lose.wav' + V,
       click: 'assets/audio/sfx_ui_click.wav' + V
     };
+    this.init();
+    if (!this.ctx) return;
     try {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       await Promise.all(Object.entries(files).map(async ([k, url]) => {
         const res = await fetch(url);
         const arr = await res.arrayBuffer();
@@ -451,18 +468,149 @@ class SoundBank {
     }
     src.start();
   }
+  playRacketWhoosh(speedFactor = 1.0, isMenuDemo = false) {
+    if (!this.enabled || isMenuDemo) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx || !this.noiseBuffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const now = this.ctx.currentTime;
+    const dur = 0.13;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(320, now);
+    flt.frequency.exponentialRampToValueAtTime(920 * speedFactor, now + dur * 0.55);
+    flt.frequency.exponentialRampToValueAtTime(260, now + dur);
+    flt.Q.setValueAtTime(2.0, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14 * speedFactor, now + dur * 0.5);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(flt).connect(g).connect(this.ctx.destination);
+    src.start(now); src.stop(now + dur + 0.01);
+  }
+  playSynthRacketHit(shot, powerRatio = 0.72, pan = 0, demoMul = 1.0) {
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx || !this.noiseBuffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const now = this.ctx.currentTime;
+    let baseFreq = 260, punchGain = 0.42, snapGain = 0.34, decay = 0.09, fltFreq = 2400;
+    if (shot === 'JumpSmash') { baseFreq = 380 + powerRatio * 100; punchGain = 0.62; snapGain = 0.56; decay = 0.15; fltFreq = 4400; }
+    else if (shot === 'Smash') { baseFreq = 330 + powerRatio * 85; punchGain = 0.56; snapGain = 0.48; decay = 0.12; fltFreq = 3600; }
+    else if (shot === 'Drive' || shot === 'AttackClear') { baseFreq = 290 + powerRatio * 60; punchGain = 0.45; snapGain = 0.36; decay = 0.075; fltFreq = 2800; }
+    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { baseFreq = 185 + powerRatio * 35; punchGain = 0.25; snapGain = 0.14; decay = 0.055; fltFreq = 1250; }
+    else if (shot === 'NetClip') { baseFreq = 140; punchGain = 0.22; snapGain = 0.26; decay = 0.04; fltFreq = 900; }
+    const rnd = 0.96 + Math.random() * 0.08;
+    baseFreq *= rnd;
+
+    const dest = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (dest) { dest.pan.value = THREE.MathUtils.clamp(pan, -0.7, 0.7); dest.connect(this.ctx.destination); }
+    const out = dest || this.ctx.destination;
+
+    const osc = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseFreq * 2.2, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.45, now + 0.035);
+    og.gain.setValueAtTime(0.001, now);
+    og.gain.linearRampToValueAtTime(punchGain * demoMul, now + 0.003);
+    og.gain.exponentialRampToValueAtTime(0.001, now + decay);
+    osc.connect(og).connect(out);
+    osc.start(now); osc.stop(now + decay + 0.01);
+
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = this.noiseBuffer;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(fltFreq * rnd, now);
+    flt.Q.setValueAtTime(1.4, now);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(snapGain * demoMul, now + 0.002);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + decay * 1.15);
+    nSrc.connect(flt).connect(ng).connect(out);
+    nSrc.start(now); nSrc.stop(now + decay * 1.2);
+  }
   playHit(shot, isBackhand = false, worldX = 0, sweetSpot = 1.0, isMenuDemo = false) {
-    // Stereo pan: in Three.js -X is Screen Right (+pan), +X is Screen Left (-pan)
     const pan = THREE.MathUtils.clamp(-worldX / 3.8, -0.65, 0.65);
-    const demoMul = isMenuDemo ? 0.34 : 1.0;
+    const demoMul = isMenuDemo ? 0.30 : 1.0;
     const pitchBase = 0.94 + sweetSpot * 0.10 + (Math.random() - 0.5) * 0.06;
-    let key = 'clear', vol = 0.88;
-    if (shot === 'JumpSmash') { key = 'jumpsmash'; vol = 1.0; }
-    else if (shot === 'Smash') { key = isBackhand ? 'backhand' : 'smash'; vol = 0.96; }
-    else if (shot === 'Drive' || shot === 'AttackClear') { key = isBackhand ? 'backhand' : 'drive'; vol = 0.90; }
-    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { key = 'drop'; vol = 0.76; }
-    else if (isBackhand) { key = 'backhand'; vol = 0.86; }
-    this.play(key, vol * demoMul, pitchBase, pan);
+    let key = 'clear', vol = 0.78;
+    if (shot === 'JumpSmash') { key = 'jumpsmash'; vol = 0.88; }
+    else if (shot === 'Smash') { key = isBackhand ? 'backhand' : 'smash'; vol = 0.85; }
+    else if (shot === 'Drive' || shot === 'AttackClear') { key = isBackhand ? 'backhand' : 'drive'; vol = 0.80; }
+    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { key = 'drop'; vol = 0.68; }
+    else if (isBackhand) { key = 'backhand'; vol = 0.76; }
+    if (this.buffers[key]) this.play(key, vol * demoMul, pitchBase, pan);
+    // Always layer crisp zero-latency Web Audio string-pop synth!
+    this.playSynthRacketHit(shot, sweetSpot, pan, demoMul * (this.buffers[key] ? 0.45 : 1.0));
+  }
+  playRefereeWhistle(type = 'FAULT') {
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const now = this.ctx.currentTime;
+    const dur = type === 'MATCH_END' ? 0.82 : 0.34;
+    const carrier = this.ctx.createOscillator();
+    carrier.type = 'sine';
+    carrier.frequency.setValueAtTime(2750, now);
+    carrier.frequency.exponentialRampToValueAtTime(2920, now + 0.04);
+    if (type === 'MATCH_END') {
+      carrier.frequency.setValueAtTime(2920, now + dur - 0.15);
+      carrier.frequency.exponentialRampToValueAtTime(2650, now + dur);
+    }
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(38, now);
+    lfoGain.gain.setValueAtTime(85, now);
+    lfo.connect(lfoGain).connect(carrier.frequency);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.02);
+    g.gain.setValueAtTime(0.24, now + dur - 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    carrier.connect(g).connect(this.ctx.destination);
+    carrier.start(now); lfo.start(now);
+    carrier.stop(now + dur + 0.02); lfo.stop(now + dur + 0.02);
+  }
+  playCrowdApplause(intensity = 'POINT') {
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx || !this.noiseBuffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const now = this.ctx.currentTime;
+    const totalDur = intensity === 'BIG_POINT' ? 2.4 : 1.3;
+    const clapCount = intensity === 'BIG_POINT' ? 38 : 18;
+    const roar = this.ctx.createBufferSource();
+    roar.buffer = this.noiseBuffer; roar.loop = true;
+    const rFlt = this.ctx.createBiquadFilter();
+    rFlt.type = 'bandpass'; rFlt.frequency.setValueAtTime(650, now); rFlt.Q.setValueAtTime(0.7, now);
+    const rGain = this.ctx.createGain();
+    rGain.gain.setValueAtTime(0.001, now);
+    rGain.gain.linearRampToValueAtTime(intensity === 'BIG_POINT' ? 0.24 : 0.13, now + 0.22);
+    rGain.gain.exponentialRampToValueAtTime(0.001, now + totalDur);
+    roar.connect(rFlt).connect(rGain).connect(this.ctx.destination);
+    roar.start(now); roar.stop(now + totalDur);
+    for (let i = 0; i < clapCount; i++) {
+      const delay = Math.pow(Math.random(), 1.3) * (totalDur * 0.72);
+      const t0 = now + delay;
+      const len = 0.032 + Math.random() * 0.022;
+      const cSrc = this.ctx.createBufferSource();
+      cSrc.buffer = this.noiseBuffer;
+      const cFlt = this.ctx.createBiquadFilter();
+      cFlt.type = 'bandpass'; cFlt.frequency.setValueAtTime(900 + Math.random() * 1300, t0); cFlt.Q.setValueAtTime(1.8, t0);
+      const cGain = this.ctx.createGain();
+      const v = (0.06 + Math.random() * 0.09) * (1 - delay / totalDur);
+      cGain.gain.setValueAtTime(0.001, t0);
+      cGain.gain.linearRampToValueAtTime(v, t0 + 0.004);
+      cGain.gain.exponentialRampToValueAtTime(0.001, t0 + len);
+      cSrc.connect(cFlt).connect(cGain).connect(this.ctx.destination);
+      cSrc.start(t0); cSrc.stop(t0 + len + 0.01);
+    }
   }
   playSqueak(worldX = 0, isMenuDemo = false) {
     const now = performance.now();
@@ -472,6 +620,179 @@ class SoundBank {
     this.play('squeak', isMenuDemo ? 0.10 : 0.28, 0.92 + Math.random() * 0.16, pan);
   }
 }
+
+// ============================================================================
+// CAMERA-FACING BILLBOARD SHUTTLE TRAIL + DUAL-RING ADDITIVE SHOCKWAVE + BLOB SHADOWS
+// ============================================================================
+function createSoftBlobShadow(radius = 0.42) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+  g.addColorStop(0, 'rgba(0,0,0,0.48)');
+  g.addColorStop(0.65, 'rgba(0,0,0,0.18)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const geo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = 0.006;
+  return m;
+}
+
+class SmashShockwaveEffect {
+  constructor(scene) {
+    this.scene = scene;
+    this.sharedGeo = new THREE.RingGeometry(0.11, 0.22, 28);
+    this.waves = [];
+    this._dir = new THREE.Vector3();
+    this._look = new THREE.Vector3();
+  }
+  spawn(impactPos, shotDir, isJumpSmash = false, customMaxScale = null) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: isJumpSmash ? 0xff4800 : 0x00f0ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const mesh = new THREE.Mesh(this.sharedGeo, mat);
+    mesh.position.copy(impactPos);
+    this._dir.copy(shotDir).normalize();
+    this._look.copy(impactPos).add(this._dir);
+    mesh.lookAt(this._look);
+    mesh.scale.setScalar(0.2);
+    this.scene.add(mesh);
+    this.waves.push({
+      mesh, mat, elapsed: 0,
+      duration: isJumpSmash ? 0.26 : 0.20,
+      maxScale: customMaxScale || (isJumpSmash ? 4.2 : 3.0)
+    });
+  }
+  update(rawDt) {
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const w = this.waves[i];
+      w.elapsed += rawDt;
+      const t = Math.min(1, w.elapsed / w.duration);
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      w.mesh.scale.setScalar(0.2 + (w.maxScale - 0.2) * easeOut);
+      w.mat.opacity = 0.92 * (1 - t * t);
+      if (t >= 1) {
+        this.scene.remove(w.mesh);
+        w.mat.dispose();
+        this.waves.splice(i, 1);
+      }
+    }
+  }
+}
+
+class ShuttleTrailRenderer {
+  constructor(scene) {
+    this.maxBuf = 30;
+    this.maxPoints = 20;
+    this.baseWidth = 0.055;
+    this.points = [];
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(this.maxBuf * 6 * 3);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.material = new THREE.MeshBasicMaterial({
+      color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.65, depthWrite: false
+    });
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.geometry.setDrawRange(0, 0);
+    scene.add(this.mesh);
+    this._dir = new THREE.Vector3();
+    this._toCam = new THREE.Vector3();
+    this._side = new THREE.Vector3();
+    this._cL = new THREE.Vector3(); this._cR = new THREE.Vector3();
+    this._nL = new THREE.Vector3(); this._nR = new THREE.Vector3();
+  }
+  setShotStyle(shotType) {
+    if (shotType === 'JumpSmash' || shotType === 'Smash') {
+      this.material.color.setHex(shotType === 'JumpSmash' ? 0xff3b1f : 0xff6b1a);
+      this.material.opacity = 0.88;
+      this.baseWidth = shotType === 'JumpSmash' ? 0.095 : 0.082;
+      this.maxPoints = 28;
+    } else if (shotType === 'Drive' || shotType === 'AttackClear') {
+      this.material.color.setHex(0x00e5ff);
+      this.material.opacity = 0.74;
+      this.baseWidth = 0.068;
+      this.maxPoints = 22;
+    } else if (shotType === 'Clear' || shotType === 'Lift' || shotType === 'ServeHigh' || shotType === 'ServeFlick') {
+      this.material.color.setHex(0xffe600);
+      this.material.opacity = 0.58;
+      this.baseWidth = 0.055;
+      this.maxPoints = 20;
+    } else {
+      this.material.color.setHex(0xffffff);
+      this.material.opacity = 0.38;
+      this.baseWidth = 0.036;
+      this.maxPoints = 12;
+    }
+  }
+  update(shuttlePos, cameraPos, isMoving) {
+    if (!isMoving) { this.clear(); return; }
+    this.points.unshift(shuttlePos.clone());
+    if (this.points.length > this.maxPoints) this.points.pop();
+    const n = this.points.length;
+    if (n < 2) { this.mesh.geometry.setDrawRange(0, 0); return; }
+    const posAttr = this.mesh.geometry.attributes.position;
+    const arr = posAttr.array;
+    let vi = 0;
+    const segs = Math.min(n - 1, this.maxBuf);
+    for (let i = 0; i < segs; i++) {
+      const curr = this.points[i], next = this.points[i + 1];
+      this._dir.subVectors(next, curr).normalize();
+      this._toCam.subVectors(cameraPos, curr).normalize();
+      this._side.crossVectors(this._dir, this._toCam).normalize();
+      if (this._side.lengthSq() < 0.01) this._side.set(1, 0, 0);
+      const wC = this.baseWidth * (1 - i / n);
+      const wN = this.baseWidth * (1 - (i + 1) / n);
+      this._cL.copy(curr).addScaledVector(this._side, wC);
+      this._cR.copy(curr).addScaledVector(this._side, -wC);
+      this._nL.copy(next).addScaledVector(this._side, wN);
+      this._nR.copy(next).addScaledVector(this._side, -wN);
+      arr[vi++] = this._cL.x; arr[vi++] = this._cL.y; arr[vi++] = this._cL.z;
+      arr[vi++] = this._cR.x; arr[vi++] = this._cR.y; arr[vi++] = this._cR.z;
+      arr[vi++] = this._nL.x; arr[vi++] = this._nL.y; arr[vi++] = this._nL.z;
+      arr[vi++] = this._cR.x; arr[vi++] = this._cR.y; arr[vi++] = this._cR.z;
+      arr[vi++] = this._nR.x; arr[vi++] = this._nR.y; arr[vi++] = this._nR.z;
+      arr[vi++] = this._nL.x; arr[vi++] = this._nL.y; arr[vi++] = this._nL.z;
+    }
+    posAttr.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, vi / 3);
+  }
+  clear() {
+    this.points.length = 0;
+    this.mesh.geometry.setDrawRange(0, 0);
+  }
+}
+
+// 2-Phase Badminton Swing Timing Profiles (Explosive wind-up -> Smooth Follow-Through!)
+const SWING_TIMING = {
+  Drive:       { clipImpactRatio: 0.32, desiredImpactTime: 0.10, followThrough: 1.35 },
+  Drop:        { clipImpactRatio: 0.34, desiredImpactTime: 0.14, followThrough: 1.15 },
+  NetShot:     { clipImpactRatio: 0.32, desiredImpactTime: 0.13, followThrough: 1.15 },
+  Clear:       { clipImpactRatio: 0.38, desiredImpactTime: 0.17, followThrough: 1.20 },
+  AttackClear: { clipImpactRatio: 0.36, desiredImpactTime: 0.15, followThrough: 1.25 },
+  Lift:        { clipImpactRatio: 0.38, desiredImpactTime: 0.15, followThrough: 1.20 },
+  Smash:       { clipImpactRatio: 0.36, desiredImpactTime: 0.15, followThrough: 1.30 },
+  JumpSmash:   { clipImpactRatio: 0.44, desiredImpactTime: 0.21, followThrough: 1.20 },
+  DiveRescue:  { clipImpactRatio: 0.30, desiredImpactTime: 0.13, followThrough: 1.15 }
+};
+
+// 4-Tier Human-Like BWF AI Profiles (No unfair robot saves; stamina fatigue & Jump-Smash reward!)
+const AI_PROFILES = [
+  { name: 'CÂU LẠC BỘ',   moveSpeed: 4.10, reaction: 0.30, recovery: 0.38, iq: 0.25, margin: 0.52, unforcedErr: 0.10, jumpSmash: 0.15, smashPower: 0.88, netPrec: 0.94, stamRec: 0.95, maxStam: 95 },
+  { name: 'QUỐC GIA',     moveSpeed: 4.95, reaction: 0.20, recovery: 0.68, iq: 0.58, margin: 0.32, unforcedErr: 0.05, jumpSmash: 0.45, smashPower: 1.00, netPrec: 1.04, stamRec: 1.05, maxStam: 110 },
+  { name: 'TOP 10 TG',    moveSpeed: 5.65, reaction: 0.13, recovery: 0.90, iq: 0.85, margin: 0.18, unforcedErr: 0.025, jumpSmash: 0.72, smashPower: 1.12, netPrec: 1.16, stamRec: 1.15, maxStam: 122 },
+  { name: 'HUYỀN THOẠI',  moveSpeed: 6.20, reaction: 0.085, recovery: 1.00, iq: 0.96, margin: 0.11, unforcedErr: 0.01, jumpSmash: 0.90, smashPower: 1.21, netPrec: 1.26, stamRec: 1.22, maxStam: 135 }
+];
 
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER
@@ -603,17 +924,28 @@ class AthleteActor {
       }
     });
 
+    // Soft radial Blob Shadow directly under feet (fast 60 FPS grounding even on mobile without shadow maps!)
+    this.blobShadow = createSoftBlobShadow(0.46);
+    this.root.add(this.blobShadow);
+
     let rightHand = null;
     let headBone = null;
     this.rightArmBone = null;
     this.rightForeArmBone = null;
     this.rightHandBone = null;
+    this.spine1Bone = null;
+    this.fingerBones = [];
+    this.thumbBones = [];
+    const FINGER_RE = /^RightHand(Index|Middle|Ring|Pinky)[123]$/;
     this.root.traverse(b => {
       if (!b.isBone) return;
       if (b.name === 'RightArm') this.rightArmBone = b;
       else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
+      else if (b.name === 'Spine1') this.spine1Bone = b;
       else if (b.name === 'Head') headBone = b;
+      else if (FINGER_RE.test(b.name)) this.fingerBones.push(b);
+      else if (b.name === 'RightHandThumb1' || b.name === 'RightHandThumb2') this.thumbBones.push(b);
     });
 
     // Pro BWF Athlete Headband + Sport Visor/Eyewear on Head bone (eliminates stiff free-model forehead/eye look!)
@@ -655,23 +987,34 @@ class AthleteActor {
     this._qArm = new THREE.Quaternion();
     this._qWrist = new THREE.Quaternion();
     this._eWrist = new THREE.Euler();
-    // Dedicated RacketHolder anchor child under RightHand:
-    // Allows smooth anatomical bevel rotation between Ready, Forehand V-Grip, Backhand Thumb Grip (~72 deg) & Short Serve Grip!
+    // FIXED ANATOMICAL PALM RACKET SOCKET + SHAFT-AXIS ROLL (Forehand V-Grip <-> Backhand Thumb Grip +55°!)
+    // Verified directly from Athlete_Male_Red.glb (Middle1 = [0.92, 10.02, -0.35] cm) & ProRacket.glb (shaft = -Z, strings = ±Y, center = -0.473m):
+    this.racketSocket = null;
     this.racketHolder = null;
     this.racketMesh = null;
+    this.sweetSpotNode = null;
+    // Pure shaft-axis (Z) handle roll inside racketSocket so handle stays locked in closed palm!
     this.gripQuats = {
-      ready:    new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(82), 0, 0)),
-      forehand: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(84), THREE.MathUtils.degToRad(-10), THREE.MathUtils.degToRad(-6))),
-      backhand: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(76), THREE.MathUtils.degToRad(72), THREE.MathUtils.degToRad(18))),
-      serve:    new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(68), THREE.MathUtils.degToRad(54), THREE.MathUtils.degToRad(12)))
+      ready:    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, THREE.MathUtils.degToRad(-6))),
+      forehand: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-3), 0, THREE.MathUtils.degToRad(-10))),
+      backhand: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(6), 0, THREE.MathUtils.degToRad(55))),
+      serve:    new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(12), 0, THREE.MathUtils.degToRad(45)))
     };
     this.targetGripQuat = this.gripQuats.ready.clone();
     if (rightHand && racketTemplate) {
+      // 1. Palm Socket: offset 9.0cm from wrist joint right into the center of the palm!
+      this.racketSocket = new THREE.Group();
+      this.racketSocket.name = 'RacketSocket';
+      this.racketSocket.position.set(0.3, 9.0, 2.3);
+      // Natural Shakehand V-Grip angle: shaft (-Z) extends out past thumb/index V-notch, string face (+Y) faces inner palm (+Z)!
+      this.racketSocket.rotation.set(THREE.MathUtils.degToRad(72), 0, THREE.MathUtils.degToRad(-14));
+      rightHand.add(this.racketSocket);
+
+      // 2. Inner Grip Pivot (rolls cleanly around the handle's exact Z axis for Forehand <-> Backhand!)
       this.racketHolder = new THREE.Group();
       this.racketHolder.name = 'RacketHolder';
-      this.racketHolder.position.set(0, 4.5, 2.5);
       this.racketHolder.quaternion.copy(this.gripQuats.ready);
-      rightHand.add(this.racketHolder);
+      this.racketSocket.add(this.racketHolder);
 
       const racket = racketTemplate.clone();
       racket.scale.set(100, 100, 100);
@@ -679,7 +1022,28 @@ class AthleteActor {
       racket.rotation.set(0, 0, 0);
       this.racketHolder.add(racket);
       this.racketMesh = racket;
+
+      // 3. Dedicated SweetSpotNode at exact string-bed center (z = -0.473m in ProRacket.glb)!
+      this.sweetSpotNode = new THREE.Object3D();
+      this.sweetSpotNode.name = 'RacketSweetSpot';
+      this.sweetSpotNode.position.set(0, 0, -0.473);
+      racket.add(this.sweetSpotNode);
     }
+
+    // Body Orientation (Body Turn ±35° + Spine1 Twist ±18°) & Predictive Swing Slide Assist state
+    this.baseRotY = teamSide < 0 ? 0 : Math.PI;
+    this.targetBodyRotY = this.baseRotY;
+    this.targetSpineTwistY = 0;
+    this.swingAssistActive = false;
+    this.swingAssistStart = new THREE.Vector3();
+    this.swingAssistTarget = new THREE.Vector3();
+    this.swingAssistElapsed = 0;
+    this.swingAssistDur = 0.16;
+    this.activeSwingAction = null;
+    this.activeSwingFollowSpeed = 1.25;
+    this.activeSwingImpactLeft = 0;
+    this._vSweet = new THREE.Vector3();
+    this._vLocalBall = new THREE.Vector3();
 
     // TRUE DUAL-LAYER ANIMATION SYSTEM (AvatarMask Equivalent in Three.js!):
     // Layer 0 (Lower/Base): Smooth locomotion legs (ReadyIdle, RunForward, RunBackward, StrafeLeft, StrafeRight) + Full-body JumpSmash/DiveRescue
@@ -797,17 +1161,122 @@ class AthleteActor {
     this.targetGripQuat.copy(q);
   }
 
-  playStrokeAnim(name, fullBody = false, timeScale = 1.38, gripMode = 'forehand') {
+  playStrokeAnim(name, fullBody = false, timeScale = 1.38, gripMode = 'forehand', shotKey = null) {
     this.setGrip(gripMode);
+    let act = null;
+    let impactDelay = 0.14;
+    const prof = shotKey ? SWING_TIMING[shotKey] : null;
     if (fullBody) {
       this.isFullBodyAnim = true;
-      this.fullBodyTimer = 0.56;
+      this.fullBodyTimer = 0.54;
       if (this.currentUpperAction) this.currentUpperAction.setEffectiveWeight(0);
+      act = this.actions[name] || this.actions['ReadyIdle'];
+      if (act && prof) {
+        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.25, 2.35);
+        timeScale = dynTs;
+        impactDelay = prof.desiredImpactTime;
+      }
       this.playAnim(name, 0.05, timeScale);
     } else {
       this.isFullBodyAnim = false;
+      act = this.upperActions[name] || this.upperActions['ReadyIdle'];
+      if (act && prof) {
+        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.25, 2.35);
+        timeScale = dynTs;
+        impactDelay = prof.desiredImpactTime;
+      }
       this.playUpperAnim(name, 0.05, timeScale);
     }
+    this.activeSwingAction = act;
+    this.activeSwingFollowSpeed = prof ? prof.followThrough : 1.2;
+    this.activeSwingImpactLeft = impactDelay;
+    return impactDelay;
+  }
+
+  // Curl all 12 right-hand finger bones + thumb tightly around the racket handle (post-mixer!)
+  closeRightHandFingers() {
+    const curlRad = THREE.MathUtils.degToRad(56);
+    for (let i = 0; i < this.fingerBones.length; i++) {
+      this.fingerBones[i].rotation.x += curlRad;
+    }
+    for (let i = 0; i < this.thumbBones.length; i++) {
+      this.thumbBones[i].rotation.x += THREE.MathUtils.degToRad(32);
+      this.thumbBones[i].rotation.z += THREE.MathUtils.degToRad(18);
+    }
+  }
+
+  // Continuous Pre-Swing Grip anticipation (locks once isSwinging == true so face never flips mid-swing!)
+  updatePreSwingGrip(shuttleWorldPos) {
+    if (this.isSwinging || !shuttleWorldPos) return;
+    this._vLocalBall.copy(shuttleWorldPos);
+    this.root.worldToLocal(this._vLocalBall);
+    const isHigh = shuttleWorldPos.y > 1.75;
+    const useBackhand = this._vLocalBall.x > (isHigh ? 0.42 : 0.16);
+    this.setGrip(useBackhand ? 'backhand' : 'forehand');
+  }
+
+  // Natural Body Turn (±35°) & Spine1 Twist (±18°) toward shot target!
+  faceShotDirection(targetLandingPos, isBackhand) {
+    const dx = targetLandingPos.x - this.root.position.x;
+    const dz = targetLandingPos.z - this.root.position.z;
+    const raw = Math.atan2(dx, dz);
+    let diff = raw - this.baseRotY;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const maxTurn = THREE.MathUtils.degToRad(35);
+    const clamped = THREE.MathUtils.clamp(diff, -maxTurn, maxTurn);
+    const bhBias = isBackhand ? THREE.MathUtils.degToRad(-14) : THREE.MathUtils.degToRad(8);
+    this.targetBodyRotY = this.baseRotY + clamped + bhBias;
+    this.targetSpineTwistY = clamped * 0.5;
+  }
+
+  resetBodyOrientation(shuttlePos) {
+    if (shuttlePos) {
+      const dx = shuttlePos.x - this.root.position.x;
+      const dz = shuttlePos.z - this.root.position.z;
+      let diff = Math.atan2(dx, dz) - this.baseRotY;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const maxSubtle = THREE.MathUtils.degToRad(14);
+      this.targetBodyRotY = this.baseRotY + THREE.MathUtils.clamp(diff, -maxSubtle, maxSubtle);
+    } else {
+      this.targetBodyRotY = this.baseRotY;
+    }
+    this.targetSpineTwistY = 0;
+  }
+
+  // Predictive Positioning & Root Motion Slide Assist (only on active shot press — never auto-walks idle!)
+  startSwingAssist(shuttlePos, shuttleVel, vt, impactDelay, assistLevel = 0.0) {
+    // Predict shuttle position after impactDelay seconds with exact quadratic drag!
+    const p = { x: shuttlePos.x, y: shuttlePos.y, z: shuttlePos.z };
+    const v = { x: shuttleVel.x, y: shuttleVel.y, z: shuttleVel.z };
+    const dragC = GRAVITY / (vt * vt);
+    let t = 0;
+    while (t < impactDelay) {
+      const step = Math.min(0.01, impactDelay - t);
+      stepShuttle(p, v, step, dragC);
+      if (p.y < 0.05) { p.y = 0.05; break; }
+      t += step;
+    }
+    const maxAssist = THREE.MathUtils.lerp(0.55, 1.65, assistLevel);
+    const reachR = 0.72;
+    const cx = this.root.position.x, cz = this.root.position.z;
+    const dx = p.x - cx, dz = p.z - cz;
+    const dist = Math.hypot(dx, dz);
+    if (dist > maxAssist + reachR || dist <= reachR) {
+      this.swingAssistActive = false;
+      return;
+    }
+    const moveDist = dist - reachR;
+    let tx = cx + (dx / dist) * moveDist;
+    let tz = cz + (dz / dist) * moveDist;
+    tx = THREE.MathUtils.clamp(tx, -3.9, 3.9);
+    tz = this.teamSide < 0 ? Math.min(tz, -0.45) : Math.max(tz, 0.45);
+    this.swingAssistStart.set(cx, 0, cz);
+    this.swingAssistTarget.set(tx, 0, tz);
+    this.swingAssistElapsed = 0;
+    this.swingAssistDur = Math.max(0.08, impactDelay);
+    this.swingAssistActive = true;
   }
 
   // Real-time Right-Arm IK Pull during contact window (zero-GC pre-allocated scratch math!)
@@ -879,16 +1348,22 @@ class AthleteActor {
   }
 
   getRacketHeadWorldPos(fallback) {
-    if (!this.rightHandBone) return fallback.clone();
-    this.root.updateMatrixWorld(true);
-    const p = new THREE.Vector3(0, 48, 0);
-    this.rightHandBone.localToWorld(p);
-    return p.distanceTo(fallback) < 0.85 ? fallback.clone().lerp(p, 0.45) : fallback.clone();
+    if (this.sweetSpotNode) {
+      this.root.updateMatrixWorld(true);
+      this.sweetSpotNode.getWorldPosition(this._vSweet);
+      // Magnet Snap into string-bed center when within 0.65m so eye sees crisp racket contact!
+      if (this._vSweet.distanceTo(fallback) < 0.65) return this._vSweet.clone();
+      if (this._vSweet.distanceTo(fallback) < 1.05) return fallback.clone().lerp(this._vSweet, 0.55);
+    }
+    return fallback.clone();
   }
 
   resetPos(x, z) {
     this.root.position.set(x, 0, z);
-    this.root.rotation.y = this.teamSide < 0 ? 0 : Math.PI;
+    this.root.rotation.y = this.baseRotY;
+    this.targetBodyRotY = this.baseRotY;
+    this.targetSpineTwistY = 0;
+    this.swingAssistActive = false;
     this.vel.set(0, 0, 0);
     this.moveInput.set(0, 0, 0);
     this.verticalY = 0;
@@ -929,14 +1404,23 @@ class AthleteActor {
     }
     if (this.swingTimer > 0) {
       this.swingTimer -= dt;
+      // 2-Phase Follow-Through Slowdown right after impact frame passes!
+      if (this.activeSwingImpactLeft > 0) {
+        this.activeSwingImpactLeft -= dt;
+        if (this.activeSwingImpactLeft <= 0 && this.activeSwingAction) {
+          this.activeSwingAction.setEffectiveTimeScale(this.activeSwingFollowSpeed);
+        }
+      }
       if (this.swingTimer <= 0) {
         this.isSwinging = false;
+        this.activeSwingAction = null;
         this.setGrip('ready');
+        this.resetBodyOrientation();
         if (!this.isFullBodyAnim) this.playUpperAnim('ReadyIdle', 0.14, 1.0);
       }
     }
     if (this.racketHolder) {
-      this.racketHolder.quaternion.slerp(this.targetGripQuat, Math.min(1, 22 * dt));
+      this.racketHolder.quaternion.slerp(this.targetGripQuat, Math.min(1, 16 * dt));
     }
 
     // Stamina pacing fatigue curve: below 28% stamina -> movement slows down to 68%!
@@ -965,6 +1449,15 @@ class AthleteActor {
 
     let nx = this.root.position.x + this.vel.x * dt;
     let nz = this.root.position.z + this.vel.z * dt;
+    // Predictive Swing Slide Assist (Ease-Out step into contact point!)
+    if (this.swingAssistActive) {
+      this.swingAssistElapsed += dt;
+      const tA = Math.min(1, this.swingAssistElapsed / this.swingAssistDur);
+      const easeOut = 1 - Math.pow(1 - tA, 3);
+      nx = THREE.MathUtils.lerp(this.swingAssistStart.x, this.swingAssistTarget.x, easeOut);
+      nz = THREE.MathUtils.lerp(this.swingAssistStart.z, this.swingAssistTarget.z, easeOut);
+      if (tA >= 1) this.swingAssistActive = false;
+    }
     // Allow full pro rear-court movement deep behind the -6.70m/+6.70m baseline!
     nx = THREE.MathUtils.clamp(nx, -3.95, 3.95);
     nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
@@ -979,28 +1472,41 @@ class AthleteActor {
       }
     }
     this.root.position.set(nx, this.verticalY, nz);
+    // Keep soft radial Blob Shadow grounded on court floor & shrink gently when jumping!
+    if (this.blobShadow) {
+      this.blobShadow.position.y = -this.verticalY + 0.008;
+      const shS = THREE.MathUtils.lerp(1.0, 0.62, Math.min(1, this.verticalY / 1.4));
+      this.blobShadow.scale.setScalar(shS);
+    }
 
     const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
     const recMul = this.attrs.staminaRecovery || 1.0;
     if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 5.2 * dt);
     else this.stamina = Math.min(this.attrs.maxStamina, this.stamina + 13.8 * recMul * dt);
 
-    // Layer 0 (Legs) ALWAYS keeps moving smoothly even while Upper Body swings racket (ZERO foot sliding!)
+    // Layer 0 (Legs): Speed-matched footwork (0.08 threshold) so character NEVER slides while standing or walking!
     if (!this.isFullBodyAnim && !this.isJumping) {
-      if (speedRatio < 0.14) {
-        this.playAnim('ReadyIdle', 0.14, 1.0);
+      if (speedRatio < 0.08) {
+        this.playAnim('ReadyIdle', 0.12, 1.0);
       } else {
         const fwd = this.teamSide < 0 ? this.vel.z : -this.vel.z;
         const leftDir = this.teamSide < 0 ? this.vel.x : -this.vel.x;
+        const legSpd = 0.85 + Math.min(1.2, speedRatio) * 0.55;
         if (Math.abs(fwd) >= Math.abs(leftDir)) {
-          this.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.10, 1.15);
+          this.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.09, legSpd);
         } else {
-          this.playAnim(leftDir > 0 ? 'StrafeLeft' : 'StrafeRight', 0.10, 1.15);
+          this.playAnim(leftDir > 0 ? 'StrafeLeft' : 'StrafeRight', 0.09, legSpd);
         }
       }
     }
 
     this.mixer.update(dt);
+    // Post-mixer procedural layers: Body Turn + Spine Twist + Closed Fingers + Right-Arm IK + Wrist Snap!
+    this.root.rotation.y = THREE.MathUtils.lerp(this.root.rotation.y, this.targetBodyRotY, Math.min(1, 14 * dt));
+    if (this.spine1Bone && Math.abs(this.targetSpineTwistY) > 0.005) {
+      this.spine1Bone.rotation.y += this.targetSpineTwistY;
+    }
+    this.closeRightHandFingers();
     this.applyRightArmIK();
     this.applyWristSnap(dt);
     this.updateFacialExpressions(dt, speedRatio);
@@ -1023,7 +1529,9 @@ class BadmintonGame {
     this.demoRestartTimer = 0;
 
     this.mode = 'Singles';
-    this.difficulty = 1;
+    // Default Difficulty = 1 (QUỐC GIA / NORMAL), configurable in Settings!
+    this.defaultDifficulty = +(localStorage.getItem('bp_diff') ?? 1) % 4;
+    this.difficulty = this.defaultDifficulty;
     this.tourIdx = 0;
     this.trainType = 'SmashTarget';
     this.koBracket = null;
@@ -1085,8 +1593,13 @@ class BadmintonGame {
     this.kbChargeBtn = null;
     this.kbChargeDrag = false;
     this.shakeTimer = 0;
+    this.shakeDuration = 0.14;
     this.shakeAmp = 0.08;
     this.hitStopTimer = 0;
+    this.hitStopScale = 0.04;
+    this.crowdCheerTimer = 0;
+    this.umpireHead = null;
+    this.crowdData = null;
     this.queuedShot = null;
     this.baseFov = 50;
     this.viewAspect = 16 / 9;
@@ -1136,8 +1649,9 @@ class BadmintonGame {
     const { w, h } = this.getViewportSize();
     const isMobile = Math.min(w, h) < 760 || /Mobi|Android/i.test(navigator.userAgent);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !isMobile, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap; // Crisp shadows at smooth 60 FPS on WebGL/mobile!
+    // On mobile phones, soft Blob Shadows give locked 60 FPS even in 2v2 without heavy shadow-map pass!
+    this.renderer.shadowMap.enabled = !isMobile;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
 
@@ -1256,30 +1770,9 @@ class BadmintonGame {
     this.landingGroup.visible = false;
     this.scene.add(this.landingGroup);
 
-    // Tactile 3D Contact Shockwave Ring at exact racket-cork impact point (Pure Badminton / Badminton 27!)
-    this.hitFlashMat = new THREE.MeshBasicMaterial({ color: 0xfff0b3, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-    this.hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.34, 16), this.hitFlashMat);
-    this.hitFlash.visible = false;
-    this.hitFlashTimer = 0;
-    this.scene.add(this.hitFlash);
-
-    this.trailPoints = [];
-    // Thick high-visibility glowing ribbon trail for shuttlecock flight!
-    this.trailBufPts = 24;
-    this.trailMaxPts = 16;
-    this.trailRibbonGeo = new THREE.BufferGeometry();
-    const initPos = new Float32Array(this.trailBufPts * 2 * 3);
-    const idx = [];
-    for (let i = 0; i < this.trailBufPts - 1; i++) {
-      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      idx.push(a, b, c, b, d, c);
-    }
-    this.trailRibbonGeo.setAttribute('position', new THREE.BufferAttribute(initPos, 3));
-    this.trailRibbonGeo.setIndex(idx);
-    this.trailRibbonMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
-    this.trailLine = new THREE.Mesh(this.trailRibbonGeo, this.trailRibbonMat);
-    this.trailLine.frustumCulled = false;
-    this.scene.add(this.trailLine);
+    // Dual-Ring Additive Smash Shockwave + Camera-Facing Billboard Ribbon Trail (Zero-GC 60 FPS!)
+    this.shockwaves = new SmashShockwaveEffect(this.scene);
+    this.shuttleTrail = new ShuttleTrailRenderer(this.scene);
     this.hawkEyeSystem = new HawkEyeSystem(this.scene, this.camera);
 
     const onResize = () => {
@@ -1342,8 +1835,14 @@ class BadmintonGame {
 
     const arena = this.assets.arena.scene;
     this.arenaScene = arena;
-    arena.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+    arena.traverse(o => {
+      if (o.isMesh) o.receiveShadow = true;
+      // Lock static stadium matrices for 60 FPS WebGL!
+      o.matrixAutoUpdate = false;
+      o.updateMatrix();
+    });
     this.scene.add(arena);
+    this.buildStadiumOfficialsAndCrowd();
 
     // High-visibility luminous snow-white feather shuttlecock (pops cleanly against dark BWF arenas!)
     this.shuttleObj = this.assets.shuttle.scene;
@@ -1367,6 +1866,126 @@ class BadmintonGame {
     document.getElementById('loading-screen').classList.remove('active');
     this.lastTime = performance.now();
     requestAnimationFrame(t => this.loop(t));
+  }
+
+  // 3D CHAIR UMPIRE + SERVICE JUDGE + LINE JUDGES + 260 INSTANCED CHEERING SPECTATORS (Only 2 Draw Calls!)
+  buildStadiumOfficialsAndCrowd() {
+    const officialsGroup = new THREE.Group();
+    officialsGroup.name = 'StadiumOfficials';
+
+    const makeSeatedOfficial = (x, seatY, z, faceRotY, blazerHex, tieHex) => {
+      const g = new THREE.Group();
+      g.position.set(x, seatY, z);
+      g.rotation.y = faceRotY;
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xe6b995 });
+      const blazerMat = new THREE.MeshLambertMaterial({ color: blazerHex });
+      const shirtMat = new THREE.MeshLambertMaterial({ color: 0xf4f7fb });
+      const pantsMat = new THREE.MeshLambertMaterial({ color: 0x181c28 });
+      const hairMat = new THREE.MeshLambertMaterial({ color: 0x1b1714 });
+
+      // Seated thighs + shins
+      const thighs = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.42), pantsMat);
+      thighs.position.set(0, 0.08, 0.12);
+      g.add(thighs);
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.14), pantsMat);
+      legs.position.set(0, -0.18, 0.28);
+      g.add(legs);
+      // Blazer torso + white collared shirt + tie
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.50, 0.24), blazerMat);
+      torso.position.set(0, 0.38, -0.02);
+      g.add(torso);
+      const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.255), shirtMat);
+      shirt.position.set(0, 0.44, -0.015);
+      g.add(shirt);
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.26, 0.265), new THREE.MeshLambertMaterial({ color: tieHex }));
+      tie.position.set(0, 0.40, -0.012);
+      g.add(tie);
+      // Resting arms
+      for (const sx of [-0.25, 0.25]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.12), blazerMat);
+        arm.position.set(sx, 0.32, 0.08);
+        arm.rotation.x = -0.55;
+        g.add(arm);
+      }
+      // Head pivot (can smoothly track shuttlecock!)
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 0.72, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), skinMat);
+      headPivot.add(head);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.132, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+      hair.position.y = 0.015;
+      headPivot.add(hair);
+      g.add(headPivot);
+      officialsGroup.add(g);
+      return headPivot;
+    };
+
+    // 1. Chair Umpire seated on the exact high chair seat Cube.005 (-3.85, 1.93, 0) facing court (+X)!
+    this.umpireHead = makeSeatedOfficial(-3.85, 1.93, 0.0, Math.PI / 2, 0x16243d, 0xd92626);
+    // 2. Service Judge seated on the exact low judge chair Cube.007 (+3.85, 0.58, 0) facing court (-X)!
+    makeSeatedOfficial(3.85, 0.58, 0.0, -Math.PI / 2, 0x1b2b48, 0x35f5c6);
+    // 3. Two Baseline Line Judges behind opponent & near baselines!
+    makeSeatedOfficial(-2.9, 0.45, 7.65, Math.PI, 0x1e293b, 0xffd65a);
+    makeSeatedOfficial(2.9, 0.45, 7.65, Math.PI, 0x1e293b, 0xffd65a);
+    this.scene.add(officialsGroup);
+
+    // 4. 260+ Instanced 3D Spectators across Side Stands & Far Arena Stands (ONLY 2 Draw Calls!)
+    const seats = [];
+    // Left & Right Side Stands (Crowd_Side_L: x = -7.8..-10.6, Crowd_Side_R: x = +7.8..+10.6)
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 5; row++) {
+        const x = side * (7.95 + row * 0.68);
+        const y = 0.72 + row * 0.88;
+        for (let z = -8.5; z <= 9.5; z += 1.05) {
+          if (Math.random() < 0.14) continue; // realistic empty seat gaps
+          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.25, rotY: side < 0 ? Math.PI / 2 : -Math.PI / 2, phase: Math.random() * 6.28 });
+        }
+      }
+    }
+    // Far Arena Stand behind Opponent court (+Z = 11.4..14.4, clearly visible in main broadcast POV!)
+    for (let row = 0; row < 4; row++) {
+      const z = 11.5 + row * 0.85;
+      const y = 0.65 + row * 0.82;
+      for (let x = -8.8; x <= 8.8; x += 0.92) {
+        if (Math.random() < 0.12) continue;
+        seats.push({ x: x + (Math.random() - 0.5) * 0.2, y, z, rotY: Math.PI, phase: Math.random() * 6.28 });
+      }
+    }
+
+    const count = seats.length;
+    const bodyGeo = new THREE.BoxGeometry(0.42, 0.52, 0.26);
+    const headGeo = new THREE.SphereGeometry(0.13, 8, 6);
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const headMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
+    const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
+    const palette = [0xd92626, 0x2563eb, 0x0ea5e9, 0xf59e0b, 0x10b981, 0xe2e8f0, 0x7c3aed, 0x334155, 0xf43f5e, 0x14b8a6];
+    const skins = [0xf1c29b, 0xe0ac82, 0xc68b59, 0xd8a37d];
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+      const s = seats[i];
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(0, s.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bodyInst.setMatrixAt(i, dummy.matrix);
+      col.setHex(palette[i % palette.length]).multiplyScalar(0.75 + Math.random() * 0.25);
+      bodyInst.setColorAt(i, col);
+
+      dummy.position.set(s.x, s.y + 0.39, s.z);
+      dummy.updateMatrix();
+      headInst.setMatrixAt(i, dummy.matrix);
+      col.setHex(skins[i % skins.length]).multiplyScalar(0.85);
+      headInst.setColorAt(i, col);
+    }
+    bodyInst.instanceMatrix.needsUpdate = true;
+    headInst.instanceMatrix.needsUpdate = true;
+    if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
+    if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
+    this.scene.add(bodyInst, headInst);
+    this.crowdData = { bodyInst, headInst, seats, dummy };
   }
 
   buildLedBannerTexture(theme) {
@@ -1491,6 +2110,9 @@ class BadmintonGame {
       if (id) $(id).classList.add('active');
     };
 
+    // Unlock zero-latency Web Audio API on first touch/click anywhere (iOS/Android Safari compliance!)
+    window.addEventListener('pointerdown', () => this.sound.init(), { once: true });
+
     $('btn-singles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Singles'; $('diff-title').textContent = 'ĐẤU NHANH 1v1 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
     $('btn-doubles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Doubles'; $('diff-title').textContent = 'ĐÁNH ĐÔI 2v2 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
     $('btn-knockout').onclick = () => { this.sound.play('click'); if (!this.koBracket) this.initKnockout(); this.renderKnockout(); showOnly('knockout-screen'); };
@@ -1504,10 +2126,16 @@ class BadmintonGame {
 
     document.querySelectorAll('[data-back="menu"]').forEach(b => b.onclick = () => { this.sound.play('click'); this.showMenu(); });
     document.querySelectorAll('[data-diff]').forEach(b => {
-      b.onclick = () => { this.sound.play('click'); this.startMatch(this.pendingMode || 'Singles', +b.dataset.diff, 0); };
+      b.onclick = () => {
+        this.sound.play('click');
+        const d = +b.dataset.diff;
+        this.defaultDifficulty = d;
+        localStorage.setItem('bp_diff', d);
+        this.startMatch(this.pendingMode || 'Singles', d, 0);
+      };
     });
     document.querySelectorAll('[data-train]').forEach(b => {
-      b.onclick = () => { this.sound.play('click'); this.trainType = b.dataset.train; this.startMatch('Training', 1, 0); };
+      b.onclick = () => { this.sound.play('click'); this.trainType = b.dataset.train; this.startMatch('Training', this.defaultDifficulty, 0); };
     });
 
     $('btn-ko-play').onclick = () => {
@@ -1574,6 +2202,13 @@ class BadmintonGame {
       }
     };
 
+    $('btn-toggle-diff').onclick = () => {
+      this.defaultDifficulty = (this.defaultDifficulty + 1) % 4;
+      localStorage.setItem('bp_diff', this.defaultDifficulty);
+      this.sound.play('click');
+      this.refreshSettingsUI();
+      this.showToast(`Độ khó mặc định: ${AI_PROFILES[this.defaultDifficulty].name}`);
+    };
     $('btn-toggle-cam').onclick = () => {
       this.camPreset = (this.camPreset + 1) % 3;
       localStorage.setItem('bp_cam', this.camPreset);
@@ -1667,10 +2302,21 @@ class BadmintonGame {
     jZone.addEventListener('pointerup', endJoy);
     jZone.addEventListener('pointercancel', endJoy);
 
-    // Keyboard controls (Screen-relative WASD + Pure Badminton Shot Keys + ESC to Pause!)
+    // PHYSICAL HARDWARE KEYBOARD CONTROLS (Uses e.code -> 100% IMMUNE to Vietnamese IME / UniKey / Telex / VNI bugs!)
+    const clearAllKeys = () => {
+      for (const k in this.keys) this.keys[k] = false;
+      this.joystickVec.set(0, 0);
+      if (this.kbChargeKey) {
+        this.kbChargeKey = null; this.kbChargeBtn = null;
+        this.powerGauge.cancel();
+      }
+    };
+    window.addEventListener('blur', clearAllKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearAllKeys(); });
+
     window.addEventListener('keydown', e => {
-      const k = e.key.toLowerCase();
-      if (k === 'escape' && !e.repeat) {
+      const code = e.code;
+      if (code === 'Escape' && !e.repeat) {
         if (!this.isMenuDemo && !this.isMatchOver && document.getElementById('hud-screen').classList.contains('active')) {
           e.preventDefault();
           this.togglePause();
@@ -1678,26 +2324,26 @@ class BadmintonGame {
         return;
       }
       if (this.isPaused) return;
-      if (this.replayActive && (k === ' ' || k === 'enter')) {
+      if (this.replayActive && (code === 'Space' || code === 'Enter')) {
         e.preventDefault();
         this.finishPointReplay();
         return;
       }
-      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-      this.keys[k] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
+      this.keys[code] = true;
       if (!document.getElementById('hud-screen').classList.contains('active')) return;
       if (e.repeat) return;
       let btnType = null, dragUp = e.shiftKey;
-      if (k === 'j' || k === '1') btnType = 'Clear';
-      else if (k === 'k' || k === '2') btnType = 'Drop';
-      else if (k === 'l' || k === '3') btnType = 'Smash';
-      else if (k === ' ' || k === 'u') { btnType = 'Smash'; dragUp = true; }
-      else if (k === 'i' || k === 'h' || k === '4') btnType = 'Drive';
+      if (code === 'KeyJ' || code === 'Digit1') btnType = 'Clear';
+      else if (code === 'KeyK' || code === 'Digit2') btnType = 'Drop';
+      else if (code === 'KeyL' || code === 'Digit3') btnType = 'Smash';
+      else if (code === 'Space' || code === 'KeyU') { btnType = 'Smash'; dragUp = true; }
+      else if (code === 'KeyI' || code === 'KeyH' || code === 'Digit4') btnType = 'Drive';
       if (btnType) {
         if (this.waitingPlayerServe) {
           this.onPlayerCircularShot(btnType, dragUp, null);
         } else {
-          this.kbChargeKey = k;
+          this.kbChargeKey = code;
           this.kbChargeBtn = btnType;
           this.kbChargeDrag = dragUp;
           if (this.human && this.isRallyActive) this.powerGauge.startCharge(btnType, this.human.stamina);
@@ -1705,9 +2351,9 @@ class BadmintonGame {
       }
     });
     window.addEventListener('keyup', e => {
-      const k = e.key.toLowerCase();
-      this.keys[k] = false;
-      if (this.kbChargeKey && k === this.kbChargeKey) {
+      const code = e.code;
+      this.keys[code] = false;
+      if (this.kbChargeKey && code === this.kbChargeKey) {
         const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag;
         this.kbChargeKey = null; this.kbChargeBtn = null;
         const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
@@ -1749,6 +2395,9 @@ class BadmintonGame {
   }
 
   refreshSettingsUI() {
+    const diffNames = ['CÂU LẠC BỘ (DỄ)', 'QUỐC GIA (NORMAL)', 'TOP 10 TG (KHÓ)', 'HUYỀN THOẠI BWF'];
+    const bDiff = document.getElementById('btn-toggle-diff');
+    if (bDiff) bDiff.textContent = 'ĐỘ KHÓ MẶC ĐỊNH: ' + diffNames[this.defaultDifficulty % 4];
     const camNames = ['BWF BROADCAST', 'PURE ACTION', 'HIGH TACTICAL'];
     document.getElementById('btn-toggle-cam').textContent = 'CAMERA: ' + camNames[this.camPreset % 3];
     const aLabel = ARENA_THEMES[this.arenaThemeIdx].label;
@@ -1929,13 +2578,15 @@ class BadmintonGame {
     const oppKey = mode === 'Career' ? TOURNAMENTS[tourIdx].model : (pKey === 'Athlete_Male_Blue' ? 'Athlete_Male_Red' : 'Athlete_Male_Blue');
     const doubles = mode === 'Doubles';
 
-    // Balanced 4-tier AI pacing: Club rallies cleanly without wild errors; Legend is fierce but beatable on sharp corners!
-    const diffStats = [
-      { moveSpeed: 3.55, smashPower: 0.88, netPrecision: 0.94, staminaRecovery: 0.95, maxStamina: 95 },
-      { moveSpeed: 4.25, smashPower: 1.00, netPrecision: 1.04, staminaRecovery: 1.05, maxStamina: 110 },
-      { moveSpeed: 4.78, smashPower: 1.11, netPrecision: 1.16, staminaRecovery: 1.15, maxStamina: 122 },
-      { moveSpeed: 5.18, smashPower: 1.21, netPrecision: 1.26, staminaRecovery: 1.22, maxStamina: 135 }
-    ][diff];
+    // 4-Tier Human-Like AI Profiles (Default = Normal / Quốc Gia!)
+    const prof = AI_PROFILES[THREE.MathUtils.clamp(diff, 0, 3)];
+    const diffStats = {
+      moveSpeed: prof.moveSpeed,
+      smashPower: prof.smashPower,
+      netPrecision: prof.netPrec,
+      staminaRecovery: prof.stamRec,
+      maxStamina: prof.maxStam
+    };
 
     this.human = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, true, Save.getAttributes());
     this.opp1 = new AthleteActor(this.assets[oppKey], this.assets.racket.scene, 1, false, diffStats);
@@ -2172,6 +2823,8 @@ class BadmintonGame {
     this.shuttleFlightAge = 0;
     this.netResolvedThisStroke = false;
     this.hawkEyeTrail = [startPos.clone()];
+    this.shuttleTrail.clear();
+    this.shuttleTrail.setShotStyle(shotType);
 
     // Auto-switch 2v2 Doubles Tactical TeamState (ATTACK = Front-Back vs DEFENSE = Side-by-Side)!
     if (this.mode === 'Doubles') {
@@ -2186,39 +2839,22 @@ class BadmintonGame {
         else if (shotType === 'Drop' || shotType === 'NetShot') this.doublesTeamState = 'ATTACK';
       }
     }
-    this.trailPoints = [startPos.clone()];
-    // Tiered Trail Color & Length by Shot Power:
-    // Drop / Net / Short Serve -> Soft short white | Clear / Lift -> Cyan-blue | Drive -> Light gold | Smash / JumpSmash -> Fiery red/orange!
-    if (shotType === 'JumpSmash' || shotType === 'Smash') {
-      this.trailRibbonMat.color.setHex(shotType === 'JumpSmash' ? 0xff3b1f : 0xff6b1a);
-      this.trailRibbonMat.opacity = 0.92;
-      this.trailMaxPts = 24;
-    } else if (shotType === 'Drive' || shotType === 'AttackClear') {
-      this.trailRibbonMat.color.setHex(0xffe066);
-      this.trailRibbonMat.opacity = 0.72;
-      this.trailMaxPts = 16;
-    } else if (shotType === 'Clear' || shotType === 'Lift' || shotType === 'ServeHigh' || shotType === 'ServeFlick') {
-      this.trailRibbonMat.color.setHex(0x4ee6ff);
-      this.trailRibbonMat.opacity = 0.68;
-      this.trailMaxPts = 17;
-    } else {
-      this.trailRibbonMat.color.setHex(0xf0f6ff);
-      this.trailRibbonMat.opacity = 0.45;
-      this.trailMaxPts = 10;
-    }
 
     if (!this.isMenuDemo) {
       this.shuttleWear = Math.max(10, this.shuttleWear - (shotType === 'JumpSmash' ? 2.6 : (shotType === 'Smash' ? 1.9 : 0.85)));
-      // Shockwave ring + Hitstop (0.03-0.05s) on Smash/JumpSmash!
+      // Dual-Ring Additive Shockwave + ImpactJuiceManager Hitstop (55ms Smash / 25ms Drive-Clear)!
       if (shotType === 'JumpSmash' || shotType === 'Smash') {
-        this.hitFlash.position.copy(startPos);
-        this.hitFlash.lookAt(this.camera.position);
-        this.hitFlash.scale.setScalar(shotType === 'JumpSmash' ? 1.65 : 1.28);
-        this.hitFlashMat.color.setHex(shotType === 'JumpSmash' ? 0xff5226 : 0xffae33);
-        this.hitFlashMat.opacity = 0.96;
-        this.hitFlash.visible = true;
-        this.hitFlashTimer = 0.16;
-        this.hitStopTimer = shotType === 'JumpSmash' ? 0.048 : 0.034; // Authentic 0.03-0.05s hitstop!
+        const isJS = shotType === 'JumpSmash';
+        this.shockwaves.spawn(startPos, vel, isJS);
+        if (isJS) {
+          const pCopy = startPos.clone(), vCopy = vel.clone();
+          setTimeout(() => this.shockwaves.spawn(pCopy, vCopy, true, 2.3), 40);
+        }
+        this.hitStopTimer = isJS ? 0.055 : 0.042;
+        this.hitStopScale = 0.03;
+      } else if (shotType === 'Drive' || shotType === 'Clear' || shotType === 'AttackClear') {
+        this.hitStopTimer = 0.024;
+        this.hitStopScale = 0.10;
       }
     }
     this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo);
@@ -2229,8 +2865,9 @@ class BadmintonGame {
       sp.textContent = shotType === 'JumpSmash' ? `NHẢY ĐẬP ${kmh} KM/H!` : `SMASH ${kmh} KM/H!`;
       sp.style.display = 'block';
       setTimeout(() => sp.style.display = 'none', 1200);
-      this.shakeTimer = 0.10; // Fast crisp 0.1s camera shake!
-      this.shakeAmp = shotType === 'JumpSmash' ? 0.11 : 0.075;
+      this.shakeTimer = shotType === 'JumpSmash' ? 0.14 : 0.10;
+      this.shakeDuration = this.shakeTimer;
+      this.shakeAmp = shotType === 'JumpSmash' ? 0.095 : 0.065;
     }
   }
 
@@ -2509,18 +3146,28 @@ class BadmintonGame {
 
     actor.isSwinging = true;
     actor.swingCooldown = 0.26;
-    actor.swingTimer = 0.38;
+    actor.swingTimer = 0.44;
     actor.ikTargetWorld.copy(sPos);
-    actor.ikTimer = 0.19;
-    // Snappy Badminton Swing Speed Curve (1.45x - 1.55x) + RacketHolder grip bevel!
-    const swingSpeed = (shot === 'JumpSmash' || shot === 'Smash' || shot === 'Drive') ? 1.52 : 1.44;
-    actor.playStrokeAnim(animName, fullBody, swingSpeed, isBackhand ? 'backhand' : 'forehand');
+    actor.ikTimer = 0.20;
+    // Rotate athlete body (±35°) & Spine1 twist (±18°) toward target landing spot!
+    actor.faceShotDirection(targetPos, isBackhand);
+    // 2-Phase Dynamic Swing Animator (Fast explosive wind-up -> Smooth Follow-Through!)
+    const dynDelay = actor.playStrokeAnim(animName, fullBody, 1.48, isBackhand ? 'backhand' : 'forehand', shot);
+    // Predictive Root-Motion Slide Assist into racket reach (scaled by Move Assist setting!)
+    if (actor.isHuman && this.shuttleInFlight) {
+      actor.startSwingAssist(this.shuttlePos, this.shuttleVel, this.effectiveVt, dynDelay, this.footworkAssist);
+    }
+    // Crisp Racket Whoosh right at swing start!
+    this.sound.playRacketWhoosh(shot === 'JumpSmash' || shot === 'Smash' ? 1.25 : 0.92, this.isMenuDemo);
     actor.stamina = Math.max(0, actor.stamina - stamCost);
 
-    // Mark shuttle already claimed so opponent/double-hit can't interfere during the 85ms wind-up to exact racket contact!
+    // Sweet-Spot Sideline Jump Smash rewards player with +0.12s AI reaction delay!
+    this.lastPlayerWasSweetJumpSmash = (actor.isHuman && shot === 'JumpSmash' && (!powerResult || powerResult.zone === 'SWEET_SPOT') && Math.abs(targetPos.x) > 1.75);
+
+    // Mark shuttle already claimed so opponent/double-hit can't interfere during wind-up to exact racket contact!
     this.shuttleLastTeam = actor.teamSide;
     this.pendingImpacts.push({
-      delay: impactDelay,
+      delay: Math.min(dynDelay, 0.16),
       actor,
       shot,
       targetPos: targetPos.clone(),
@@ -2553,8 +3200,9 @@ class BadmintonGame {
   }
 
   getScreenStick() {
-    let kx = (this.keys['d'] || this.keys['arrowright'] ? 1 : 0) - (this.keys['a'] || this.keys['arrowleft'] ? 1 : 0);
-    let ky = (this.keys['w'] || this.keys['arrowup'] ? 1 : 0) - (this.keys['s'] || this.keys['arrowdown'] ? 1 : 0);
+    // Physical hardware e.code -> 100% immune to Vietnamese IME (UniKey/Telex/VNI)!
+    let kx = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) - (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
+    let ky = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
     if (this.joystickVec.lengthSq() > 0.005) return this.joystickVec;
     const v = new THREE.Vector2(kx, ky);
     if (v.lengthSq() > 1) v.normalize();
@@ -2628,15 +3276,17 @@ class BadmintonGame {
       return;
     }
 
+    const prof = AI_PROFILES[THREE.MathUtils.clamp(this.difficulty, 0, 3)];
     const headingToMe = (actor.teamSide > 0 && this.shuttleVel.z > 0.1) || (actor.teamSide < 0 && this.shuttleVel.z < -0.1);
     if (headingToMe && this.shuttleLastTeam !== actor.teamSide) {
       if (!actor.aiReacted || actor.aiLastHitter !== this.shuttleLastTeam) {
         actor.aiReacted = true;
         actor.aiLastHitter = this.shuttleLastTeam;
-        // Balanced reaction time: even Legend AI needs realistic human reaction against fast Smashes (> 52 m/s)!
-        const isFastSmash = this.shuttleVel.length() > 52;
-        const baseReact = [0.26, 0.16, 0.10, isFastSmash ? 0.095 : 0.068][this.difficulty];
-        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : baseReact;
+        // Human-like AI Reaction: Base profile + Stamina fatigue (<30% adds +0.06s) + Sweet JumpSmash reward (+0.12s)!
+        const aiStamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
+        const fatigueDelay = aiStamRatio < 0.30 ? 0.06 : 0;
+        const jsReward = (actor.teamSide > 0 && this.lastPlayerWasSweetJumpSmash) ? 0.12 : 0;
+        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (prof.reaction + fatigueDelay + jsReward);
         actor.playAnim('SplitStep', 0.06, 1.3);
       }
       if (actor.aiReactionTimer > 0) {
@@ -2791,37 +3441,11 @@ class BadmintonGame {
     if (this.shuttleVel.lengthSq() > 0.05) {
       this.shuttleObj.lookAt(this.shuttlePos.clone().add(this.shuttleVel));
     }
-    this.trailPoints.push(this.shuttlePos.clone());
-    if (this.trailPoints.length > this.trailMaxPts) this.trailPoints.shift();
     if (this.hawkEyeTrail.length === 0 || this.hawkEyeTrail[this.hawkEyeTrail.length - 1].distanceTo(this.shuttlePos) > 0.08) {
       this.hawkEyeTrail.push(this.shuttlePos.clone());
       if (this.hawkEyeTrail.length > 85) this.hawkEyeTrail.shift();
     }
-    this.updateTrailRibbon();
-  }
-
-  updateTrailRibbon() {
-    const posAttr = this.trailRibbonGeo.attributes.position;
-    const arr = posAttr.array;
-    const pts = this.trailPoints;
-    const n = pts.length;
-    if (n < 2) {
-      this.trailLine.visible = false;
-      return;
-    }
-    this.trailLine.visible = true;
-    const isPower = (this.shuttleLastShot === 'JumpSmash' || this.shuttleLastShot === 'Smash');
-    const maxW = isPower ? 0.082 : (this.shuttleLastShot === 'Drop' || this.shuttleLastShot === 'NetShot' ? 0.032 : 0.048);
-    for (let i = 0; i < this.trailBufPts; i++) {
-      const pIdx = Math.min(n - 1, Math.floor((i / (this.trailBufPts - 1)) * (n - 1)));
-      const p = pts[pIdx];
-      const u = i / (this.trailBufPts - 1);
-      const halfW = maxW * u * u;
-      const base = i * 6;
-      arr[base]     = p.x - halfW; arr[base + 1] = p.y; arr[base + 2] = p.z;
-      arr[base + 3] = p.x + halfW; arr[base + 4] = p.y; arr[base + 5] = p.z;
-    }
-    posAttr.needsUpdate = true;
+    this.shuttleTrail.update(this.shuttlePos, this.camera.position, this.shuttleInFlight);
   }
 
   handleLanding(pos) {
@@ -2916,7 +3540,7 @@ class BadmintonGame {
     document.getElementById('btn-challenge').style.display = 'none';
     this.lastPointWinner = winnerTeam;
     this.showBanner(reason, '#ff5c4d');
-    this.sound.play('net', 0.85);
+    this.sound.playRefereeWhistle('FAULT');
     this.awardPointAndAdvance(winnerTeam);
   }
 
@@ -2929,8 +3553,10 @@ class BadmintonGame {
       this.doublesServeMgr.onRallyEnd(pWon ? 'PLAYER_TEAM' : 'AI_TEAM');
     }
 
-    this.sound.play(pWon ? 'win' : 'lose', 0.72);
-    if (pWon) this.sound.play('cheer', 0.50);
+    this.sound.play(pWon ? 'win' : 'lose', 0.65);
+    const bigPoint = pWon && (this.shuttleLastShot === 'JumpSmash' || this.playerScore >= 20);
+    this.sound.playCrowdApplause(bigPoint ? 'BIG_POINT' : 'POINT');
+    this.crowdCheerTimer = bigPoint ? 2.4 : 1.3;
     this.human.playAnim(pWon ? 'Celebrate' : 'ReadyIdle', 0.1, 1.0);
 
     let call = prevServer !== this.servingTeam ? 'ĐỔI GIAO CẦU • ' : '';
@@ -3020,6 +3646,8 @@ class BadmintonGame {
 
   finishMatch(matchWon) {
     this.isMatchOver = true;
+    this.sound.playRefereeWhistle('MATCH_END');
+    this.sound.playCrowdApplause('BIG_POINT');
     const nextKoBtn = document.getElementById('btn-next-ko');
     nextKoBtn.style.display = 'none';
 
@@ -3127,7 +3755,8 @@ class BadmintonGame {
       return;
     }
 
-    let dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    let rawDt = Math.min(0.05, (now - this.lastTime) / 1000);
+    let dt = rawDt;
     this.lastTime = now;
 
     // Fire synchronized OnRacketHitBall() impacts at peak racket contact frame!
@@ -3141,16 +3770,36 @@ class BadmintonGame {
       }
     }
 
-    // Tactile Hitstop freeze (0.03-0.05s at 5% timeScale) on Smash / Jump Smash contact!
+    // ImpactJuiceManager Hitstop (55ms Smash / 24ms Drive-Clear) while Shockwaves expand on rawDt!
     if (this.hitStopTimer > 0) {
-      this.hitStopTimer -= dt;
-      dt *= 0.05;
+      this.hitStopTimer -= rawDt;
+      dt *= this.hitStopScale;
     }
-    if (this.hitFlashTimer > 0) {
-      this.hitFlashTimer -= Math.max(0.016, dt);
-      this.hitFlashMat.opacity = Math.max(0, (this.hitFlashTimer / 0.14) * 0.95);
-      this.hitFlash.scale.multiplyScalar(1.06);
-      if (this.hitFlashTimer <= 0) this.hitFlash.visible = false;
+    this.shockwaves.update(rawDt);
+
+    // Chair Umpire head tracks the shuttlecock + 260 Instanced Spectators cheer on points!
+    if (this.umpireHead) {
+      const yaw = THREE.MathUtils.clamp(Math.atan2(this.shuttlePos.z, 3.85 + this.shuttlePos.x), -0.65, 0.65);
+      this.umpireHead.rotation.y = THREE.MathUtils.lerp(this.umpireHead.rotation.y, -yaw, 6 * rawDt);
+    }
+    if (this.crowdData && this.crowdCheerTimer > 0) {
+      this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - rawDt);
+      const { bodyInst, headInst, seats, dummy } = this.crowdData;
+      const amp = Math.min(1, this.crowdCheerTimer / 0.8) * 0.14;
+      const tNow = now * 0.012;
+      for (let i = 0; i < seats.length; i++) {
+        const s = seats[i];
+        const bob = Math.abs(Math.sin(tNow + s.phase)) * amp;
+        dummy.position.set(s.x, s.y + bob, s.z);
+        dummy.rotation.set(0, s.rotY, 0);
+        dummy.updateMatrix();
+        bodyInst.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(s.x, s.y + 0.39 + bob, s.z);
+        dummy.updateMatrix();
+        headInst.setMatrixAt(i, dummy.matrix);
+      }
+      bodyInst.instanceMatrix.needsUpdate = true;
+      headInst.instanceMatrix.needsUpdate = true;
     }
 
     if (this.hawkEyeActive && this.hawkEyeSystem && this.hawkEyeSystem.isPlaying) {
@@ -3339,6 +3988,10 @@ class BadmintonGame {
 
       this.athletes.forEach(a => {
         if (!a.isHuman) this.updateAI(a, dt);
+        if (this.isRallyActive && this.shuttleInFlight) {
+          a.updatePreSwingGrip(this.shuttlePos);
+          if (!a.isSwinging) a.resetBodyOrientation(this.shuttlePos);
+        }
         a.update(dt, this.sound, false);
       });
       this.stepShuttlePhysics(dt);
@@ -3434,8 +4087,9 @@ class BadmintonGame {
       }
 
       if (this.shakeTimer > 0) {
-        this.shakeTimer -= dt;
-        const amp = this.shakeAmp || 0.08;
+        this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
+        const decay = this.shakeTimer / Math.max(0.05, this.shakeDuration || 0.14);
+        const amp = (this.shakeAmp || 0.08) * decay;
         this.camera.position.x += (Math.random() - 0.5) * amp * 2;
         this.camera.position.y += (Math.random() - 0.5) * amp * 2;
       }

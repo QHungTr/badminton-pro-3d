@@ -67,11 +67,18 @@ namespace BadmintonPro
         private float _footOffsetY = 0.96f;
         private float _swingTrailTimer;
         private Transform _headBone;
+        private Transform _spineBone;
         private Transform _rightHandBone;
+        private Transform _racketSocket;
         private Transform _racketHolder;
         private Transform _racketInstance;
+        private Transform _sweetSpotNode;
+        private readonly System.Collections.Generic.List<Transform> _fingerBones = new System.Collections.Generic.List<Transform>(12);
+        private Transform _thumbBone;
         private Quaternion _targetGripRot;
         private Vector3 _prevDir;
+        private float _targetBodyYawOffset;
+        private float _targetSpineTwistY;
 
         // Procedural Badminton Wrist Snap (24-34 deg in LateUpdate right at contact!)
         private float _wristSnapTimer;
@@ -83,11 +90,11 @@ namespace BadmintonPro
         private float _blinkCooldown = 2.5f;
         private float _blinkPhase;
 
-        // Anatomically calibrated RacketHolder bevel rotations for Mixamo bare-hand animations!
-        private static readonly Quaternion GripReady    = Quaternion.Euler(-82f, 0f, 0f);
-        private static readonly Quaternion GripForehand = Quaternion.Euler(-84f, 10f, 6f);
-        private static readonly Quaternion GripBackhand = Quaternion.Euler(-76f, -72f, -18f);
-        private static readonly Quaternion GripServe    = Quaternion.Euler(-68f, -54f, -12f);
+        // Anatomically calibrated palm-socket shaft-axis grip rolls (Forehand V-Grip <-> Backhand Thumb Grip +55 deg!)
+        private static readonly Quaternion GripReady    = Quaternion.Euler(0f, -6f, 0f);
+        private static readonly Quaternion GripForehand = Quaternion.Euler(-3f, -10f, 0f);
+        private static readonly Quaternion GripBackhand = Quaternion.Euler(6f, 55f, 0f);
+        private static readonly Quaternion GripServe    = Quaternion.Euler(12f, 45f, 0f);
 
         private static readonly int HashLocX = Animator.StringToHash("LocomotionX");
         private static readonly int HashLocZ = Animator.StringToHash("LocomotionZ");
@@ -108,8 +115,21 @@ namespace BadmintonPro
             if (Anim != null && Anim.isHuman)
             {
                 _headBone = Anim.GetBoneTransform(HumanBodyBones.Head);
+                _spineBone = Anim.GetBoneTransform(HumanBodyBones.Chest) ?? Anim.GetBoneTransform(HumanBodyBones.Spine);
                 _rightShoulder = Anim.GetBoneTransform(HumanBodyBones.RightShoulder);
                 _rightHandBone = Anim.GetBoneTransform(HumanBodyBones.RightHand);
+                HumanBodyBones[] fingers = {
+                    HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
+                    HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
+                    HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
+                    HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal
+                };
+                foreach (var fb in fingers)
+                {
+                    var bt = Anim.GetBoneTransform(fb);
+                    if (bt != null) _fingerBones.Add(bt);
+                }
+                _thumbBone = Anim.GetBoneTransform(HumanBodyBones.RightThumbIntermediate) ?? Anim.GetBoneTransform(HumanBodyBones.RightThumbProximal);
             }
         }
 
@@ -210,12 +230,20 @@ namespace BadmintonPro
             Transform hand = Anim.isHuman ? Anim.GetBoneTransform(HumanBodyBones.RightHand) : RacketMount;
             if (hand == null) hand = transform;
 
-            // Create dedicated empty RacketHolder anchor child under RightHand for clean Forehand/Backhand/Serve grip rotation!
+            // 1. Palm Socket: offset 9.0cm from wrist joint into exact center of closed palm!
             float invScale = 1f / Mathf.Max(0.001f, hand.lossyScale.x);
+            GameObject socket = new GameObject("RacketSocket");
+            socket.transform.SetParent(hand, false);
+            socket.transform.localScale = Vector3.one * invScale;
+            socket.transform.localPosition = new Vector3(0.003f * invScale, 0.090f * invScale, 0.023f * invScale);
+            socket.transform.localRotation = Quaternion.Euler(-72f, 0f, 14f);
+            _racketSocket = socket.transform;
+
+            // 2. Inner Grip Pivot (rolls cleanly around shaft axis between Forehand V-Grip & Backhand Thumb Grip!)
             GameObject holder = new GameObject("RacketHolder");
-            holder.transform.SetParent(hand, false);
-            holder.transform.localScale = Vector3.one * invScale;
-            holder.transform.localPosition = new Vector3(0.0f, 0.04f * invScale, 0.02f * invScale);
+            holder.transform.SetParent(_racketSocket, false);
+            holder.transform.localScale = Vector3.one;
+            holder.transform.localPosition = Vector3.zero;
             holder.transform.localRotation = GripReady;
             _racketHolder = holder.transform;
             _targetGripRot = GripReady;
@@ -226,6 +254,12 @@ namespace BadmintonPro
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
             _racketInstance = go.transform;
+
+            // 3. Dedicated SweetSpotNode at string-bed center for exact Magnet Snap contact!
+            GameObject ss = new GameObject("RacketSweetSpot");
+            ss.transform.SetParent(_racketInstance, false);
+            ss.transform.localPosition = new Vector3(0f, 0.473f, 0f);
+            _sweetSpotNode = ss.transform;
 
             if (RacketSwingTrail == null)
             {
@@ -391,10 +425,21 @@ namespace BadmintonPro
             pos.y = _footOffsetY + _verticalY;
             transform.position = pos;
 
-            // Always face the net smoothly (slight lean toward movement)
+            // Face the net with dynamic Body Turn (±35 deg during shot, subtle ±14 deg tracking while ready!)
             Vector3 faceDir = TeamSide < 0 ? Vector3.forward : Vector3.back;
-            Quaternion targetRot = Quaternion.LookRotation(faceDir, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 12f * dt);
+            Quaternion baseRot = Quaternion.LookRotation(faceDir, Vector3.up);
+            if (!IsSwinging && Shuttle != null && Shuttle.IsInFlight)
+            {
+                Vector3 localBall = transform.InverseTransformPoint(Shuttle.transform.position);
+                bool bhAnticipate = localBall.x < (Shuttle.transform.position.y > 1.75f ? -0.42f : -0.16f);
+                SetRacketGrip(bhAnticipate ? "backhand" : "forehand");
+                float yawToBall = Mathf.Atan2(Shuttle.transform.position.x - transform.position.x,
+                    (Shuttle.transform.position.z - transform.position.z) * (TeamSide < 0 ? 1f : -1f)) * Mathf.Rad2Deg;
+                _targetBodyYawOffset = Mathf.Clamp(yawToBall, -14f, 14f);
+                _targetSpineTwistY = 0f;
+            }
+            Quaternion targetRot = baseRot * Quaternion.Euler(0f, _targetBodyYawOffset, 0f);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 14f * dt);
 
             // Stamina drain / recovery (Pro Shoes boost staminaRecovery multiplier!)
             float moveRatio = Velocity.magnitude / Mathf.Max(0.1f, Attributes.moveSpeed);
@@ -464,12 +509,13 @@ namespace BadmintonPro
             {
                 if (ps.isJumpSmash) launchPos.y = Mathf.Max(launchPos.y, 2.65f);
                 else if (ps.shot == ShotType.Smash && launchPos.y > 1.8f) launchPos.y = Mathf.Max(launchPos.y, 2.38f);
-                // Nudge slightly toward racket head if within 0.45m for crisp visual lock
-                if (_racketInstance != null)
+                // Magnet Snap shuttle right into exact RacketSweetSpot string-bed center when within 0.65m!
+                if (_sweetSpotNode != null)
                 {
-                    Vector3 racketHead = _racketInstance.TransformPoint(new Vector3(0f, 0.48f, 0f));
-                    if (Vector3.Distance(racketHead, launchPos) < 0.75f)
-                        launchPos = Vector3.Lerp(launchPos, racketHead, 0.45f);
+                    Vector3 racketHead = _sweetSpotNode.position;
+                    float dHead = Vector3.Distance(racketHead, launchPos);
+                    if (dHead < 0.65f) launchPos = racketHead;
+                    else if (dHead < 1.05f) launchPos = Vector3.Lerp(launchPos, racketHead, 0.55f);
                 }
             }
 
@@ -511,6 +557,16 @@ namespace BadmintonPro
                     transform.position = p;
                 }
             }
+
+            // Curl all 12 right-hand fingers + thumb tightly around the racket handle (eliminates open-palm glue look!)
+            for (int i = 0; i < _fingerBones.Count; i++)
+                _fingerBones[i].localRotation *= Quaternion.Euler(0f, 0f, 52f);
+            if (_thumbBone != null)
+                _thumbBone.localRotation *= Quaternion.Euler(32f, 0f, 16f);
+
+            // Subtle Spine/Chest twist toward shot target (±18 deg)
+            if (_spineBone != null && Mathf.Abs(_targetSpineTwistY) > 0.5f)
+                _spineBone.localRotation *= Quaternion.Euler(0f, _targetSpineTwistY, 0f);
 
             // Procedural Badminton Wrist Snap (22-34 deg whip flick on RightHand after animation evaluation!)
             if (_wristSnapTimer > 0f && _rightHandBone != null)
@@ -704,7 +760,13 @@ namespace BadmintonPro
             _ikTimer = 0.22f;
             if (useFullBody) { _isFullBodyOverride = true; _fullBodyTimer = 0.55f; }
 
-            // Rotate RacketHolder grip cleanly for Forehand vs Backhand Thumb Grip!
+            // Rotate body (±35 deg) & Spine twist (±18 deg) toward shot target + RacketHolder grip bevel!
+            float dxT = aimedTarget.x - transform.position.x;
+            float dzT = (aimedTarget.z - transform.position.z) * (TeamSide < 0 ? 1f : -1f);
+            float shotYaw = Mathf.Clamp(Mathf.Atan2(dxT, Mathf.Max(0.2f, dzT)) * Mathf.Rad2Deg, -35f, 35f);
+            _targetBodyYawOffset = shotYaw + (isBackhand ? -12f : 8f);
+            _targetSpineTwistY = shotYaw * 0.5f;
+
             SetRacketGrip(isBackhand ? "backhand" : "forehand");
             TriggerSwingAnim(trigName);
             Stamina = Mathf.Max(0f, Stamina - stamCost);

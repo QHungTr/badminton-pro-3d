@@ -50,6 +50,8 @@ namespace BadmintonPro
         public float CurrentPowerRatio { get; private set; } = 0.65f;
         public float PowerFlashTimer { get; private set; }
         public float LastLineDistMM { get; private set; } = 5.0f;
+        public bool LastPlayerWasSweetJumpSmash { get; private set; }
+        public AIDifficulty DefaultDifficulty { get; private set; } = AIDifficulty.National;
         private bool _playerOnRight = true;
         private bool _opp1OnRight = true;
         private readonly System.Collections.Generic.List<Vector3> _hawkEyeTrail = new System.Collections.Generic.List<Vector3>(90);
@@ -134,8 +136,17 @@ namespace BadmintonPro
 
             _footworkAssist = PlayerPrefs.GetFloat("FootworkAssistV3", 0f);
             PointReplayEnabled = PlayerPrefs.GetInt("PointReplayEnabled", 1) == 1;
+            DefaultDifficulty = (AIDifficulty)Mathf.Clamp(PlayerPrefs.GetInt("DefaultDifficulty", 1), 0, 3);
             ArenaThemeIndex = PlayerPrefs.GetInt("ArenaTheme", 4);
             ApplyArenaTheme(ArenaThemeIndex);
+        }
+
+        public AIDifficulty CycleDefaultDifficulty()
+        {
+            DefaultDifficulty = (AIDifficulty)(((int)DefaultDifficulty + 1) % 4);
+            PlayerPrefs.SetInt("DefaultDifficulty", (int)DefaultDifficulty);
+            PlayerPrefs.Save();
+            return DefaultDifficulty;
         }
 
         public bool TogglePointReplay()
@@ -363,8 +374,8 @@ namespace BadmintonPro
             }
             if (isJumpSmash)
             {
-                CamCtrl?.TriggerShake(0.11f, 0.10f);
-                TriggerSmashImpactFeedback(impactPos, 0.048f);
+                CamCtrl?.TriggerShake(0.11f, 0.14f);
+                TriggerSmashImpactFeedback(impactPos, 0.055f);
                 OnBannerMessage?.Invoke("NHẢY ĐẬP SẤM SÉT! (JUMP SMASH)", new Color(1f, 0.42f, 0.15f));
                 OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
             }
@@ -380,8 +391,12 @@ namespace BadmintonPro
             else if (shot == ShotType.Smash)
             {
                 CamCtrl?.TriggerShake(0.075f, 0.10f);
-                TriggerSmashImpactFeedback(impactPos, 0.034f);
+                TriggerSmashImpactFeedback(impactPos, 0.042f);
                 OnSmashSpeedRecorded?.Invoke(Shuttle.LastLaunchSpeedKmh);
+            }
+            else if (shot == ShotType.Drive || shot == ShotType.Clear)
+            {
+                StartCoroutine(HitstopRoutine(0.024f));
             }
         }
 
@@ -1020,6 +1035,7 @@ namespace BadmintonPro
             {
                 _hasQueuedShot = false;
                 PartnerIsClaiming = false;
+                LastPlayerWasSweetJumpSmash = (isJumpSmash && _pendingPowerErr <= 0.01f && Mathf.Abs(target.x) > 1.75f);
             }
             return hit;
         }

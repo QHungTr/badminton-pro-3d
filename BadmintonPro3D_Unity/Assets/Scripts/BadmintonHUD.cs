@@ -40,7 +40,7 @@ namespace BadmintonPro
         private Text _powerGaugeLbl;
         private Button _challengeBtn, _changeShuttleBtn, _assistHudBtn;
         private GameObject _replayBannerObj;
-        private Text _settingsReplayTxt, _pauseReplayTxt;
+        private Text _settingsReplayTxt, _pauseReplayTxt, _settingsDiffTxt;
         private Text _endTitleTxt, _endDetailTxt;
         private Text _coinsTxt, _rankTxt;
         private Text _shopSpeedTxt, _shopSmashTxt, _shopStaminaTxt, _shopControlTxt;
@@ -296,8 +296,8 @@ namespace BadmintonPro
             _coinsTxt = CreateText(_menuPanel.transform, "XU: 500", 26, new Color(1f, 0.85f, 0.28f), TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(155, -42), new Vector2(260, 42));
             _rankTxt = CreateText(_menuPanel.transform, "HẠNG TG: #150", 26, new Color(0.32f, 0.9f, 1f), TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-165, -42), new Vector2(280, 42));
 
-            CreateButton(dock.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.06f, 0.60f, 0.45f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, 185), new Vector2(436, 94), () => StartPlay(GameMode.QuickMatchSingles, AIDifficulty.National), 27);
-            CreateButton(dock.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.11f, 0.46f, 0.82f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(232, 185), new Vector2(436, 94), () => StartPlay(GameMode.QuickMatchDoubles, AIDifficulty.National), 27);
+            CreateButton(dock.transform, "ĐẤU NHANH 1v1 (SINGLES)", new Color(0.06f, 0.60f, 0.45f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, 185), new Vector2(436, 94), () => StartPlay(GameMode.QuickMatchSingles, Match != null ? Match.DefaultDifficulty : AIDifficulty.National), 27);
+            CreateButton(dock.transform, "ĐÁNH ĐÔI 2v2 (DOUBLES)", new Color(0.11f, 0.46f, 0.82f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(232, 185), new Vector2(436, 94), () => StartPlay(GameMode.QuickMatchDoubles, Match != null ? Match.DefaultDifficulty : AIDifficulty.National), 27);
             CreateButton(dock.transform, "GIẢI LOẠI TRỰC TIẾP (KNOCKOUT)", new Color(0.84f, 0.54f, 0.08f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, 72), new Vector2(436, 94), () => StartPlay(GameMode.KnockoutTournament, AIDifficulty.WorldTop10), 25);
             CreateButton(dock.transform, "SỰ NGHIỆP (CAREER TOUR)", new Color(0.85f, 0.38f, 0.10f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(232, 72), new Vector2(436, 94), () => { _menuPanel.SetActive(false); RefreshCareerPanel(); _careerPanel.SetActive(true); }, 27);
             CreateButton(dock.transform, "LUYỆN TẬP (ÉP TRÁI & ĐẬP)", new Color(0.46f, 0.28f, 0.78f, 0.94f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-232, -41), new Vector2(436, 94), () => StartPlay(GameMode.TrainingDrill, AIDifficulty.National, 0, TrainingType.BackhandMastery), 26);
@@ -439,21 +439,26 @@ namespace BadmintonPro
             CreateText(_settingsPanel.transform, "CÀI ĐẶT GAME", 48, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(800, 70));
             CreateButton(_settingsPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
 
-            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BWF FULL / PURE ACTION / CAO)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 155), new Vector2(740, 78), () =>
+            _settingsDiffTxt = CreateButton(_settingsPanel.transform, "ĐỘ KHÓ MẶC ĐỊNH: QUỐC GIA (NORMAL)", new Color(0.84f, 0.42f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 210), new Vector2(740, 74), () =>
+            {
+                Match?.CycleDefaultDifficulty();
+                RefreshReplayToggleTexts();
+            }, 22).GetComponentInChildren<Text>();
+            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BWF FULL / PURE ACTION / CAO)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(740, 74), () =>
             {
                 if (CamCtrl != null)
                     CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
             }, 22);
-            CreateButton(_settingsPanel.transform, "ĐỔI SÂN GIẢI ĐẤU (SUPER 100 / 300 / 500 / 1000 / FINALS)", new Color(0.76f, 0.48f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 58), new Vector2(740, 78), () =>
+            CreateButton(_settingsPanel.transform, "ĐỔI SÂN GIẢI ĐẤU (SUPER 100 / 300 / 500 / 1000 / FINALS)", new Color(0.76f, 0.48f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(740, 74), () =>
             {
                 Match?.CycleArenaTheme();
             }, 21);
-            _settingsReplayTxt = CreateButton(_settingsPanel.transform, "REPLAY PHA ĂN ĐIỂM: BẬT", new Color(0.12f, 0.62f, 0.46f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -38), new Vector2(740, 78), () =>
+            _settingsReplayTxt = CreateButton(_settingsPanel.transform, "REPLAY PHA ĂN ĐIỂM: BẬT", new Color(0.12f, 0.62f, 0.46f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(740, 74), () =>
             {
                 Match?.TogglePointReplay();
                 RefreshReplayToggleTexts();
             }, 23).GetComponentInChildren<Text>();
-            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.22f, 0.34f, 0.52f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -134), new Vector2(740, 78), () =>
+            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.22f, 0.34f, 0.52f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -150), new Vector2(740, 74), () =>
             {
                 if (Match != null)
                 {
@@ -710,6 +715,17 @@ namespace BadmintonPro
             string lbl = $"REPLAY PHA ĂN ĐIỂM: {(on ? "BẬT" : "TẮT")}";
             if (_settingsReplayTxt != null) _settingsReplayTxt.text = lbl;
             if (_pauseReplayTxt != null) _pauseReplayTxt.text = lbl;
+            if (_settingsDiffTxt != null && Match != null)
+            {
+                string dName = Match.DefaultDifficulty switch
+                {
+                    AIDifficulty.Club => "CÂU LẠC BỘ (DỄ)",
+                    AIDifficulty.National => "QUỐC GIA (NORMAL)",
+                    AIDifficulty.WorldTop10 => "TOP 10 TG (KHÓ)",
+                    _ => "HUYỀN THOẠI BWF"
+                };
+                _settingsDiffTxt.text = $"ĐỘ KHÓ MẶC ĐỊNH: {dName}";
+            }
         }
 
         private void BuildEndPanel()
