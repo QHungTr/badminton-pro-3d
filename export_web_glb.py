@@ -46,6 +46,10 @@ def export_animated_athlete(model_fbx, glb_name):
                 if mat and mat.use_nodes:
                     for node in mat.node_tree.nodes:
                         if node.type == 'BSDF_PRINCIPLED':
+                            if 'Alpha' in node.inputs:
+                                for lnk in list(node.inputs['Alpha'].links):
+                                    mat.node_tree.links.remove(lnk)
+                                node.inputs['Alpha'].default_value = 1.0
                             if 'Roughness' in node.inputs and not node.inputs['Roughness'].is_linked:
                                 node.inputs['Roughness'].default_value = 0.72
                             if 'Specular IOR Level' in node.inputs:

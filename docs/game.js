@@ -965,8 +965,8 @@ class AthleteActor {
       } else if (THUMB_RE.test(b.name)) {
         const seg = +b.name.slice(-1);
         b.userData.restQ = b.quaternion.clone();
-        // Thumb wraps over the handle onto the middle finger (forms the shakehand V with the index).
-        b.userData.gripQ = b.quaternion.clone().multiply(curlQ(seg === 1 ? 18 : (seg === 2 ? 28 : 22)));
+        // Thumb wraps cleanly inward around +X (no sticking straight out sideways!).
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ(seg === 1 ? 36 : (seg === 2 ? 48 : 32)));
         this.thumbBones.push(b);
       } else if (LFINGER_RE.test(b.name)) {
         const seg = +b.name.slice(-1) - 1;
@@ -1643,6 +1643,7 @@ class BadmintonGame {
     this.hitStopScale = 0.04;
     this.crowdCheerTimer = 0;
     this.umpireHead = null;
+    this.officialMixers = [];
     this.crowdData = null;
     this.queuedShot = null;
     this.baseFov = 50;
@@ -1703,8 +1704,8 @@ class BadmintonGame {
     this.scene = new THREE.Scene();
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.28;
-    this.scene.background = new THREE.Color(0x060914);
-    this.scene.fog = new THREE.FogExp2(0x060914, 0.015);
+    this.scene.background = new THREE.Color(0x090c12);
+    this.scene.fog = new THREE.FogExp2(0x090c12, 0.025);
 
     this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 120);
     this.updateViewportAndCamera();
@@ -1852,7 +1853,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=4';
+    const V = '?v=19';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -1860,7 +1861,9 @@ class BadmintonGame {
       ['Athlete_Male_Red', 'assets/Athlete_Male_Red.glb' + V],
       ['Athlete_Male_Blue', 'assets/Athlete_Male_Blue.glb' + V],
       ['Athlete_Female_Gold', 'assets/Athlete_Female_Gold.glb' + V],
-      ['Athlete_Female_Teal', 'assets/Athlete_Female_Teal.glb' + V]
+      ['Athlete_Female_Teal', 'assets/Athlete_Female_Teal.glb' + V],
+      ['umpire', 'assets/Official_Umpire.glb' + V],
+      ['spectator', 'assets/Spectator_Seated.glb' + V]
     ];
     const bar = document.getElementById('loading-bar');
     const st = document.getElementById('loading-status');
@@ -1912,99 +1915,99 @@ class BadmintonGame {
     requestAnimationFrame(t => this.loop(t));
   }
 
-  // 3D CHAIR UMPIRE + SERVICE JUDGE + LINE JUDGES + 260 INSTANCED CHEERING SPECTATORS (Only 2 Draw Calls!)
+  // REALISTIC SCULPTED HUMAN OFFICIALS (Official_Umpire.glb) + SMOOTH SCULPTED SPECTATORS (Spectator_Seated.glb) — ZERO Roblox boxes!
   buildStadiumOfficialsAndCrowd() {
     const officialsGroup = new THREE.Group();
     officialsGroup.name = 'StadiumOfficials';
+    this.officialMixers = [];
 
-    const makeSeatedOfficial = (x, seatY, z, faceRotY, blazerHex, tieHex) => {
-      const g = new THREE.Group();
-      g.position.set(x, seatY, z);
-      g.rotation.y = faceRotY;
-      const skinMat = new THREE.MeshLambertMaterial({ color: 0xe6b995 });
-      const blazerMat = new THREE.MeshLambertMaterial({ color: blazerHex });
-      const shirtMat = new THREE.MeshLambertMaterial({ color: 0xf4f7fb });
-      const pantsMat = new THREE.MeshLambertMaterial({ color: 0x181c28 });
-      const hairMat = new THREE.MeshLambertMaterial({ color: 0x1b1714 });
-
-      // Seated thighs + shins
-      const thighs = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.42), pantsMat);
-      thighs.position.set(0, 0.08, 0.12);
-      g.add(thighs);
-      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.14), pantsMat);
-      legs.position.set(0, -0.18, 0.28);
-      g.add(legs);
-      // Blazer torso + white collared shirt + tie
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.50, 0.24), blazerMat);
-      torso.position.set(0, 0.38, -0.02);
-      g.add(torso);
-      const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.255), shirtMat);
-      shirt.position.set(0, 0.44, -0.015);
-      g.add(shirt);
-      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.26, 0.265), new THREE.MeshLambertMaterial({ color: tieHex }));
-      tie.position.set(0, 0.40, -0.012);
-      g.add(tie);
-      // Resting arms
-      for (const sx of [-0.25, 0.25]) {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.12), blazerMat);
-        arm.position.set(sx, 0.32, 0.08);
-        arm.rotation.x = -0.55;
-        g.add(arm);
+    const spawnOfficial = (x, y, z, faceRotY, clipName, trackHead = false) => {
+      if (!this.assets.umpire) return null;
+      const model = SkeletonUtils.clone(this.assets.umpire.scene);
+      model.position.set(x, y, z);
+      model.rotation.y = faceRotY;
+      model.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = false;
+          o.receiveShadow = true;
+          if (o.material) {
+            o.material.metalness = 0.0;
+            o.material.roughness = Math.max(0.70, o.material.roughness ?? 0.78);
+          }
+        }
+      });
+      const mixer = new THREE.AnimationMixer(model);
+      const clip = this.assets.umpire.animations.find(c => c.name === clipName) || this.assets.umpire.animations[0];
+      if (clip) {
+        const act = mixer.clipAction(clip);
+        act.setLoop(THREE.LoopRepeat);
+        act.play();
       }
-      // Head pivot (can smoothly track shuttlecock!)
-      const headPivot = new THREE.Group();
-      headPivot.position.set(0, 0.72, 0);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), skinMat);
-      headPivot.add(head);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.132, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-      hair.position.y = 0.015;
-      headPivot.add(hair);
-      g.add(headPivot);
-      officialsGroup.add(g);
-      return headPivot;
+      this.officialMixers.push(mixer);
+      officialsGroup.add(model);
+      if (trackHead) {
+        let head = null;
+        model.traverse(b => { if (b.isBone && b.name === 'Head') head = b; });
+        return head;
+      }
+      return null;
     };
 
-    // 1. Chair Umpire seated on the exact high chair seat Cube.005 (-3.85, 1.93, 0) facing court (+X)!
-    this.umpireHead = makeSeatedOfficial(-3.85, 1.93, 0.0, Math.PI / 2, 0x16243d, 0xd92626);
-    // 2. Service Judge seated on the exact low judge chair Cube.007 (+3.85, 0.58, 0) facing court (-X)!
-    makeSeatedOfficial(3.85, 0.58, 0.0, -Math.PI / 2, 0x1b2b48, 0x35f5c6);
-    // 3. Two Baseline Line Judges behind opponent & near baselines!
-    makeSeatedOfficial(-2.9, 0.45, 7.65, Math.PI, 0x1e293b, 0xffd65a);
-    makeSeatedOfficial(2.9, 0.45, 7.65, Math.PI, 0x1e293b, 0xffd65a);
+    // 1. Chair Umpire seated on high chair seat Cube.005 (-3.85, 1.93, 0) facing court (+X)
+    this.umpireHead = spawnOfficial(-3.85, 1.88, 0.0, Math.PI / 2, 'SeatedOfficial', true);
+    // 2. Service Judge seated on low judge chair Cube.007 (+3.85, 0.58, 0) facing court (-X)
+    spawnOfficial(3.85, 0.53, 0.0, -Math.PI / 2, 'SeatedOfficial', false);
+    // 3. Two Baseline Line Judges standing behind opponent baseline (real human silhouettes!)
+    spawnOfficial(-2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
+    spawnOfficial(2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     this.scene.add(officialsGroup);
 
-    // 4. 260+ Instanced 3D Spectators across Side Stands & Far Arena Stands (ONLY 2 Draw Calls!)
+    // 4. 320+ Smooth Sculpted Instanced Spectators across Side & Far Stands (ONLY 3 Draw Calls!)
+    if (!this.assets.spectator) return;
+    let bodyGeo = null, headGeo = null, hairGeo = null;
+    this.assets.spectator.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const n = o.name.toLowerCase();
+      if (n.includes('body')) bodyGeo = o.geometry.clone();
+      else if (n.includes('head')) headGeo = o.geometry.clone();
+      else if (n.includes('hair')) hairGeo = o.geometry.clone();
+    });
+    if (!bodyGeo || !headGeo || !hairGeo) return;
+
     const seats = [];
-    // Left & Right Side Stands (Crowd_Side_L: x = -7.8..-10.6, Crowd_Side_R: x = +7.8..+10.6)
+    // Left & Right Side Stands
     for (const side of [-1, 1]) {
       for (let row = 0; row < 5; row++) {
         const x = side * (7.95 + row * 0.68);
-        const y = 0.72 + row * 0.88;
-        for (let z = -8.5; z <= 9.5; z += 1.05) {
-          if (Math.random() < 0.14) continue; // realistic empty seat gaps
-          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.25, rotY: side < 0 ? Math.PI / 2 : -Math.PI / 2, phase: Math.random() * 6.28 });
+        const y = 0.62 + row * 0.88;
+        for (let z = -8.5; z <= 9.5; z += 0.92) {
+          if (Math.random() < 0.14) continue;
+          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.22, rotY: side < 0 ? Math.PI / 2 : -Math.PI / 2, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
         }
       }
     }
-    // Far Arena Stand behind Opponent court (+Z = 11.4..14.4, clearly visible in main broadcast POV!)
-    for (let row = 0; row < 4; row++) {
-      const z = 11.5 + row * 0.85;
-      const y = 0.65 + row * 0.82;
-      for (let x = -8.8; x <= 8.8; x += 0.92) {
+    // Far Arena Stand behind Opponent court (+Z = 11.4..14.6)
+    for (let row = 0; row < 5; row++) {
+      const z = 11.5 + row * 0.82;
+      const y = 0.56 + row * 0.82;
+      for (let x = -9.2; x <= 9.2; x += 0.86) {
         if (Math.random() < 0.12) continue;
-        seats.push({ x: x + (Math.random() - 0.5) * 0.2, y, z, rotY: Math.PI, phase: Math.random() * 6.28 });
+        seats.push({ x: x + (Math.random() - 0.5) * 0.18, y, z, rotY: Math.PI, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
       }
     }
 
     const count = seats.length;
-    const bodyGeo = new THREE.BoxGeometry(0.42, 0.52, 0.26);
-    const headGeo = new THREE.SphereGeometry(0.13, 8, 6);
-    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const headMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.0 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.80, metalness: 0.0 });
     const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
     const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
-    const palette = [0xd92626, 0x2563eb, 0x0ea5e9, 0xf59e0b, 0x10b981, 0xe2e8f0, 0x7c3aed, 0x334155, 0xf43f5e, 0x14b8a6];
-    const skins = [0xf1c29b, 0xe0ac82, 0xc68b59, 0xd8a37d];
+    const hairInst = new THREE.InstancedMesh(hairGeo, hairMat, count);
+
+    // Muted realistic BWF dark-arena clothing palette (no glowing plastic Roblox colors!)
+    const clothes = [0x1e293b, 0x26354d, 0x3b1d22, 0x1f3a37, 0x2d2638, 0x3a3228, 0x475569, 0x172033, 0x4b2630, 0x243b2e, 0x52525b, 0x312e81];
+    const skins   = [0xe8b996, 0xd8a37d, 0xc68b59, 0xebc2a0, 0xba8258];
+    const hairs   = [0x141110, 0x201a16, 0x2c2018, 0x1b1918, 0x3b2a1e];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
@@ -2012,24 +2015,27 @@ class BadmintonGame {
       const s = seats[i];
       dummy.position.set(s.x, s.y, s.z);
       dummy.rotation.set(0, s.rotY, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, s.scaleY, 1);
       dummy.updateMatrix();
       bodyInst.setMatrixAt(i, dummy.matrix);
-      col.setHex(palette[i % palette.length]).multiplyScalar(0.75 + Math.random() * 0.25);
-      bodyInst.setColorAt(i, col);
-
-      dummy.position.set(s.x, s.y + 0.39, s.z);
-      dummy.updateMatrix();
       headInst.setMatrixAt(i, dummy.matrix);
-      col.setHex(skins[i % skins.length]).multiplyScalar(0.85);
+      hairInst.setMatrixAt(i, dummy.matrix);
+
+      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.68 + Math.random() * 0.30);
+      bodyInst.setColorAt(i, col);
+      col.setHex(skins[i % skins.length]).multiplyScalar(0.80);
       headInst.setColorAt(i, col);
+      col.setHex(hairs[i % hairs.length]);
+      hairInst.setColorAt(i, col);
     }
     bodyInst.instanceMatrix.needsUpdate = true;
     headInst.instanceMatrix.needsUpdate = true;
+    hairInst.instanceMatrix.needsUpdate = true;
     if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
     if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
-    this.scene.add(bodyInst, headInst);
-    this.crowdData = { bodyInst, headInst, seats, dummy };
+    if (hairInst.instanceColor) hairInst.instanceColor.needsUpdate = true;
+    this.scene.add(bodyInst, headInst, hairInst);
+    this.crowdData = { bodyInst, headInst, hairInst, seats, dummy };
   }
 
   buildLedBannerTexture(theme) {
@@ -3835,14 +3841,17 @@ class BadmintonGame {
     }
     this.shockwaves.update(rawDt);
 
-    // Chair Umpire head tracks the shuttlecock + 260 Instanced Spectators cheer on points!
+    // Update realistic Official animations + Chair Umpire head tracks shuttlecock + Sculpted Spectators cheer on points!
+    if (this.officialMixers && this.officialMixers.length > 0) {
+      for (let i = 0; i < this.officialMixers.length; i++) this.officialMixers[i].update(rawDt);
+    }
     if (this.umpireHead) {
       const yaw = THREE.MathUtils.clamp(Math.atan2(this.shuttlePos.z, 3.85 + this.shuttlePos.x), -0.65, 0.65);
       this.umpireHead.rotation.y = THREE.MathUtils.lerp(this.umpireHead.rotation.y, -yaw, 6 * rawDt);
     }
     if (this.crowdData && this.crowdCheerTimer > 0) {
       this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - rawDt);
-      const { bodyInst, headInst, seats, dummy } = this.crowdData;
+      const { bodyInst, headInst, hairInst, seats, dummy } = this.crowdData;
       const amp = Math.min(1, this.crowdCheerTimer / 0.8) * 0.14;
       const tNow = now * 0.012;
       for (let i = 0; i < seats.length; i++) {
@@ -3850,14 +3859,15 @@ class BadmintonGame {
         const bob = Math.abs(Math.sin(tNow + s.phase)) * amp;
         dummy.position.set(s.x, s.y + bob, s.z);
         dummy.rotation.set(0, s.rotY, 0);
+        dummy.scale.set(1, s.scaleY, 1);
         dummy.updateMatrix();
         bodyInst.setMatrixAt(i, dummy.matrix);
-        dummy.position.set(s.x, s.y + 0.39 + bob, s.z);
-        dummy.updateMatrix();
         headInst.setMatrixAt(i, dummy.matrix);
+        if (hairInst) hairInst.setMatrixAt(i, dummy.matrix);
       }
       bodyInst.instanceMatrix.needsUpdate = true;
       headInst.instanceMatrix.needsUpdate = true;
+      if (hairInst) hairInst.instanceMatrix.needsUpdate = true;
     }
 
     if (this.hawkEyeActive && this.hawkEyeSystem && this.hawkEyeSystem.isPlaying) {

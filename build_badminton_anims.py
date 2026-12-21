@@ -44,12 +44,12 @@ def set_bone_world(arm, bone_name, y_dir, hint_dir, hint_axis='Z', roll_deg=0.0)
     bpy.context.view_layer.update()
 
 def set_finger_grip(arm):
-    """Graduated Pistol/Cupping badminton racket grip (Index brace -> Pinky tight wrap + Thumb V-press)."""
+    """Graduated Pistol/Cupping badminton racket grip across ALL 4 phalanx bones (Index brace -> Pinky tight wrap + Thumb V-press)."""
     finger_angles = {
-        "Index":  [(1, 25), (2, 35), (3, 20)],
-        "Middle": [(1, 50), (2, 68), (3, 42)],
-        "Ring":   [(1, 58), (2, 74), (3, 45)],
-        "Pinky":  [(1, 65), (2, 80), (3, 48)],
+        "Index":  [(1, 32), (2, 46), (3, 30), (4, 18)],
+        "Middle": [(1, 60), (2, 76), (3, 50), (4, 30)],
+        "Ring":   [(1, 68), (2, 82), (3, 54), (4, 32)],
+        "Pinky":  [(1, 74), (2, 86), (3, 58), (4, 35)],
     }
     for finger, segs in finger_angles.items():
         for seg, ang in segs:
@@ -58,7 +58,8 @@ def set_finger_grip(arm):
                 pb = arm.pose.bones[bname]
                 pb.rotation_mode = 'QUATERNION'
                 pb.rotation_quaternion = Quaternion(Vector((1, 0, 0)), math.radians(ang))
-    for seg, ang_x, ang_z in [(1, 28, -32), (2, 34, -22), (3, 22, -16)]:
+    # Thumb wraps cleanly over index/middle knuckle into the palm (+X curl + slight -Z inward tilt)
+    for seg, ang_x, ang_z in [(1, 36, -10), (2, 48, 0), (3, 32, 0)]:
         bname = f"RightHandThumb{seg}"
         if bname in arm.pose.bones:
             pb = arm.pose.bones[bname]
@@ -67,6 +68,14 @@ def set_finger_grip(arm):
                 Quaternion(Vector((1, 0, 0)), math.radians(ang_x)) @
                 Quaternion(Vector((0, 0, 1)), math.radians(ang_z))
             )
+    # Relax non-racket left hand slightly (natural athletic balance, NOT stiff open palm!)
+    for finger in ["Index", "Middle", "Ring", "Pinky"]:
+        for seg, ang in [(1, 18), (2, 26), (3, 18), (4, 12)]:
+            bname = f"LeftHand{finger}{seg}"
+            if bname in arm.pose.bones:
+                pb = arm.pose.bones[bname]
+                pb.rotation_mode = 'QUATERNION'
+                pb.rotation_quaternion = Quaternion(Vector((1, 0, 0)), math.radians(ang))
 
 def reset_pose(arm):
     for pb in arm.pose.bones:
@@ -138,29 +147,32 @@ def apply_pose(arm, p):
 
 # --- BIOMECHANICAL KEYFRAME DEFINITIONS ---
 
+# Pure Badminton-style wide low athletic ready stance:
+# Both arms relaxed BELOW chest/shoulder height (NO "hands up in the sky" zombie pose!)
 POSE_READY = {
-    "hips_offset": (0.0, -0.06, 0.0), "hips_yaw": -12, "spine_pitch": 16, "spine_yaw": 5, "head_pitch": -12,
-    "lu_leg": (0.20, -0.92, 0.34),  "ll_leg": (0.14, -0.95, -0.26),
-    "ru_leg": (-0.22, -0.91, 0.34), "rl_leg": (-0.16, -0.95, -0.26),
-    "l_arm": (0.35, -0.55, 0.75),   "l_forearm": (-0.15, 0.25, 0.95),
-    "r_arm": (-0.36, -0.45, 0.82),  "r_forearm": (0.08, 0.55, 0.82), "r_fa_roll": 15,
-    "r_hand": (0.05, 0.65, 0.75),   "r_hand_hint": (0, 1, 0), "r_hand_roll": -15,
+    "hips_offset": (0.0, -0.14, 0.0), "hips_yaw": -16, "spine_pitch": 18, "spine_yaw": 8, "head_pitch": -14,
+    "lu_leg": (0.42, -0.82, 0.34),  "ll_leg": (0.18, -0.92, -0.34),
+    "ru_leg": (-0.42, -0.82, 0.28), "rl_leg": (-0.18, -0.92, -0.32),
+    "l_arm": (0.56, -0.76, 0.28),   "l_forearm": (0.46, -0.58, 0.67),
+    "r_arm": (-0.54, -0.76, 0.34),  "r_forearm": (-0.18, -0.32, 0.93), "r_fa_roll": -78,
+    "r_hand": (-0.10, -0.14, 0.98), "r_hand_hint": (1, 0, 0), "r_hand_roll": -12,
 }
 
 POSE_READY_BOB = {
     **POSE_READY,
-    "hips_offset": (0.0, -0.085, 0.0),
-    "lu_leg": (0.22, -0.89, 0.40), "ll_leg": (0.14, -0.94, -0.32),
-    "ru_leg": (-0.24, -0.88, 0.40), "rl_leg": (-0.16, -0.94, -0.32),
-    "r_forearm": (0.12, 0.60, 0.78),
+    "hips_offset": (0.0, -0.175, 0.0),
+    "lu_leg": (0.46, -0.79, 0.38),  "ll_leg": (0.18, -0.90, -0.38),
+    "ru_leg": (-0.46, -0.79, 0.32), "rl_leg": (-0.18, -0.90, -0.36),
+    "r_forearm": (-0.16, -0.28, 0.94),
 }
 
 POSE_SPLIT_STEP = {
     **POSE_READY,
-    "hips_offset": (0.0, -0.11, 0.0), "hips_yaw": 0, "spine_pitch": 20,
-    "lu_leg": (0.38, -0.84, 0.38), "ll_leg": (0.24, -0.92, -0.30),
-    "ru_leg": (-0.38, -0.84, 0.38), "rl_leg": (-0.24, -0.92, -0.30),
-    "r_arm": (-0.48, -0.40, 0.78), "r_forearm": (0.05, 0.68, 0.73),
+    "hips_offset": (0.0, -0.20, 0.0), "hips_yaw": -6, "spine_pitch": 22,
+    "lu_leg": (0.52, -0.74, 0.42),  "ll_leg": (0.24, -0.89, -0.38),
+    "ru_leg": (-0.52, -0.74, 0.40), "rl_leg": (-0.24, -0.89, -0.38),
+    "l_arm": (0.64, -0.68, 0.34),   "l_forearm": (0.52, -0.50, 0.69),
+    "r_arm": (-0.60, -0.70, 0.38),  "r_forearm": (-0.22, -0.30, 0.93), "r_fa_roll": -74,
 }
 
 # Overhead Forehand Clear / Lob
