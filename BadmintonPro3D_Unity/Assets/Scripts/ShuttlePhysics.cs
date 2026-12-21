@@ -87,8 +87,33 @@ namespace BadmintonPro
             {
                 FeatherTrail.Clear();
                 FeatherTrail.emitting = true;
-                // Highlight smashes with bright fiery/gold trail
-                Color c = shotType == ShotType.Smash ? new Color(1f, 0.45f, 0.1f, 0.9f) : new Color(0.9f, 0.98f, 1f, 0.65f);
+                // Tiered Trail Color & Length by Shot Power:
+                // Drop/Net -> short white | Clear/Lift -> cyan-blue | Drive -> light gold | Smash -> long fiery red/orange!
+                Color c;
+                if (shotType == ShotType.Smash)
+                {
+                    c = new Color(1f, 0.32f, 0.10f, 0.94f);
+                    FeatherTrail.time = 0.28f;
+                    FeatherTrail.startWidth = 0.095f;
+                }
+                else if (shotType == ShotType.Drive)
+                {
+                    c = new Color(1f, 0.88f, 0.35f, 0.78f);
+                    FeatherTrail.time = 0.19f;
+                    FeatherTrail.startWidth = 0.065f;
+                }
+                else if (shotType == ShotType.Clear || shotType == ShotType.Lift || shotType == ShotType.ServeHigh)
+                {
+                    c = new Color(0.32f, 0.90f, 1f, 0.72f);
+                    FeatherTrail.time = 0.20f;
+                    FeatherTrail.startWidth = 0.065f;
+                }
+                else
+                {
+                    c = new Color(0.94f, 0.97f, 1f, 0.45f);
+                    FeatherTrail.time = 0.11f;
+                    FeatherTrail.startWidth = 0.045f;
+                }
                 FeatherTrail.startColor = c;
                 FeatherTrail.endColor = new Color(c.r, c.g, c.b, 0f);
             }
@@ -201,9 +226,13 @@ namespace BadmintonPro
         {
             if (ShadowBlob != null)
             {
-                ShadowBlob.position = new Vector3(transform.position.x, 0.012f, transform.position.z);
+                // Ring 1: Raycast straight down to court floor at current shuttle (X, Z)
+                float groundY = 0.014f;
+                if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 15f))
+                    groundY = hit.point.y + 0.014f;
+                ShadowBlob.position = new Vector3(transform.position.x, groundY, transform.position.z);
                 float h = Mathf.Clamp(transform.position.y, 0f, 8f);
-                float s = Mathf.Lerp(0.18f, 0.42f, h / 8f);
+                float s = Mathf.Lerp(0.24f, 0.46f, h / 8f);
                 ShadowBlob.localScale = new Vector3(s, 0.004f, s);
             }
         }

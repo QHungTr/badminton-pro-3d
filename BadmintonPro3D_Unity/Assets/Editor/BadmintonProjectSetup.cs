@@ -401,9 +401,9 @@ namespace BadmintonPro.Editor
             var shadowGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             shadowGo.name = "ShuttleShadowBlob";
             Object.DestroyImmediate(shadowGo.GetComponent<Collider>());
-            shadowGo.transform.localScale = new Vector3(0.24f, 0.003f, 0.24f);
+            shadowGo.transform.localScale = new Vector3(0.28f, 0.004f, 0.28f);
             var shMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            shMat.color = new Color(0f, 0f, 0f, 0.65f);
+            shMat.color = new Color(0.21f, 0.96f, 0.78f, 0.85f); // Crisp glowing Ring 1 at current shuttle (X, Z)!
             shadowGo.GetComponent<Renderer>().sharedMaterial = shMat;
             shuttlePhys.ShadowBlob = shadowGo.transform;
 
@@ -425,15 +425,13 @@ namespace BadmintonPro.Editor
             var landOuter = MakeRing("LandingRingOuter", new Color(1f, 0.84f, 0.32f, 0.9f), 1.08f);
             var landInner = MakeRing("LandingRingInner", new Color(1f, 1f, 1f, 0.95f), 0.55f);
 
-            var dropLineGo = new GameObject("ShuttleDropLine");
-            var dropLine = dropLineGo.AddComponent<LineRenderer>();
-            dropLine.positionCount = 2;
-            dropLine.startWidth = 0.022f;
-            dropLine.endWidth = 0.012f;
-            dropLine.material = new Material(Shader.Find("Sprites/Default"));
-            dropLine.startColor = new Color(0.21f, 0.96f, 0.78f, 0.55f);
-            dropLine.endColor = new Color(0.21f, 0.96f, 0.78f, 0.12f);
-            dropLine.enabled = false;
+            var shockGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            shockGo.name = "HitShockwave";
+            Object.DestroyImmediate(shockGo.GetComponent<Collider>());
+            var shockMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            shockMat.color = new Color(1f, 0.72f, 0.22f, 0.85f);
+            shockGo.GetComponent<Renderer>().sharedMaterial = shockMat;
+            shockGo.SetActive(false);
 
             // 6. AudioManager
             var audioGo = new GameObject("AudioManager");
@@ -462,7 +460,7 @@ namespace BadmintonPro.Editor
             mm.TrainingTargetRing = trainRing.transform;
             mm.LandingRingOuter = landOuter.transform;
             mm.LandingRingInner = landInner.transform;
-            mm.ShuttleDropLine = dropLine;
+            mm.HitShockwave = shockGo.transform;
             mm.RacketPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/ProRacket.fbx");
             mm.PlayerAnimController = ac;
             mm.AthletePrefabs = new[] {

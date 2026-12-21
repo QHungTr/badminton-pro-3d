@@ -544,13 +544,15 @@ class BadmintonGame {
     this.joystickVec = new THREE.Vector2();
     this.dragAimBias = new THREE.Vector2();
     this.camPreset = +(localStorage.getItem('bp_cam') ?? 0) % 3;
-    this.arenaThemeIdx = +(localStorage.getItem('bp_arena') ?? 4) % ARENA_THEMES.length; // Default Super 1000 All England dark theater!
-    // Smart Move Assist (default ON at 0.68 like Badminton 27 / Pure Badminton assist — toggleable 1-tap in HUD!)
-    this.footworkAssist = +(localStorage.getItem('bp_assist_v2') ?? 0.68);
+    this.arenaThemeIdx = +(localStorage.getItem('bp_arena') ?? 4) % ARENA_THEMES.length;
+    // Default Move Assist = OFF (0): player model NEVER moves unless user presses WASD / drags Joystick!
+    this.footworkAssist = +(localStorage.getItem('bp_assist_v3') ?? 0);
     this.hawkEyeActive = false;
     this.shakeTimer = 0;
+    this.shakeAmp = 0.08;
     this.hitStopTimer = 0;
-    this.queuedShot = null; // 0.38s Pure Badminton / Badminton 27 tactile input buffer!
+    this.queuedShot = null;
+    this.baseFov = 50;
     this.viewAspect = 16 / 9;
 
     this.trainHits = 0;
@@ -578,17 +580,17 @@ class BadmintonGame {
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
 
-    // Adaptive FOV so FULL court width fits cleanly on Portrait phones, Landscape phones, Tablets & Ultrawide PC!
+    // Adaptive base FOV (50 deg standard on 16:9, wider on portrait phones so sidelines never clip!)
     if (this.viewAspect < 1.35) {
-      // Derive vertical FOV from a target 60-degree horizontal FOV so sidelines are never clipped on portrait/narrow screens
-      const targetHFovRad = THREE.MathUtils.degToRad(60);
+      const targetHFovRad = THREE.MathUtils.degToRad(62);
       const vFovRad = 2 * Math.atan(Math.tan(targetHFovRad / 2) / Math.max(0.45, this.viewAspect));
-      this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFovRad), 46, 74);
+      this.baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFovRad), 50, 76);
     } else if (this.viewAspect > 2.05) {
-      this.camera.fov = 42;
+      this.baseFov = 46;
     } else {
-      this.camera.fov = 45;
+      this.baseFov = 50;
     }
+    this.camera.fov = this.baseFov;
     this.camera.aspect = this.viewAspect;
     this.camera.updateProjectionMatrix();
   }
@@ -607,10 +609,10 @@ class BadmintonGame {
     this.scene.background = new THREE.Color(0x060914);
     this.scene.fog = new THREE.FogExp2(0x060914, 0.015);
 
-    this.camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 120);
+    this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 120);
     this.updateViewportAndCamera();
-    this.camera.position.set(0, 6.8, -13.6);
-    this.camera.lookAt(0, 0.75, -0.55);
+    this.camera.position.set(0, 4.25, -11.45);
+    this.camera.lookAt(0, 0.72, -1.55);
 
     // Authentic BWF Theater Lighting: Dim stadium ambiance + dramatic court spotlights so the WHITE shuttlecock pops!
     this.hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x0b1222, 0.58);
@@ -634,12 +636,22 @@ class BadmintonGame {
     rimLight.position.set(-5, 8, 9);
     this.scene.add(rimLight);
 
-    this.shadowBlob = new THREE.Mesh(
-      new THREE.CircleGeometry(0.16, 20),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 })
+    // RING 1 (Mandatory Current Shuttle X,Z Ground Projection Ring + Dark Shadow — zero vertical string!)
+    this.shadowBlob = new THREE.Group();
+    const shCore = new THREE.Mesh(
+      new THREE.CircleGeometry(0.14, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.58, depthWrite: false })
     );
-    this.shadowBlob.rotation.x = -Math.PI / 2;
-    this.shadowBlob.position.y = 0.012;
+    shCore.rotation.x = -Math.PI / 2;
+    this.shadowBlob.add(shCore);
+    const shRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.16, 0.22, 28),
+      new THREE.MeshBasicMaterial({ color: 0x35f5c6, transparent: true, opacity: 0.90, side: THREE.DoubleSide, depthWrite: false })
+    );
+    shRing.rotation.x = -Math.PI / 2;
+    shRing.position.y = 0.004;
+    this.shadowBlob.add(shRing);
+    this.shadowBlob.position.y = 0.014;
     this.scene.add(this.shadowBlob);
 
     this.aimReticle = new THREE.Mesh(
@@ -699,16 +711,7 @@ class BadmintonGame {
     this.landingGroup.visible = false;
     this.scene.add(this.landingGroup);
 
-    // Subtle vertical drop guide line from shuttle down to court floor for effortless depth/height reading!
-    this.dropLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
-    this.dropLine = new THREE.Line(
-      this.dropLineGeo,
-      new THREE.LineBasicMaterial({ color: 0x35f5c6, transparent: true, opacity: 0.38 })
-    );
-    this.dropLine.visible = false;
-    this.scene.add(this.dropLine);
-
-    // Tactile 3D Contact Starburst Flash at exact racket-cork impact point (Pure Badminton / Badminton 27 crunch!)
+    // Tactile 3D Contact Shockwave Ring at exact racket-cork impact point (Pure Badminton / Badminton 27!)
     this.hitFlashMat = new THREE.MeshBasicMaterial({ color: 0xfff0b3, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
     this.hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.34, 16), this.hitFlashMat);
     this.hitFlash.visible = false;
@@ -717,11 +720,12 @@ class BadmintonGame {
 
     this.trailPoints = [];
     // Thick high-visibility glowing ribbon trail for shuttlecock flight!
-    this.trailMaxPts = 22;
+    this.trailBufPts = 24;
+    this.trailMaxPts = 16;
     this.trailRibbonGeo = new THREE.BufferGeometry();
-    const initPos = new Float32Array(this.trailMaxPts * 2 * 3);
+    const initPos = new Float32Array(this.trailBufPts * 2 * 3);
     const idx = [];
-    for (let i = 0; i < this.trailMaxPts - 1; i++) {
+    for (let i = 0; i < this.trailBufPts - 1; i++) {
       const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
       idx.push(a, b, c, b, d, c);
     }
@@ -923,12 +927,12 @@ class BadmintonGame {
   }
 
   cycleMoveAssist() {
-    if (this.footworkAssist <= 0.05) this.footworkAssist = 0.68;
-    else if (this.footworkAssist < 0.85) this.footworkAssist = 0.95;
+    if (this.footworkAssist <= 0.05) this.footworkAssist = 0.55;
+    else if (this.footworkAssist < 0.80) this.footworkAssist = 0.85;
     else this.footworkAssist = 0;
-    localStorage.setItem('bp_assist_v2', this.footworkAssist);
+    localStorage.setItem('bp_assist_v3', this.footworkAssist);
     this.refreshSettingsUI();
-    const label = this.footworkAssist <= 0.05 ? 'TẮT (Tự chạy 100%)' : (this.footworkAssist > 0.85 ? 'MẠNH (95%)' : 'VỪA (68%)');
+    const label = this.footworkAssist <= 0.05 ? 'TẮT (Tự điều khiển 100%)' : (this.footworkAssist > 0.80 ? 'MẠNH (chỉ hỗ trợ khi bấm di chuyển)' : 'VỪA (chỉ hỗ trợ khi bấm di chuyển)');
     this.showToast(`Move Assist: ${label}`);
   }
 
@@ -1315,7 +1319,6 @@ class BadmintonGame {
     this.trainingRing.visible = (mode === 'Training');
     this.impactMarker.visible = false;
     this.landingGroup.visible = false;
-    this.dropLine.visible = false;
 
     this.refreshSettingsUI();
     this.refreshScoreboard();
@@ -1416,20 +1419,39 @@ class BadmintonGame {
     this.shuttleLastShot = shotType;
     this.touchedNet = false;
     this.trailPoints = [startPos.clone()];
-    this.trailRibbonMat.color.setHex(shotType === 'JumpSmash' ? 0xff6224 : (shotType === 'Smash' ? 0xffb830 : 0xeef6ff));
-    this.trailRibbonMat.opacity = (shotType === 'JumpSmash' || shotType === 'Smash') ? 0.88 : 0.62;
+    // Tiered Trail Color & Length by Shot Power:
+    // Drop / Net / Short Serve -> Soft short white | Clear / Lift -> Cyan-blue | Drive -> Light gold | Smash / JumpSmash -> Fiery red/orange!
+    if (shotType === 'JumpSmash' || shotType === 'Smash') {
+      this.trailRibbonMat.color.setHex(shotType === 'JumpSmash' ? 0xff3b1f : 0xff6b1a);
+      this.trailRibbonMat.opacity = 0.92;
+      this.trailMaxPts = 24;
+    } else if (shotType === 'Drive' || shotType === 'AttackClear') {
+      this.trailRibbonMat.color.setHex(0xffe066);
+      this.trailRibbonMat.opacity = 0.72;
+      this.trailMaxPts = 16;
+    } else if (shotType === 'Clear' || shotType === 'Lift' || shotType === 'ServeHigh' || shotType === 'ServeFlick') {
+      this.trailRibbonMat.color.setHex(0x4ee6ff);
+      this.trailRibbonMat.opacity = 0.68;
+      this.trailMaxPts = 17;
+    } else {
+      this.trailRibbonMat.color.setHex(0xf0f6ff);
+      this.trailRibbonMat.opacity = 0.45;
+      this.trailMaxPts = 10;
+    }
+
     if (!this.isMenuDemo) {
       this.shuttleWear = Math.max(10, this.shuttleWear - (shotType === 'JumpSmash' ? 2.6 : (shotType === 'Smash' ? 1.9 : 0.85)));
-      // Tactile 3D contact starburst flash & micro hit-stop!
-      this.hitFlash.position.copy(startPos);
-      this.hitFlash.lookAt(this.camera.position);
-      this.hitFlash.scale.setScalar(shotType === 'JumpSmash' ? 1.55 : (shotType === 'Smash' ? 1.25 : 0.78));
-      this.hitFlashMat.color.setHex(shotType === 'JumpSmash' ? 0xffae33 : 0xffffff);
-      this.hitFlashMat.opacity = 0.95;
-      this.hitFlash.visible = true;
-      this.hitFlashTimer = 0.14;
-      if (shotType === 'JumpSmash') this.hitStopTimer = 0.036;
-      else if (shotType === 'Smash') this.hitStopTimer = 0.020;
+      // Shockwave ring + Hitstop (0.03-0.05s) on Smash/JumpSmash!
+      if (shotType === 'JumpSmash' || shotType === 'Smash') {
+        this.hitFlash.position.copy(startPos);
+        this.hitFlash.lookAt(this.camera.position);
+        this.hitFlash.scale.setScalar(shotType === 'JumpSmash' ? 1.65 : 1.28);
+        this.hitFlashMat.color.setHex(shotType === 'JumpSmash' ? 0xff5226 : 0xffae33);
+        this.hitFlashMat.opacity = 0.96;
+        this.hitFlash.visible = true;
+        this.hitFlashTimer = 0.16;
+        this.hitStopTimer = shotType === 'JumpSmash' ? 0.048 : 0.034; // Authentic 0.03-0.05s hitstop!
+      }
     }
     this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo);
 
@@ -1439,7 +1461,8 @@ class BadmintonGame {
       sp.textContent = shotType === 'JumpSmash' ? `NHẢY ĐẬP ${kmh} KM/H!` : `SMASH ${kmh} KM/H!`;
       sp.style.display = 'block';
       setTimeout(() => sp.style.display = 'none', 1200);
-      this.shakeTimer = shotType === 'JumpSmash' ? 0.20 : 0.12;
+      this.shakeTimer = 0.10; // Fast crisp 0.1s camera shake!
+      this.shakeAmp = shotType === 'JumpSmash' ? 0.11 : 0.075;
     }
   }
 
@@ -1558,7 +1581,11 @@ class BadmintonGame {
       shot = 'Lift';
       animName = 'DiveRescue';
       this.triggerLunge(actor, sPos, 1.18);
-      if (actor.isHuman) this.showTimingFeedback('BAY NGƯỜI CỨU CẦU!', '#ffd65a');
+      if (actor.isHuman) {
+        this.showTimingFeedback('BAY NGƯỜI CỨU CẦU!', '#ffd65a');
+        this.shakeTimer = 0.10;
+        this.shakeAmp = 0.07;
+      }
     } else if (shot === 'JumpSmash') {
       // Pure Badminton realism: cannot do a full Forehand Jump Smash when trapped deep on Backhand left side!
       if (sPos.y >= 1.65 && leftOffset <= 0.35) {
@@ -1781,12 +1808,12 @@ class BadmintonGame {
     }
     this.trailLine.visible = true;
     const isPower = (this.shuttleLastShot === 'JumpSmash' || this.shuttleLastShot === 'Smash');
-    const maxW = isPower ? 0.075 : 0.042;
-    for (let i = 0; i < this.trailMaxPts; i++) {
-      const pIdx = Math.min(n - 1, Math.floor((i / (this.trailMaxPts - 1)) * (n - 1)));
+    const maxW = isPower ? 0.082 : (this.shuttleLastShot === 'Drop' || this.shuttleLastShot === 'NetShot' ? 0.032 : 0.048);
+    for (let i = 0; i < this.trailBufPts; i++) {
+      const pIdx = Math.min(n - 1, Math.floor((i / (this.trailBufPts - 1)) * (n - 1)));
       const p = pts[pIdx];
-      const u = i / (this.trailMaxPts - 1);
-      const halfW = maxW * u * u; // Smooth tapered comet tail!
+      const u = i / (this.trailBufPts - 1);
+      const halfW = maxW * u * u;
       const base = i * 6;
       arr[base]     = p.x - halfW; arr[base + 1] = p.y; arr[base + 2] = p.z;
       arr[base + 3] = p.x + halfW; arr[base + 4] = p.y; arr[base + 5] = p.z;
@@ -1988,10 +2015,10 @@ class BadmintonGame {
     let dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
-    // Tactile micro hit-stop freeze on heavy Smash / Jump Smash contact!
+    // Tactile Hitstop freeze (0.03-0.05s at 5% timeScale) on Smash / Jump Smash contact!
     if (this.hitStopTimer > 0) {
       this.hitStopTimer -= dt;
-      dt *= 0.08;
+      dt *= 0.05;
     }
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer -= Math.max(0.016, dt);
@@ -2002,7 +2029,6 @@ class BadmintonGame {
 
     if (this.isMenuDemo) {
       this.landingGroup.visible = false;
-      this.dropLine.visible = false;
       if (!this.shuttleInFlight) {
         this.demoRestartTimer -= dt;
         if (this.demoRestartTimer <= 0) this.launchMenuDemoServe();
@@ -2057,51 +2083,20 @@ class BadmintonGame {
       }
       this.landingGroup.visible = showLanding;
 
-      // Vertical shuttle drop line for effortless height & court-position reading
-      if (this.isRallyActive && this.shuttleInFlight && this.shuttlePos.y > 0.25) {
-        const posArr = this.dropLineGeo.attributes.position.array;
-        posArr[0] = this.shuttlePos.x; posArr[1] = 0.02; posArr[2] = this.shuttlePos.z;
-        posArr[3] = this.shuttlePos.x; posArr[4] = this.shuttlePos.y; posArr[5] = this.shuttlePos.z;
-        this.dropLineGeo.attributes.position.needsUpdate = true;
-        this.dropLine.visible = true;
-      } else {
-        this.dropLine.visible = false;
-      }
-
-      // SMART MOVE ASSIST (Badminton 27 style: guides smoothly to incoming drop zone & recovers to center base,
-      // while NEVER fighting your manual WASD/Joystick steering!)
-      if (this.footworkAssist > 0.05 && this.isRallyActive && !this.waitingPlayerServe) {
-        const hasManualInput = stick.lengthSq() > 0.02;
-        if (showLanding && predSim) {
-          // Aim slightly behind the exact landing dot so forehand/overhead contact is right in the sweet spot!
-          const idealX = predSim.pos.x + 0.14;
-          const idealZ = THREE.MathUtils.clamp(predSim.pos.z - 0.24, -7.1, -0.65);
-          const dx = idealX - this.human.root.position.x;
-          const dz = idealZ - this.human.root.position.z;
-          const d = Math.hypot(dx, dz);
-          if (d > 0.34) {
-            const ax = dx / d, az = dz / d;
-            const ramp = THREE.MathUtils.clamp((d - 0.34) / 0.85, 0.35, 1.0);
-            if (!hasManualInput) {
-              mx = ax * this.footworkAssist * ramp;
-              mz = az * this.footworkAssist * ramp;
-            } else {
-              // Gentle sweet-spot magnetism ONLY if player is steering roughly toward the shuttle (never fights leaving an OUT ball!)
-              const dot = mx * ax + mz * az;
-              if (dot > 0.25) {
-                mx = THREE.MathUtils.lerp(mx, ax, 0.24 * this.footworkAssist);
-                mz = THREE.MathUtils.lerp(mz, az, 0.24 * this.footworkAssist);
-              }
-            }
-          }
-        } else if (!hasManualInput && this.shuttleInFlight && this.shuttleLastTeam < 0) {
-          // Pro badminton footwork: automatically recover smoothly toward Center Base after you hit!
-          const bx = 0 - this.human.root.position.x;
-          const bz = -3.35 - this.human.root.position.z;
-          const bd = Math.hypot(bx, bz);
-          if (bd > 0.45) {
-            mx = (bx / bd) * Math.min(0.62, this.footworkAssist * 0.72);
-            mz = (bz / bd) * Math.min(0.62, this.footworkAssist * 0.72);
+      // STRICT MANUAL-FIRST MOVEMENT: Player model NEVER auto-walks on its own when idle!
+      // Optional Move Assist (when toggled ON) ONLY gently nudges steering WHILE the player is actively holding WASD/Joystick!
+      if (this.footworkAssist > 0.05 && this.isRallyActive && !this.waitingPlayerServe && stick.lengthSq() > 0.02 && showLanding && predSim) {
+        const idealX = predSim.pos.x + 0.14;
+        const idealZ = THREE.MathUtils.clamp(predSim.pos.z - 0.24, -7.8, -0.65);
+        const dx = idealX - this.human.root.position.x;
+        const dz = idealZ - this.human.root.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.34) {
+          const ax = dx / d, az = dz / d;
+          const dot = mx * ax + mz * az;
+          if (dot > 0.20) {
+            mx = THREE.MathUtils.lerp(mx, ax, 0.30 * this.footworkAssist);
+            mz = THREE.MathUtils.lerp(mz, az, 0.30 * this.footworkAssist);
           }
         }
       }
@@ -2169,35 +2164,52 @@ class BadmintonGame {
         ring.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
       }
 
-      const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.6 : 0;
+      const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
+
+      // DYNAMIC CONTEXTUAL FOV & ZOOM:
+      // 1) Opponent high deep lob -> widen FOV (+5 deg) & gently pull back to cover deep landing!
+      // 2) Player Jump Smash -> subtle zoom-in (-4.5 deg) for massive impact power!
+      const isHighDeepLob = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam > 0 &&
+                            (this.shuttlePos.y > 3.5 || (predSim && predSim.pos.z < -4.8));
+      const isJumpSmashing = this.human.isJumping;
+      const targetFov = this.baseFov + (isJumpSmashing ? -4.5 : (isHighDeepLob ? 5.0 : 0));
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 5.5 * dt);
+        this.camera.updateProjectionMatrix();
+      }
+      const zoomZ = isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0);
+
       if (this.hawkEyeActive) {
         const sx = this.lastImpactPos.x >= 0 ? 1.35 : -1.35;
         const sz = this.lastImpactPos.z >= 0 ? 1.35 : -1.35;
         this.camera.position.lerp(new THREE.Vector3(this.lastImpactPos.x + sx, 0.88, this.lastImpactPos.z + sz), 6 * dt);
         this.camera.lookAt(this.lastImpactPos);
       } else if (this.camPreset === 0) {
-        // BWF BROADCAST FULL-COURT POV (slight angled behind-player perspective for crisp 3D depth reading!)
-        const tx = this.human.root.position.x * 0.24 + (this.shuttleInFlight ? this.shuttlePos.x * 0.10 : 0) - 0.45;
-        const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.55);
-        this.camera.position.lerp(new THREE.Vector3(tx, 6.8 + portraitPull * 0.45, -13.6 - portraitPull - deepBackPull), 7 * dt);
-        this.camera.lookAt(tx * 0.35, 0.75, -0.55 - deepBackPull * 0.25);
+        // EXACT DEPTH-READING BWF BROADCAST CAMERA:
+        // Height 4.25m, 4.75m behind near baseline (-11.45m), Pitch ~21.5°, 35% Smooth X Follow!
+        const followX = this.human.root.position.x * 0.35;
+        const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.65);
+        this.camera.position.lerp(new THREE.Vector3(followX, 4.25 + portraitPull * 0.40, -11.45 - portraitPull - deepBackPull + zoomZ), 6.0 * dt);
+        this.camera.lookAt(followX * 0.45, 0.72, -1.55 - deepBackPull * 0.25);
       } else if (this.camPreset === 1) {
-        // PURE ACTION (Pure Badminton behind-player dynamic view — never cuts off rear baseline!)
+        // PURE ACTION (Closer behind-player 3rd person, 3.6m high)
         const p = this.human.root.position;
-        const cz = Math.min(-10.8, p.z - 5.6) - portraitPull * 0.8;
-        this.camera.position.lerp(new THREE.Vector3(p.x * 0.52, 4.35 + portraitPull * 0.35, cz), 7 * dt);
-        this.camera.lookAt(p.x * 0.30, 1.25, 1.15);
+        const followX = p.x * 0.40;
+        const cz = Math.min(-10.4, p.z - 5.2) - portraitPull * 0.7 + zoomZ;
+        this.camera.position.lerp(new THREE.Vector3(followX, 3.65 + portraitPull * 0.35, cz), 6.5 * dt);
+        this.camera.lookAt(followX * 0.45, 1.15, 0.65);
       } else {
-        // HIGH TACTICAL (Badminton 27 crisp elevated full-court view!)
-        const tx = this.human.root.position.x * 0.15;
-        this.camera.position.lerp(new THREE.Vector3(tx, 8.7 + portraitPull * 0.5, -12.6 - portraitPull), 7 * dt);
-        this.camera.lookAt(tx * 0.3, 0.35, -0.35);
+        // HIGH TACTICAL (Elevated Badminton 27 full-court view)
+        const followX = this.human.root.position.x * 0.30;
+        this.camera.position.lerp(new THREE.Vector3(followX, 7.6 + portraitPull * 0.5, -12.4 - portraitPull + zoomZ), 6.0 * dt);
+        this.camera.lookAt(followX * 0.35, 0.45, -0.55);
       }
 
       if (this.shakeTimer > 0) {
         this.shakeTimer -= dt;
-        this.camera.position.x += (Math.random() - 0.5) * 0.12;
-        this.camera.position.y += (Math.random() - 0.5) * 0.12;
+        const amp = this.shakeAmp || 0.08;
+        this.camera.position.x += (Math.random() - 0.5) * amp * 2;
+        this.camera.position.y += (Math.random() - 0.5) * amp * 2;
       }
     }
 
