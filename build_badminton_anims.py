@@ -148,14 +148,14 @@ def apply_pose(arm, p):
 # --- BIOMECHANICAL KEYFRAME DEFINITIONS ---
 
 # Pure Badminton-style wide low athletic ready stance:
-# Right arm low at waist/hip height holding racket; LEFT arm relaxed naturally at side (NOT raised!)
+# Both arms flared cleanly OUTSIDE torso/hips (ZERO clipping!) — Right arm low at waist, Left arm relaxed outside hip!
 POSE_READY = {
     "hips_offset": (0.0, -0.14, 0.0), "hips_yaw": -16, "spine_pitch": 18, "spine_yaw": 8, "head_pitch": -14,
     "lu_leg": (0.42, -0.82, 0.34),  "ll_leg": (0.18, -0.92, -0.34),
     "ru_leg": (-0.42, -0.82, 0.28), "rl_leg": (-0.18, -0.92, -0.32),
-    "l_arm": (0.28, -0.94, 0.14),   "l_forearm": (0.14, -0.92, 0.36),
-    "r_arm": (-0.54, -0.76, 0.34),  "r_forearm": (-0.18, -0.32, 0.93), "r_fa_roll": -78,
-    "r_hand": (-0.10, -0.14, 0.98), "r_hand_hint": (1, 0, 0), "r_hand_roll": -12,
+    "l_arm": (0.48, -0.84, 0.24),   "l_forearm": (0.38, -0.78, 0.49),
+    "r_arm": (-0.58, -0.74, 0.34),  "r_forearm": (-0.28, -0.34, 0.89), "r_fa_roll": -78,
+    "r_hand": (-0.16, -0.14, 0.97), "r_hand_hint": (1, 0, 0), "r_hand_roll": -12,
 }
 
 POSE_READY_BOB = {
@@ -163,7 +163,7 @@ POSE_READY_BOB = {
     "hips_offset": (0.0, -0.175, 0.0),
     "lu_leg": (0.46, -0.79, 0.38),  "ll_leg": (0.18, -0.90, -0.38),
     "ru_leg": (-0.46, -0.79, 0.32), "rl_leg": (-0.18, -0.90, -0.36),
-    "r_forearm": (-0.16, -0.28, 0.94),
+    "r_forearm": (-0.26, -0.30, 0.91),
 }
 
 POSE_SPLIT_STEP = {
@@ -171,8 +171,8 @@ POSE_SPLIT_STEP = {
     "hips_offset": (0.0, -0.20, 0.0), "hips_yaw": -6, "spine_pitch": 22,
     "lu_leg": (0.52, -0.74, 0.42),  "ll_leg": (0.24, -0.89, -0.38),
     "ru_leg": (-0.52, -0.74, 0.40), "rl_leg": (-0.24, -0.89, -0.38),
-    "l_arm": (0.34, -0.91, 0.22),   "l_forearm": (0.22, -0.88, 0.42),
-    "r_arm": (-0.60, -0.70, 0.38),  "r_forearm": (-0.22, -0.30, 0.93), "r_fa_roll": -74,
+    "l_arm": (0.54, -0.80, 0.26),   "l_forearm": (0.44, -0.74, 0.51),
+    "r_arm": (-0.64, -0.68, 0.36),  "r_forearm": (-0.32, -0.30, 0.90), "r_fa_roll": -74,
 }
 
 # Overhead Forehand Clear / Lob

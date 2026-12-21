@@ -1646,6 +1646,14 @@ class AthleteActor {
       }
     }
 
+    // ALWAYS keep Upper-Body mask at 1.0 during locomotion (Run/Strafe) so flared ReadyIdle arms
+    // NEVER get replaced by M_Run_001.fbx's inward chest-crossing sprint arms!
+    const useUpperMask = !this.isFullBodyAnim;
+    if (this.currentUpperAction) {
+      const targetW = useUpperMask ? 1.0 : 0.0;
+      const curW = this.currentUpperAction.getEffectiveWeight();
+      this.currentUpperAction.setEffectiveWeight(THREE.MathUtils.lerp(curW, targetW, Math.min(1, 16 * dt)));
+    }
     this.mixer.update(dt);
     // Post-mixer procedural layers: Body Turn + Spine Twist + Closed Fingers + Right-Arm IK + Wrist Snap!
     this.root.rotation.y = THREE.MathUtils.lerp(this.root.rotation.y, this.targetBodyRotY, Math.min(1, 14 * dt));
@@ -1957,7 +1965,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=21';
+    const V = '?v=24';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
