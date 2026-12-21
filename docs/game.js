@@ -643,6 +643,66 @@ function createSoftBlobShadow(radius = 0.42) {
   return m;
 }
 
+class FeatherBurstFX {
+  constructor(scene) {
+    this.scene = scene;
+    this.geo = new THREE.PlaneGeometry(0.022, 0.072);
+    this.feathers = [];
+  }
+  spawn(pos, dir, count = 3) {
+    for (let i = 0; i < count; i++) {
+      if (this.feathers.length > 48) {
+        const old = this.feathers.shift();
+        this.scene.remove(old.mesh);
+        old.mat.dispose();
+      }
+      const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+      const mesh = new THREE.Mesh(this.geo, mat);
+      mesh.position.copy(pos);
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      this.scene.add(mesh);
+      const speed = 1.6 + Math.random() * 2.2;
+      this.feathers.push({
+        mesh, mat,
+        vel: new THREE.Vector3(
+          dir.x * 0.15 + (Math.random() - 0.5) * speed,
+          0.6 + Math.random() * 1.4,
+          dir.z * 0.15 + (Math.random() - 0.5) * speed
+        ),
+        age: 0, life: 2.2 + Math.random() * 1.0,
+        spin: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9),
+        phase: Math.random() * 6.28
+      });
+    }
+  }
+  update(rawDt) {
+    for (let i = this.feathers.length - 1; i >= 0; i--) {
+      const f = this.feathers[i];
+      f.age += rawDt;
+      if (f.age >= f.life) {
+        this.scene.remove(f.mesh);
+        f.mat.dispose();
+        this.feathers.splice(i, 1);
+        continue;
+      }
+      if (f.mesh.position.y > 0.018) {
+        // High air drag + soft flutter tumble like real goose feather debris!
+        f.vel.multiplyScalar(Math.max(0, 1 - 4.2 * rawDt));
+        f.vel.y -= 1.35 * rawDt;
+        f.vel.x += Math.sin(f.age * 7 + f.phase) * 0.65 * rawDt;
+        f.mesh.position.addScaledVector(f.vel, rawDt);
+        if (f.mesh.position.y < 0.018) f.mesh.position.y = 0.018;
+        f.mesh.rotation.x += f.spin.x * rawDt;
+        f.mesh.rotation.y += f.spin.y * rawDt;
+        f.mesh.rotation.z += f.spin.z * rawDt;
+      }
+      if (f.age > f.life - 0.7) {
+        f.mat.opacity = Math.max(0, (f.life - f.age) / 0.7);
+      }
+    }
+  }
+}
+
 class SmashShockwaveEffect {
   constructor(scene) {
     this.scene = scene;
@@ -1119,6 +1179,20 @@ class AthleteActor {
       racket.rotation.set(0, 0, 0);
       this.racketHolder.add(racket);
       this.racketMesh = racket;
+      this.stringBedMat = null;
+      this.shaftFlexTimer = 0;
+      this.shaftFlexAmp = 0;
+      this.leanX = 0;
+      this.leanZ = 0;
+      this.stridePhase = 0;
+      racket.traverse(o => {
+        if (o.isMesh && o.material && (o.material.name || '').toLowerCase().includes('stringbed')) {
+          o.material = o.material.clone();
+          o.material.emissive = new THREE.Color(0x35f5c6);
+          o.material.emissiveIntensity = 0.0;
+          this.stringBedMat = o.material;
+        }
+      });
 
       // 3. Dedicated SweetSpotNode at exact string-bed center (z = -0.473m in ProRacket.glb)!
       this.sweetSpotNode = new THREE.Object3D();
@@ -1402,6 +1476,19 @@ class AthleteActor {
     this.rightArmBone.quaternion.copy(this._qParent.invert().multiply(this._qSlerp));
   }
 
+  // Real carbon racket shaft whip flex + string-bed trampoline flash!
+  triggerShaftFlex(shotType = 'Smash') {
+    this.shaftFlexTimer = 0.28;
+    if (shotType === 'JumpSmash') this.shaftFlexAmp = 18;
+    else if (shotType === 'Smash') this.shaftFlexAmp = 13;
+    else if (shotType === 'Drive' || shotType === 'Clear' || shotType === 'AttackClear') this.shaftFlexAmp = 8;
+    else this.shaftFlexAmp = 3.5;
+    if (this.stringBedMat) {
+      this.stringBedMat.emissive.setHex(shotType === 'JumpSmash' ? 0xff7b29 : (shotType === 'Smash' ? 0xffd65a : 0x35f5c6));
+      this.stringBedMat.emissiveIntensity = 2.6;
+    }
+  }
+
   // Procedural Badminton Wrist Snap (24-34 deg crisp whip flick on RightHand post-mixer!)
   triggerWristSnap(deg = 30, isBackhand = false) {
     this.wristSnapTimer = 0.15;
@@ -1567,6 +1654,17 @@ class AthleteActor {
     if (this.racketHolder) {
       this.racketHolder.quaternion.slerp(this.targetGripQuat, Math.min(1, 16 * dt));
     }
+    // Carbon shaft whip oscillation + string-bed trampoline flash decay!
+    if (this.shaftFlexTimer > 0 && this.racketMesh) {
+      this.shaftFlexTimer = Math.max(0, this.shaftFlexTimer - dt);
+      const elapsed = 0.28 - this.shaftFlexTimer;
+      const whip = Math.sin(elapsed * 52) * Math.exp(-elapsed * 13) * THREE.MathUtils.degToRad(this.shaftFlexAmp);
+      this.racketMesh.rotation.x = whip;
+      if (this.shaftFlexTimer === 0) this.racketMesh.rotation.x = 0;
+    }
+    if (this.stringBedMat && this.stringBedMat.emissiveIntensity > 0.01) {
+      this.stringBedMat.emissiveIntensity = Math.max(0, this.stringBedMat.emissiveIntensity - dt * 18);
+    }
 
     // Stamina pacing fatigue curve + Pure Badminton 15% lateral Strafe penalty (forward/back faster than sidestep!)
     const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
@@ -1583,8 +1681,8 @@ class AthleteActor {
       targetVz = this.lungeVel.z;
     }
 
-    // Court Grip Inertia: realistic acceleration & braking (no instant 180° ice-skating flip!)
-    const accel = (this.moveInput.lengthSq() > 0.01) ? (this.isHuman ? 10.5 : this.gripFactor) : (this.isHuman ? 14.5 : Math.max(5.5, this.gripFactor * 1.35));
+    // Weighted Court Grip Inertia: heavier grounded acceleration & braking (no flying/ice-skating feel!)
+    const accel = (this.moveInput.lengthSq() > 0.01) ? (this.isHuman ? 8.8 : this.gripFactor) : (this.isHuman ? 13.2 : Math.max(5.5, this.gripFactor * 1.35));
     this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, Math.min(1, accel * dt));
     this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, Math.min(1, accel * dt));
 
@@ -1619,15 +1717,23 @@ class AthleteActor {
         this.isJumping = false;
       }
     }
-    this.root.position.set(nx, this.verticalY, nz);
+    const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
+    // Grounded Body Mass Stride Bounce (subtle real vertical push-off while running — zero floating skate!)
+    let strideBob = 0;
+    if (!this.isJumping && speedRatio >= 0.08) {
+      this.stridePhase += dt * (7.5 + speedRatio * 5.0);
+      strideBob = Math.abs(Math.sin(this.stridePhase)) * 0.032 * Math.min(1, speedRatio);
+    } else {
+      this.stridePhase = 0;
+    }
+    this.root.position.set(nx, this.verticalY + strideBob, nz);
     // Keep soft radial Blob Shadow grounded on court floor & shrink gently when jumping!
     if (this.blobShadow) {
-      this.blobShadow.position.y = -this.verticalY + 0.008;
+      this.blobShadow.position.y = -(this.verticalY + strideBob) + 0.008;
       const shS = THREE.MathUtils.lerp(1.0, 0.62, Math.min(1, this.verticalY / 1.4));
       this.blobShadow.scale.setScalar(shS);
     }
 
-    const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
     const recMul = this.attrs.staminaRecovery || 1.0;
     if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 5.2 * dt);
     else this.stamina = Math.min(this.attrs.maxStamina, this.stamina + 13.8 * recMul * dt);
@@ -1657,8 +1763,15 @@ class AthleteActor {
       this.currentUpperAction.setEffectiveWeight(THREE.MathUtils.lerp(curW, targetW, Math.min(1, 16 * dt)));
     }
     this.mixer.update(dt);
-    // Post-mixer procedural layers: Body Turn + Spine Twist + Closed Fingers + Right-Arm IK + Wrist Snap!
+    // Post-mixer procedural layers: Body Turn + Weighted Velocity Lean + Spine Twist + Closed Fingers + IK + Wrist Snap!
     this.root.rotation.y = THREE.MathUtils.lerp(this.root.rotation.y, this.targetBodyRotY, Math.min(1, 14 * dt));
+    const fwdSignL = this.teamSide < 0 ? 1 : -1;
+    const tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.13, -0.14, 0.14);
+    const tgtLeanZ = THREE.MathUtils.clamp(-(this.vel.x * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);
+    this.leanX = THREE.MathUtils.lerp(this.leanX || 0, tgtLeanX, Math.min(1, 9 * dt));
+    this.leanZ = THREE.MathUtils.lerp(this.leanZ || 0, tgtLeanZ, Math.min(1, 9 * dt));
+    this.root.rotation.x = this.leanX;
+    this.root.rotation.z = this.leanZ;
     if (this.spine1Bone && Math.abs(this.targetSpineTwistY) > 0.005) {
       this.spine1Bone.rotation.y += this.targetSpineTwistY;
     }
@@ -1929,8 +2042,10 @@ class BadmintonGame {
     this.landingGroup.visible = false;
     this.scene.add(this.landingGroup);
 
-    // Dual-Ring Additive Smash Shockwave + Camera-Facing Billboard Ribbon Trail (Zero-GC 60 FPS!)
+    // Dual-Ring Additive Smash Shockwave + Feather Debris FX + Camera-Facing Billboard Ribbon Trail (Zero-GC 60 FPS!)
     this.shockwaves = new SmashShockwaveEffect(this.scene);
+    this.featherFX = new FeatherBurstFX(this.scene);
+    this.arenaWind = new THREE.Vector3((Math.random() - 0.5) * 0.55, 0, (Math.random() - 0.5) * 0.30);
     this.shuttleTrail = new ShuttleTrailRenderer(this.scene);
     this.hawkEyeSystem = new HawkEyeSystem(this.scene, this.camera);
 
@@ -2010,6 +2125,8 @@ class BadmintonGame {
     const shuttleInner = this.assets.shuttle.scene;
     shuttleInner.rotation.x = Math.PI / 2;
     shuttleInner.scale.setScalar(1.68);
+    this.shuttleFeatherMat = null;
+    this.shuttleInnerRef = shuttleInner;
     shuttleInner.traverse(o => {
       if (o.isMesh && o.material) {
         o.material = o.material.clone();
@@ -2026,6 +2143,7 @@ class BadmintonGame {
           o.material.metalness = 0.0;
           o.material.emissive = new THREE.Color(0x94a3b8);
           o.material.emissiveIntensity = 0.36;
+          this.shuttleFeatherMat = o.material;
         }
       }
     });
@@ -2593,6 +2711,9 @@ class BadmintonGame {
       return;
     }
     this.shuttleWear = 100;
+    // Reset crisp tight snow-white new feather shuttlecock visually!
+    if (this.shuttleInnerRef) this.shuttleInnerRef.scale.setScalar(1.68);
+    if (this.shuttleFeatherMat) this.shuttleFeatherMat.color.setHex(0xfbfdff);
     this.sound.play('win', 0.65);
     this.showBanner('TRỌNG TÀI ĐỒNG Ý ĐỔI CẦU MỚI (100%)!', '#35f5c6');
     this.showToast('Trọng tài chính đang tung cầu lông vũ mới cho bạn...');
@@ -3055,7 +3176,23 @@ class BadmintonGame {
     }
 
     if (!this.isMenuDemo) {
-      this.shuttleWear = Math.max(10, this.shuttleWear - (shotType === 'JumpSmash' ? 2.6 : (shotType === 'Smash' ? 1.9 : 0.85)));
+      this.shuttleWear = Math.max(10, this.shuttleWear - (shotType === 'JumpSmash' ? 2.8 : (shotType === 'Smash' ? 2.1 : 0.95)));
+      // Racket carbon shaft whip flex + string-bed trampoline flash!
+      if (hitterActor && hitterActor.triggerShaftFlex) hitterActor.triggerShaftFlex(shotType);
+      // Real feather debris bursts off worn/smashed shuttlecock!
+      if (this.featherFX) {
+        const fCount = shotType === 'JumpSmash' ? 4 : (shotType === 'Smash' ? 3 : (this.shuttleWear < 65 ? 2 : (Math.random() < 0.35 ? 1 : 0)));
+        if (fCount > 0) this.featherFX.spawn(startPos, vel, fCount);
+      }
+      // Progressive visual shuttle wear: skirt flares wider & scuffs grey/warm as feathers break!
+      if (this.shuttleInnerRef) {
+        const worn = 1.0 - THREE.MathUtils.clamp(this.shuttleWear / 100, 0.1, 1.0);
+        this.shuttleInnerRef.scale.set(1.68 * (1 + worn * 0.15), 1.68 * (1 - worn * 0.05), 1.68 * (1 + worn * 0.15));
+      }
+      if (this.shuttleFeatherMat) {
+        const c = new THREE.Color(0xfbfdff).lerp(new THREE.Color(0xcbd2d9), 1.0 - THREE.MathUtils.clamp(this.shuttleWear / 100, 0, 1));
+        this.shuttleFeatherMat.color.copy(c);
+      }
       // Dual-Ring Additive Shockwave + ImpactJuiceManager Hitstop (55ms Smash / 25ms Drive-Clear)!
       if (shotType === 'JumpSmash' || shotType === 'Smash') {
         const isJS = shotType === 'JumpSmash';
@@ -3657,6 +3794,12 @@ class BadmintonGame {
     for (let i = 0; i < sub; i++) {
       const prevZ = this.shuttlePos.z;
       stepShuttle(this.shuttlePos, this.shuttleVel, sdt, dragC);
+      // Subtle indoor arena AC crosswind drift (stronger high up during Clears/Lifts!)
+      if (!this.isMenuDemo && this.arenaWind) {
+        const altFactor = THREE.MathUtils.clamp(this.shuttlePos.y / 3.5, 0.15, 1.25);
+        this.shuttleVel.x += this.arenaWind.x * altFactor * sdt;
+        this.shuttleVel.z += this.arenaWind.z * altFactor * sdt;
+      }
       this.shuttleFlightAge += sdt;
 
       // REALISTIC SOFT NYLON NET COLLISION + PROBABILISTIC TOP NET-CORD TRICKLE (NOT a brick wall!)
@@ -4084,6 +4227,7 @@ class BadmintonGame {
       dt *= this.hitStopScale;
     }
     this.shockwaves.update(rawDt);
+    if (this.featherFX) this.featherFX.update(rawDt);
 
     // Update realistic Official animations + Chair Umpire head tracks shuttlecock + Sculpted Spectators cheer on points!
     if (this.officialMixers && this.officialMixers.length > 0) {
