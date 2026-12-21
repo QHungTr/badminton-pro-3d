@@ -33,16 +33,16 @@ namespace BadmintonPro
             switch (diff)
             {
                 case AIDifficulty.Club:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.7f, smashPower = 0.88f, netPrecision = 0.85f, maxStamina = 95f, staminaRecovery = 0.95f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.55f, smashPower = 0.88f, netPrecision = 0.94f, maxStamina = 95f, staminaRecovery = 0.95f };
                     break;
                 case AIDifficulty.National:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.35f, smashPower = 1.00f, netPrecision = 1.02f, maxStamina = 110f, staminaRecovery = 1.05f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.25f, smashPower = 1.00f, netPrecision = 1.04f, maxStamina = 110f, staminaRecovery = 1.05f };
                     break;
                 case AIDifficulty.WorldTop10:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.90f, smashPower = 1.12f, netPrecision = 1.18f, maxStamina = 125f, staminaRecovery = 1.18f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.78f, smashPower = 1.11f, netPrecision = 1.16f, maxStamina = 122f, staminaRecovery = 1.15f };
                     break;
                 case AIDifficulty.Legend:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 5.40f, smashPower = 1.24f, netPrecision = 1.32f, maxStamina = 145f, staminaRecovery = 1.30f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 5.18f, smashPower = 1.21f, netPrecision = 1.26f, maxStamina = 135f, staminaRecovery = 1.22f };
                     break;
             }
             Player.Stamina = Player.Attributes.maxStamina;
@@ -75,12 +75,13 @@ namespace BadmintonPro
                 {
                     _hasReactedToCurrentShot = true;
                     _lastSeenHitterTeam = Shuttle.LastHitterTeam;
+                    bool isFastSmash = Shuttle.Velocity.magnitude > 52f;
                     _reactionTimer = Difficulty switch
                     {
-                        AIDifficulty.Club => 0.24f,
-                        AIDifficulty.National => 0.15f,
-                        AIDifficulty.WorldTop10 => 0.09f,
-                        _ => 0.05f
+                        AIDifficulty.Club => 0.26f,
+                        AIDifficulty.National => 0.16f,
+                        AIDifficulty.WorldTop10 => 0.10f,
+                        _ => isFastSmash ? 0.095f : 0.068f
                     };
                     Player.TriggerSplitStep();
                 }
@@ -118,8 +119,9 @@ namespace BadmintonPro
                 Vector3 idealHitStand = new Vector3(intercept.x - 0.15f * -Player.TeamSide, 0f, intercept.z + 0.28f * Player.TeamSide);
                 MoveToward(idealHitStand);
 
-                // Attempt stroke when within reach
-                if (Player.CanReachShuttle(Shuttle.transform.position, 0.22f))
+                // Realistic reach so Legend AI doesn't teleport-save sharp sideline smashes!
+                float aiReach = Difficulty == AIDifficulty.Legend ? 0.19f : 0.22f;
+                if (Player.CanReachShuttle(Shuttle.transform.position, aiReach))
                 {
                     ChooseAndExecuteTacticalShot(Shuttle.transform.position);
                 }
@@ -233,11 +235,17 @@ namespace BadmintonPro
                 targetZ = Random.Range(3.9f, 5.4f) * oppSide;
             }
 
-            // Slight difficulty inaccuracy on lower tiers
-            float err = Difficulty == AIDifficulty.Club ? 0.35f : (Difficulty == AIDifficulty.National ? 0.18f : 0.08f);
+            // Balanced accuracy: Club rallies fairly inside court bounds without silly wild unforced errors!
+            float err = Difficulty == AIDifficulty.Club ? 0.20f : (Difficulty == AIDifficulty.National ? 0.16f : 0.08f);
             Vector3 target = new Vector3(targetX + Random.Range(-err, err), 0f, targetZ + Random.Range(-err, err));
+            if (Difficulty == AIDifficulty.Club)
+            {
+                float hwC = (IsDoubles ? CourtConstants.HalfWidthDoubles : CourtConstants.HalfWidthSingles) - 0.14f;
+                target.x = Mathf.Clamp(target.x, -hwC, hwC);
+                target.z = Mathf.Clamp(target.z, -(CourtConstants.HalfLength - 0.15f), CourtConstants.HalfLength - 0.15f);
+            }
             bool useJumpSmash = chosen == ShotType.Smash && Difficulty >= AIDifficulty.WorldTop10 && Player.Stamina >= 22f;
-            Player.TryHitShuttle(chosen, target, 0.32f, useJumpSmash);
+            Player.TryHitShuttle(chosen, target, 0.30f, useJumpSmash);
         }
     }
 }

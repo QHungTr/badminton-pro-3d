@@ -21,6 +21,9 @@ html, body {
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
   background: #08101f;
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: #f4f8ff;
@@ -321,6 +324,12 @@ html, body {
 .micro-fill.green { background: linear-gradient(90deg, #1fe08a, #35f5c6); }
 .micro-fill.low-stamina { background: linear-gradient(90deg, #ff3b30, #ff9500); }
 .micro-fill.cyan  { background: linear-gradient(90deg, #32b4ff, #5ef0ff); }
+.micro-fill.warn-shuttle { background: linear-gradient(90deg, #ffb020, #ffd65a); }
+.micro-fill.worn-shuttle { background: linear-gradient(90deg, #ff3b30, #ff7043); animation: pulseShuttle 0.8s infinite alternate; }
+@keyframes pulseShuttle {
+  0% { opacity: 1; }
+  100% { opacity: 0.55; }
+}
 .challenge-badge { font-size: 9px; font-weight: 900; color: #ffd65a; letter-spacing: 0.5px; white-space: nowrap; }
 
 .hud-utils { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
@@ -333,6 +342,7 @@ html, body {
   color: #eef5ff; font-weight: 800; font-size: 12px; cursor: pointer;
 }
 .util-btn.accent { background: rgba(16, 136, 178, 0.92); border-color: rgba(100,230,255,0.5); }
+.util-btn.pulse-shuttle { background: linear-gradient(135deg, #10a87b, #0ea5e9); border-color: #ffd65a; color: #fff; box-shadow: 0 0 18px rgba(53, 245, 198, 0.72); animation: pulseShuttle 0.85s infinite alternate; }
 .util-btn.assist-on { background: rgba(14, 152, 108, 0.90); border-color: rgba(53, 245, 198, 0.65); color: #fff; }
 .util-btn.fs-active { background: rgba(240, 156, 20, 0.90); border-color: #ffd65a; color: #fff; }
 .util-btn.pause-btn { background: rgba(224, 130, 20, 0.90); border-color: rgba(255, 214, 90, 0.65); color: #fff; padding: 7px 12px; }
@@ -404,6 +414,48 @@ html, body {
   border-radius: 99px; cursor: pointer; box-shadow: 0 8px 25px rgba(0,0,0,0.55);
 }
 
+.replay-overlay {
+  position: absolute;
+  bottom: calc(26px + var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 25;
+  pointer-events: auto;
+}
+.replay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(10, 16, 30, 0.88);
+  border: 1.5px solid rgba(255, 75, 65, 0.75);
+  color: #fff;
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+}
+.rec-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #ff3b30;
+  box-shadow: 0 0 10px #ff3b30;
+  animation: pulseDot 0.9s infinite ease-in-out;
+}
+.replay-skip-btn {
+  border: 1.5px solid rgba(255, 214, 90, 0.85);
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: rgba(20, 32, 56, 0.92);
+  color: #ffd65a;
+  font-weight: 900;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .timing-ring {
   position: fixed; width: 56px; height: 56px; margin-left: -28px; margin-top: -28px;
   border-radius: 50%; border: 2.5px solid #35f5c6;
@@ -447,6 +499,7 @@ html, body {
 .circle-btn {
   position: absolute;
   pointer-events: auto;
+  touch-action: none;
   border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   cursor: pointer;

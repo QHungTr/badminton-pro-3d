@@ -239,6 +239,13 @@ namespace BadmintonPro.Editor
                         m.SetOverrideTag("RenderType", "TransparentCutout");
                         m.renderQueue = 2450;
                     }
+                    else if (m.name.Contains("Skin") || m.name.Contains("Head") || m.name.Contains("Body") || m.name.Contains("Wolf3D") || m.name.Contains("Avatar"))
+                    {
+                        // Fix waxy/plastic face look: URP Lit with low Smoothness (0.28) for natural matte skin!
+                        m.shader = urpLit;
+                        m.SetFloat("_Smoothness", 0.28f);
+                        m.SetFloat("_Metallic", 0.0f);
+                    }
                     EditorUtility.SetDirty(m);
                 }
             }
@@ -311,10 +318,10 @@ namespace BadmintonPro.Editor
                 tOut.duration = 0.12f;
             }
 
-            // Full-body airborne/lunge/expression states on Base Layer
-            AddStateOn(baseSm, locoState, "SplitStep",   "TrigSplitStep",  "Assets/Animations/Anim_SplitStep.fbx", 1.3f);
-            AddStateOn(baseSm, locoState, "JumpSmash",   "TrigJumpSmash",  "Assets/Animations/Anim_JumpSmash.fbx", 1.35f);
-            AddStateOn(baseSm, locoState, "DiveRescue",  "TrigDiveRescue", "Assets/Animations/Anim_DiveRescue.fbx", 1.25f);
+            // Full-body airborne/lunge/expression states on Base Layer (crisp 1.45x badminton tempo!)
+            AddStateOn(baseSm, locoState, "SplitStep",   "TrigSplitStep",  "Assets/Animations/Anim_SplitStep.fbx", 1.38f);
+            AddStateOn(baseSm, locoState, "JumpSmash",   "TrigJumpSmash",  "Assets/Animations/Anim_JumpSmash.fbx", 1.48f);
+            AddStateOn(baseSm, locoState, "DiveRescue",  "TrigDiveRescue", "Assets/Animations/Anim_DiveRescue.fbx", 1.38f);
             AddStateOn(baseSm, locoState, "Celebrate",   "TrigCelebrate",  "Assets/Animations/M_Standing_Expressions_001.fbx", 1.0f);
             AddStateOn(baseSm, locoState, "Frustrated",  "TrigFrustrated", "Assets/Animations/M_Standing_Expressions_010.fbx", 1.0f);
 
@@ -345,16 +352,16 @@ namespace BadmintonPro.Editor
             ubReady.motion = readyClip;
             ubSm.defaultState = ubReady;
 
-            // All racket strokes run cleanly on UpperBodyStrokes layer while legs stay fluid on Base Layer!
-            AddStateOn(ubSm, ubReady, "ForehandOverhead", "TrigOverhead",   "Assets/Animations/Anim_ForehandOverhead.fbx", 1.40f);
-            AddStateOn(ubSm, ubReady, "ForehandDrive",    "TrigFHDrive",    "Assets/Animations/Anim_ForehandDrive.fbx", 1.45f);
-            AddStateOn(ubSm, ubReady, "BackhandDrive",    "TrigBHDrive",    "Assets/Animations/Anim_BackhandDrive.fbx", 1.45f);
-            AddStateOn(ubSm, ubReady, "BackhandClear",    "TrigBHClear",    "Assets/Animations/Anim_BackhandClear.fbx", 1.40f);
-            AddStateOn(ubSm, ubReady, "ForehandNetDrop",  "TrigFHNet",      "Assets/Animations/Anim_ForehandNetDrop.fbx", 1.35f);
-            AddStateOn(ubSm, ubReady, "BackhandNetDrop",  "TrigBHNet",      "Assets/Animations/Anim_BackhandNetDrop.fbx", 1.35f);
-            AddStateOn(ubSm, ubReady, "UnderhandLift",    "TrigLift",       "Assets/Animations/Anim_UnderhandLift.fbx", 1.35f);
-            AddStateOn(ubSm, ubReady, "ServeShort",       "TrigServeShort", "Assets/Animations/Anim_ServeShort.fbx", 1.25f);
-            AddStateOn(ubSm, ubReady, "ServeHigh",        "TrigServeHigh",  "Assets/Animations/Anim_ServeHigh.fbx", 1.25f);
+            // All racket strokes run at snappy badminton speed (1.42x - 1.55x) on UpperBodyStrokes layer!
+            AddStateOn(ubSm, ubReady, "ForehandOverhead", "TrigOverhead",   "Assets/Animations/Anim_ForehandOverhead.fbx", 1.52f);
+            AddStateOn(ubSm, ubReady, "ForehandDrive",    "TrigFHDrive",    "Assets/Animations/Anim_ForehandDrive.fbx", 1.55f);
+            AddStateOn(ubSm, ubReady, "BackhandDrive",    "TrigBHDrive",    "Assets/Animations/Anim_BackhandDrive.fbx", 1.52f);
+            AddStateOn(ubSm, ubReady, "BackhandClear",    "TrigBHClear",    "Assets/Animations/Anim_BackhandClear.fbx", 1.48f);
+            AddStateOn(ubSm, ubReady, "ForehandNetDrop",  "TrigFHNet",      "Assets/Animations/Anim_ForehandNetDrop.fbx", 1.45f);
+            AddStateOn(ubSm, ubReady, "BackhandNetDrop",  "TrigBHNet",      "Assets/Animations/Anim_BackhandNetDrop.fbx", 1.45f);
+            AddStateOn(ubSm, ubReady, "UnderhandLift",    "TrigLift",       "Assets/Animations/Anim_UnderhandLift.fbx", 1.42f);
+            AddStateOn(ubSm, ubReady, "ServeShort",       "TrigServeShort", "Assets/Animations/Anim_ServeShort.fbx", 1.32f);
+            AddStateOn(ubSm, ubReady, "ServeHigh",        "TrigServeHigh",  "Assets/Animations/Anim_ServeHigh.fbx", 1.32f);
 
             ac.layers = layers;
 
@@ -391,9 +398,17 @@ namespace BadmintonPro.Editor
             fill.color = new Color(0.62f, 0.78f, 1f);
             fillGo.transform.rotation = Quaternion.Euler(35f, 155f, 0f);
 
-            // Dark theater ambient lighting so the stadium backdrop stays moody & shuttle stays ultra-visible!
+            // Warm Rim/Face Sculpting Light so character faces have realistic depth (never flat/wax!)
+            var warmRimGo = new GameObject("ArenaWarmRimLight");
+            var warmRim = warmRimGo.AddComponent<Light>();
+            warmRim.type = LightType.Directional;
+            warmRim.intensity = 0.56f;
+            warmRim.color = new Color(1.0f, 0.88f, 0.75f);
+            warmRimGo.transform.rotation = Quaternion.Euler(24f, -38f, 0f);
+
+            // Slightly warmer dark theater ambient so faces stay natural while shuttle pops!
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.14f, 0.16f, 0.23f);
+            RenderSettings.ambientLight = new Color(0.18f, 0.17f, 0.22f);
 
             // 3. Camera (Full-court BWF Broadcast POV!)
             var camGo = new GameObject("Main Camera");

@@ -20,6 +20,8 @@ namespace BadmintonPro
         private Camera _cam;
         private Vector3 _hawkEyeFocus;
         private bool _hawkEyeActive;
+        private bool _replayActive;
+        private Transform _replayTarget;
         private float _shakeTimer;
         private float _shakeAmp;
 
@@ -43,6 +45,18 @@ namespace BadmintonPro
         public void ExitHawkEye()
         {
             _hawkEyeActive = false;
+        }
+
+        public void EnterPointReplay(Transform shuttleTarget)
+        {
+            _replayTarget = shuttleTarget;
+            _replayActive = true;
+        }
+
+        public void ExitPointReplay()
+        {
+            _replayActive = false;
+            _replayTarget = null;
         }
 
         private void LateUpdate()
@@ -75,6 +89,17 @@ namespace BadmintonPro
                 Vector3 desiredMenu = new Vector3(Mathf.Sin(t) * 6.2f + 1.2f, 4.9f + Mathf.Sin(t * 1.3f) * 0.6f, -10.8f - pull + Mathf.Cos(t) * 1.5f);
                 transform.position = Vector3.Lerp(transform.position, desiredMenu, 3.5f * dt);
                 transform.LookAt(new Vector3(-0.3f, 1.05f, 0.2f));
+                return;
+            }
+
+            if (_replayActive && _replayTarget != null)
+            {
+                if (_cam != null) _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 40f, 5f * dt);
+                Vector3 sp = _replayTarget.position;
+                float sideX = sp.x >= 0f ? -4.8f : 4.8f;
+                Vector3 camGoal = new Vector3(sideX, 2.35f, Mathf.Clamp(sp.z - 2.4f, -7.8f, 5.5f));
+                transform.position = Vector3.Lerp(transform.position, camGoal, 5f * dt);
+                transform.LookAt(new Vector3(sp.x * 0.65f, Mathf.Max(0.45f, sp.y * 0.72f), sp.z * 0.85f));
                 return;
             }
 

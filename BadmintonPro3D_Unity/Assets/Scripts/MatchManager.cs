@@ -40,8 +40,23 @@ namespace BadmintonPro
         public int TrainingHits { get; private set; }
         public int TrainingAttempts { get; private set; }
         public bool IsMenuDemo { get; private set; }
+        public bool PointReplayEnabled { get; private set; } = true;
+        public bool IsReplayActive { get; private set; }
         private float _demoServeTimer;
         public event System.Action<bool> OnPauseChanged;
+        public event System.Action<bool> OnReplayStateChanged;
+
+        private struct ReplayFrame
+        {
+            public Vector3 sPos;
+            public Quaternion sRot;
+            public Vector3 pPos;
+            public Vector3 oPos;
+        }
+        private readonly System.Collections.Generic.List<ReplayFrame> _replayFrames = new System.Collections.Generic.List<ReplayFrame>(80);
+        private float _replaySampleAccum;
+        private float _replayPlayIdx;
+        private Vector3 _savedPPos, _savedOPos, _savedSPos;
 
         public BadmintonPlayerController HumanPlayer { get; private set; }
         public BadmintonPlayerController PrimaryOpponent { get; private set; }
@@ -107,8 +122,17 @@ namespace BadmintonPro
             if (HitShockwave != null) HitShockwave.gameObject.SetActive(false);
 
             _footworkAssist = PlayerPrefs.GetFloat("FootworkAssistV3", 0f);
+            PointReplayEnabled = PlayerPrefs.GetInt("PointReplayEnabled", 1) == 1;
             ArenaThemeIndex = PlayerPrefs.GetInt("ArenaTheme", 4);
             ApplyArenaTheme(ArenaThemeIndex);
+        }
+
+        public bool TogglePointReplay()
+        {
+            PointReplayEnabled = !PointReplayEnabled;
+            PlayerPrefs.SetInt("PointReplayEnabled", PointReplayEnabled ? 1 : 0);
+            PlayerPrefs.Save();
+            return PointReplayEnabled;
         }
 
         private void HandleNetCordResult(bool luckyRollOver)
@@ -391,8 +415,13 @@ namespace BadmintonPro
         {
             if (IsMatchOver) return;
             IsRallyActive = false;
+            IsReplayActive = false;
+            _replayFrames.Clear();
+            OnReplayStateChanged?.Invoke(false);
+            CamCtrl?.ExitPointReplay();
             CanChallengeLastCall = false;
             if (ImpactMarker != null) ImpactMarker.gameObject.SetActive(false);
+            if (AimReticle != null && CurrentMode != GameMode.TrainingDrill) AimReticle.gameObject.SetActive(true);
             CamCtrl?.ExitHawkEye();
 
             bool doubles = CurrentMode == GameMode.QuickMatchDoubles;
@@ -495,6 +524,55 @@ namespace BadmintonPro
                 return;
             }
             if (IsPaused) return;
+
+            // Play back automatic 0.42x Slow-Mo Point-Winner Broadcast Replay!
+            if (IsReplayActive)
+            {
+                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
+                {
+                    SkipPointReplay();
+                    return;
+                }
+                float rdt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
+                _replayPlayIdx += rdt * 30f * 0.42f;
+                int idx = Mathf.FloorToInt(_replayPlayIdx);
+                if (idx >= _replayFrames.Count - 1)
+                {
+                    SkipPointReplay();
+                }
+                else
+                {
+                    var f0 = _replayFrames[idx];
+                    var f1 = _replayFrames[idx + 1];
+                    float a = _replayPlayIdx - idx;
+                    if (Shuttle != null)
+                    {
+                        Shuttle.transform.position = Vector3.Lerp(f0.sPos, f1.sPos, a);
+                        Shuttle.transform.rotation = Quaternion.Slerp(f0.sRot, f1.sRot, a);
+                    }
+                    if (HumanPlayer != null) HumanPlayer.transform.position = Vector3.Lerp(f0.pPos, f1.pPos, a);
+                    if (PrimaryOpponent != null) PrimaryOpponent.transform.position = Vector3.Lerp(f0.oPos, f1.oPos, a);
+                }
+                return;
+            }
+
+            // Record lightweight 30Hz ring-buffer during rally for automatic Point Replay!
+            if (IsRallyActive && CurrentMode != GameMode.TrainingDrill && Shuttle != null && PrimaryOpponent != null)
+            {
+                _replaySampleAccum += Time.deltaTime;
+                if (_replaySampleAccum >= 0.032f)
+                {
+                    _replaySampleAccum = 0f;
+                    _replayFrames.Add(new ReplayFrame
+                    {
+                        sPos = Shuttle.transform.position,
+                        sRot = Shuttle.transform.rotation,
+                        pPos = HumanPlayer.transform.position,
+                        oPos = PrimaryOpponent.transform.position
+                    });
+                    if (_replayFrames.Count > 78) _replayFrames.RemoveAt(0);
+                }
+            }
 
             // Combine Mobile Joystick + Keyboard WASD/Arrows
             Vector2 kb = Vector2.zero;
@@ -776,13 +854,25 @@ namespace BadmintonPro
             if (!IsPaused) Time.timeScale = 1f;
         }
 
-        public void RequestShuttleChange()
+        public void RequestShuttleChange(bool allowDuringPause = false)
         {
-            if (IsRallyActive) return;
+            if (IsRallyActive && !allowDuringPause) return;
             Shuttle.ResetShuttleCondition();
             AudioManager.Instance?.PlayUIClick();
-            OnBannerMessage?.Invoke("ĐÃ ĐỔI CẦU MỚI (100%)", new Color(0.3f, 1f, 0.6f));
+            OnBannerMessage?.Invoke("ĐÃ ĐỔI CẦU LÔNG VŨ MỚI • ĐỘ CHUẨN 100%!", new Color(0.3f, 1f, 0.6f));
             OnScoreUpdated?.Invoke();
+        }
+
+        public void SkipPointReplay()
+        {
+            if (!IsReplayActive) return;
+            IsReplayActive = false;
+            OnReplayStateChanged?.Invoke(false);
+            CamCtrl?.ExitPointReplay();
+            if (HumanPlayer != null) HumanPlayer.transform.position = _savedPPos;
+            if (PrimaryOpponent != null) PrimaryOpponent.transform.position = _savedOPos;
+            if (Shuttle != null) Shuttle.transform.position = _savedSPos;
+            if (!IsMatchOver && !IsMenuDemo) PrepareServe();
         }
 
         public void TriggerHawkEyeChallenge()
@@ -1001,9 +1091,31 @@ namespace BadmintonPro
 
         private IEnumerator NextPointDelay()
         {
-            yield return new WaitForSeconds(CanChallengeLastCall ? 2.4f : 1.55f);
-            if (!IsMatchOver && (CamCtrl == null || !CanChallengeLastCall))
-                PrepareServe();
+            bool canReplay = PointReplayEnabled && !IsMenuDemo && CurrentMode != GameMode.TrainingDrill && _replayFrames.Count >= 16;
+            if (canReplay)
+            {
+                yield return new WaitForSeconds(CanChallengeLastCall ? 1.65f : 0.80f);
+                if (!IsMatchOver && !IsRallyActive && !IsMenuDemo && (CamCtrl == null || !CanChallengeLastCall))
+                {
+                    CanChallengeLastCall = false;
+                    IsReplayActive = true;
+                    _replayPlayIdx = Mathf.Max(0, _replayFrames.Count - 46);
+                    _savedPPos = HumanPlayer != null ? HumanPlayer.transform.position : Vector3.zero;
+                    _savedOPos = PrimaryOpponent != null ? PrimaryOpponent.transform.position : Vector3.zero;
+                    _savedSPos = Shuttle != null ? Shuttle.transform.position : Vector3.zero;
+                    if (AimReticle != null) AimReticle.gameObject.SetActive(false);
+                    if (LandingRingOuter != null) LandingRingOuter.gameObject.SetActive(false);
+                    if (LandingRingInner != null) LandingRingInner.gameObject.SetActive(false);
+                    CamCtrl?.EnterPointReplay(Shuttle != null ? Shuttle.transform : null);
+                    OnReplayStateChanged?.Invoke(true);
+                }
+            }
+            else
+            {
+                yield return new WaitForSeconds(CanChallengeLastCall ? 2.4f : 1.55f);
+                if (!IsMatchOver && (CamCtrl == null || !CanChallengeLastCall))
+                    PrepareServe();
+            }
         }
     }
 }

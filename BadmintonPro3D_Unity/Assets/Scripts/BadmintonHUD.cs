@@ -36,6 +36,8 @@ namespace BadmintonPro
         private Text _scorePlayerTxt, _scoreOppTxt, _setsTxt, _shuttleCondTxt, _bannerTxt, _smashSpeedTxt;
         private Image _staminaFill, _shuttleBarFill, _timingRing;
         private Button _challengeBtn, _changeShuttleBtn, _assistHudBtn;
+        private GameObject _replayBannerObj;
+        private Text _settingsReplayTxt, _pauseReplayTxt;
         private Text _endTitleTxt, _endDetailTxt;
         private Text _coinsTxt, _rankTxt;
         private Text _shopSpeedTxt, _shopSmashTxt, _shopStaminaTxt, _shopControlTxt;
@@ -81,8 +83,10 @@ namespace BadmintonPro
                 Match.OnBannerMessage += ShowBanner;
                 Match.OnMatchEnded += ShowMatchEnd;
                 Match.OnSmashSpeedRecorded += ShowSmashSpeed;
-                Match.OnPauseChanged += paused => { if (_pausePanel != null) _pausePanel.SetActive(paused); };
+                Match.OnPauseChanged += paused => { if (_pausePanel != null) _pausePanel.SetActive(paused); RefreshReplayToggleTexts(); };
+                Match.OnReplayStateChanged += active => { if (_replayBannerObj != null) _replayBannerObj.SetActive(active); };
             }
+            RefreshReplayToggleTexts();
             ShowMenu();
         }
 
@@ -106,9 +110,13 @@ namespace BadmintonPro
 
                 if (Match.Shuttle != null)
                 {
-                    float wRatio = Match.Shuttle.ShuttleWear / 100f;
+                    float wear = Match.Shuttle.ShuttleWear;
+                    float wRatio = wear / 100f;
                     _shuttleBarFill.fillAmount = wRatio;
-                    _shuttleCondTxt.text = $"{Mathf.RoundToInt(Match.Shuttle.ShuttleWear)}%";
+                    _shuttleBarFill.color = wear < 40f
+                        ? new Color(1f, 0.28f, 0.24f)
+                        : (wear < 65f ? new Color(1f, 0.76f, 0.18f) : new Color(0.32f, 0.88f, 1f));
+                    _shuttleCondTxt.text = wear < 65f ? $"{Mathf.RoundToInt(wear)}% NÁT" : $"{Mathf.RoundToInt(wear)}%";
 
                     // Timing ring pulses green when shuttle is within player's reach!
                     bool canHit = Match.IsRallyActive && Match.HumanPlayer.CanReachShuttle(Match.Shuttle.transform.position, 0.45f);
@@ -123,7 +131,17 @@ namespace BadmintonPro
                 if (_challengeBtn != null)
                     _challengeBtn.gameObject.SetActive(Match.CanChallengeLastCall && Match.PlayerChallengesLeft > 0);
                 if (_changeShuttleBtn != null)
-                    _changeShuttleBtn.gameObject.SetActive(!Match.IsRallyActive && Match.Shuttle != null && Match.Shuttle.ShuttleWear < 80f);
+                {
+                    bool showSwap = !Match.IsRallyActive && Match.Shuttle != null && Match.Shuttle.ShuttleWear < 78f;
+                    _changeShuttleBtn.gameObject.SetActive(showSwap);
+                    if (showSwap)
+                    {
+                        var img = _changeShuttleBtn.GetComponent<Image>();
+                        if (img != null) img.color = Match.Shuttle.ShuttleWear < 65f
+                            ? new Color(0.10f, 0.76f, 0.54f, 0.96f)
+                            : new Color(0.10f, 0.56f, 0.74f, 0.92f);
+                    }
+                }
             }
 
             if (_smashPopupTimer > 0f)
@@ -396,16 +414,21 @@ namespace BadmintonPro
             CreateText(_settingsPanel.transform, "CÀI ĐẶT GAME", 48, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(800, 70));
             CreateButton(_settingsPanel.transform, "< QUAY LẠI", new Color(0.35f, 0.2f, 0.2f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 65), ShowMenu, 26);
 
-            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BWF FULL / PURE ACTION / CAO)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(720, 82), () =>
+            CreateButton(_settingsPanel.transform, "ĐỔI GÓC CAMERA (BWF FULL / PURE ACTION / CAO)", new Color(0.15f, 0.45f, 0.65f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 155), new Vector2(740, 78), () =>
             {
                 if (CamCtrl != null)
                     CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
             }, 22);
-            CreateButton(_settingsPanel.transform, "ĐỔI SÂN GIẢI ĐẤU (SUPER 100 / 300 / 500 / 1000 / FINALS)", new Color(0.76f, 0.48f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 15), new Vector2(720, 82), () =>
+            CreateButton(_settingsPanel.transform, "ĐỔI SÂN GIẢI ĐẤU (SUPER 100 / 300 / 500 / 1000 / FINALS)", new Color(0.76f, 0.48f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 58), new Vector2(740, 78), () =>
             {
                 Match?.CycleArenaTheme();
             }, 21);
-            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.15f, 0.55f, 0.42f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(720, 82), () =>
+            _settingsReplayTxt = CreateButton(_settingsPanel.transform, "REPLAY PHA ĂN ĐIỂM: BẬT", new Color(0.12f, 0.62f, 0.46f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -38), new Vector2(740, 78), () =>
+            {
+                Match?.TogglePointReplay();
+                RefreshReplayToggleTexts();
+            }, 23).GetComponentInChildren<Text>();
+            CreateButton(_settingsPanel.transform, "HỖ TRỢ DI CHUYỂN (MOVE ASSIST): TẮT / VỪA / MẠNH", new Color(0.22f, 0.34f, 0.52f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -134), new Vector2(740, 78), () =>
             {
                 if (Match != null)
                 {
@@ -489,8 +512,19 @@ namespace BadmintonPro
                     RefreshAssistButton();
                 }
             }, 18);
-            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-420, -42), new Vector2(132, 48), () => Match?.RequestShuttleChange(), 20);
+            _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU MỚI", new Color(0.10f, 0.56f, 0.74f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-430, -42), new Vector2(158, 48), () => Match?.RequestShuttleChange(false), 19);
             _challengeBtn = CreateButton(_hudPanel.transform, "HAWK-EYE CHALLENGE", new Color(0.92f, 0.50f, 0.12f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(310, 68), () => Match?.TriggerHawkEyeChallenge(), 24);
+
+            // Point-Winner Broadcast Slow-Mo Replay Pill + Skip Button
+            _replayBannerObj = new GameObject("ReplayBanner");
+            _replayBannerObj.transform.SetParent(_hudPanel.transform, false);
+            var rbRt = _replayBannerObj.AddComponent<RectTransform>();
+            rbRt.anchorMin = new Vector2(0.5f, 0f); rbRt.anchorMax = new Vector2(0.5f, 0f);
+            rbRt.anchoredPosition = new Vector2(0, 74); rbRt.sizeDelta = new Vector2(580, 64);
+            _replayBannerObj.AddComponent<Image>().color = new Color(0.04f, 0.08f, 0.16f, 0.90f);
+            CreateText(_replayBannerObj.transform, "● REPLAY • PHA ĂN ĐIỂM", 22, new Color(1f, 0.42f, 0.36f), TextAnchor.MiddleLeft, new Vector2(0, 0), new Vector2(0.68f, 1), new Vector2(22, 0), Vector2.zero);
+            CreateButton(_replayBannerObj.transform, "BỎ QUA ▶", new Color(0.84f, 0.56f, 0.10f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-92, 0), new Vector2(160, 46), () => Match?.SkipPointReplay(), 20);
+            _replayBannerObj.SetActive(false);
 
             _bannerTxt = CreateText(_hudPanel.transform, "", 40, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(1450, 70));
             _bannerTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -607,15 +641,33 @@ namespace BadmintonPro
         private void BuildPausePanel()
         {
             _pausePanel = CreatePanel("PausePanel", new Color(0.03f, 0.06f, 0.12f, 0.86f));
-            CreateText(_pausePanel.transform, "TẠM DỪNG (PAUSED)", 58, new Color(1f, 0.84f, 0.30f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 210), new Vector2(820, 80));
-            CreateButton(_pausePanel.transform, "▶ TIẾP TỤC (ESC)", new Color(0.08f, 0.62f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 95), new Vector2(460, 78), () => Match?.SetPaused(false), 28);
-            CreateButton(_pausePanel.transform, "CHƠI LẠI TRẬN NÀY", new Color(0.14f, 0.48f, 0.80f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(460, 74), () => Match?.StartGame(Match.CurrentMode, Match.CurrentDifficulty, Match.CurrentTourIndex, Match.CurrentTraining), 26);
-            CreateButton(_pausePanel.transform, "ĐỔI GÓC CAMERA", new Color(0.22f, 0.30f, 0.44f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(460, 70), () =>
+            CreateText(_pausePanel.transform, "TẠM DỪNG (PAUSED)", 56, new Color(1f, 0.84f, 0.30f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 245), new Vector2(820, 76));
+            CreateButton(_pausePanel.transform, "▶ TIẾP TỤC (ESC)", new Color(0.08f, 0.62f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 145), new Vector2(490, 72), () => Match?.SetPaused(false), 26);
+            CreateButton(_pausePanel.transform, "ĐỔI CẦU MỚI (100% CHUẨN)", new Color(0.84f, 0.54f, 0.10f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 62), new Vector2(490, 68), () =>
+            {
+                Match?.RequestShuttleChange(true);
+                Match?.SetPaused(false);
+            }, 24);
+            _pauseReplayTxt = CreateButton(_pausePanel.transform, "REPLAY PHA ĂN ĐIỂM: BẬT", new Color(0.18f, 0.38f, 0.58f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -18), new Vector2(490, 66), () =>
+            {
+                Match?.TogglePointReplay();
+                RefreshReplayToggleTexts();
+            }, 23).GetComponentInChildren<Text>();
+            CreateButton(_pausePanel.transform, "CHƠI LẠI TRẬN NÀY", new Color(0.14f, 0.48f, 0.80f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -98), new Vector2(490, 66), () => Match?.StartGame(Match.CurrentMode, Match.CurrentDifficulty, Match.CurrentTourIndex, Match.CurrentTraining), 24);
+            CreateButton(_pausePanel.transform, "ĐỔI GÓC CAMERA", new Color(0.22f, 0.30f, 0.44f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -174), new Vector2(490, 62), () =>
             {
                 if (CamCtrl != null) CamCtrl.Preset = (CameraPreset)(((int)CamCtrl.Preset + 1) % 3);
-            }, 24);
-            CreateButton(_pausePanel.transform, "VỀ MENU CHÍNH", new Color(0.58f, 0.20f, 0.20f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -180), new Vector2(460, 72), ShowMenu, 26);
+            }, 22);
+            CreateButton(_pausePanel.transform, "VỀ MENU CHÍNH", new Color(0.58f, 0.20f, 0.20f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -248), new Vector2(490, 66), ShowMenu, 24);
             _pausePanel.SetActive(false);
+        }
+
+        private void RefreshReplayToggleTexts()
+        {
+            bool on = Match == null || Match.PointReplayEnabled;
+            string lbl = $"REPLAY PHA ĂN ĐIỂM: {(on ? "BẬT" : "TẮT")}";
+            if (_settingsReplayTxt != null) _settingsReplayTxt.text = lbl;
+            if (_pauseReplayTxt != null) _pauseReplayTxt.text = lbl;
         }
 
         private void BuildEndPanel()

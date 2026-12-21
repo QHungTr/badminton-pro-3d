@@ -67,10 +67,21 @@ namespace BadmintonPro
         private float _footOffsetY = 0.96f;
         private float _swingTrailTimer;
         private Transform _headBone;
+        private Transform _rightHandBone;
         private Transform _racketHolder;
         private Transform _racketInstance;
         private Quaternion _targetGripRot;
         private Vector3 _prevDir;
+
+        // Procedural Badminton Wrist Snap (24-34 deg in LateUpdate right at contact!)
+        private float _wristSnapTimer;
+        private float _wristSnapDeg;
+        private bool _wristSnapBackhand;
+
+        // Facial Expressions (BlendShapes: Auto-Blink every 3-4s + Focus brow + Mouth breath!)
+        private SkinnedMeshRenderer[] _faceRenderers;
+        private float _blinkCooldown = 2.5f;
+        private float _blinkPhase;
 
         // Anatomically calibrated RacketHolder bevel rotations for Mixamo bare-hand animations!
         private static readonly Quaternion GripReady    = Quaternion.Euler(-82f, 0f, 0f);
@@ -93,10 +104,85 @@ namespace BadmintonPro
             Stamina = Attributes.maxStamina;
             AttachRacketIfNeeded();
             EnsureHitboxTrigger();
+            PolishFaceAndAccessories();
             if (Anim != null && Anim.isHuman)
             {
                 _headBone = Anim.GetBoneTransform(HumanBodyBones.Head);
                 _rightShoulder = Anim.GetBoneTransform(HumanBodyBones.RightShoulder);
+                _rightHandBone = Anim.GetBoneTransform(HumanBodyBones.RightHand);
+            }
+        }
+
+        /// <summary>
+        /// Fixes waxy plastic faces (low Smoothness 0.28), attaches a Pro BWF Headband on the Head bone,
+        /// and caches BlendShape renderers for automatic blinking & focus/exertion expressions!
+        /// </summary>
+        private void PolishFaceAndAccessories()
+        {
+            _faceRenderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (var m in r.materials)
+                {
+                    if (m == null) continue;
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", Mathf.Min(m.GetFloat("_Smoothness"), 0.28f));
+                    if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", Mathf.Min(m.GetFloat("_Glossiness"), 0.28f));
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                }
+            }
+
+            if (Anim != null && Anim.isHuman)
+            {
+                Transform head = Anim.GetBoneTransform(HumanBodyBones.Head);
+                if (head != null && head.Find("ProHeadband") == null)
+                {
+                    float inv = 1f / Mathf.Max(0.001f, head.lossyScale.x);
+                    GameObject hb = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    hb.name = "ProHeadband";
+                    Destroy(hb.GetComponent<Collider>());
+                    hb.transform.SetParent(head, false);
+                    hb.transform.localPosition = new Vector3(0f, 0.115f * inv, 0.008f * inv);
+                    hb.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+                    hb.transform.localScale = new Vector3(0.205f * inv, 0.022f * inv, 0.225f * inv);
+                    var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    var mat = new Material(sh);
+                    mat.color = TeamSide < 0 ? new Color(0.85f, 0.14f, 0.14f) : new Color(0.06f, 0.65f, 0.92f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.18f);
+                    hb.GetComponent<Renderer>().sharedMaterial = mat;
+                }
+            }
+            _blinkCooldown = Random.Range(1.8f, 3.6f);
+        }
+
+        private void UpdateFacialExpressions(float dt, float moveRatio)
+        {
+            if (_faceRenderers == null || _faceRenderers.Length == 0) return;
+            _blinkCooldown -= dt;
+            if (_blinkCooldown <= 0f)
+            {
+                _blinkPhase += dt / 0.13f;
+                if (_blinkPhase >= 1f)
+                {
+                    _blinkPhase = 0f;
+                    _blinkCooldown = Random.Range(3.0f, 4.2f);
+                }
+            }
+            float blinkWeight = _blinkPhase > 0f ? Mathf.Sin(_blinkPhase * Mathf.PI) * 100f : 0f;
+            float focusWeight = IsSwinging ? 55f : 25f;
+            float breathWeight = (IsSwinging || StaminaRatio < 0.35f || moveRatio > 0.65f)
+                ? Mathf.Min(45f, 18f + Mathf.Abs(Mathf.Sin(Time.time * 8f)) * 22f) : 4f;
+
+            foreach (var smr in _faceRenderers)
+            {
+                if (smr == null || smr.sharedMesh == null || smr.sharedMesh.blendShapeCount == 0) continue;
+                int count = smr.sharedMesh.blendShapeCount;
+                for (int i = 0; i < count; i++)
+                {
+                    string n = smr.sharedMesh.GetBlendShapeName(i).ToLowerInvariant();
+                    if (n.Contains("blink")) smr.SetBlendShapeWeight(i, blinkWeight);
+                    else if (n.Contains("angry") || n.Contains("focus") || n.Contains("browdown")) smr.SetBlendShapeWeight(i, focusWeight);
+                    else if (n.Contains("mouthopen") || n.Contains("jawopen")) smr.SetBlendShapeWeight(i, breathWeight);
+                }
             }
         }
 
@@ -333,6 +419,8 @@ namespace BadmintonPro
                     Anim.SetLayerWeight(1, Mathf.Lerp(Anim.GetLayerWeight(1), targetW, 18f * dt));
                 }
             }
+
+            UpdateFacialExpressions(dt, moveRatio);
         }
 
         /// <summary>
@@ -388,6 +476,11 @@ namespace BadmintonPro
             Vector3 launchVel = Shuttle.SolveShotVelocity(launchPos, ps.target, ps.shot, ps.powerMul);
             Shuttle.Launch(launchPos, launchVel, TeamSide, ps.shot);
 
+            // Trigger authentic 24-34 deg procedural badminton wrist snap in LateUpdate right at contact!
+            _wristSnapTimer = 0.15f;
+            _wristSnapDeg = (ps.isJumpSmash || ps.shot == ShotType.Smash) ? 34f : (ps.shot == ShotType.Drive ? 28f : 22f);
+            _wristSnapBackhand = ps.isBackhand;
+
             if (RacketSwingTrail != null)
             {
                 RacketSwingTrail.Clear();
@@ -417,6 +510,16 @@ namespace BadmintonPro
                     p.y += corr;
                     transform.position = p;
                 }
+            }
+
+            // Procedural Badminton Wrist Snap (22-34 deg whip flick on RightHand after animation evaluation!)
+            if (_wristSnapTimer > 0f && _rightHandBone != null)
+            {
+                _wristSnapTimer = Mathf.Max(0f, _wristSnapTimer - Time.deltaTime);
+                float t = _wristSnapTimer / 0.15f;
+                float snap = Mathf.Sin(t * Mathf.PI) * _wristSnapDeg;
+                float sign = _wristSnapBackhand ? -1f : 1f;
+                _rightHandBone.localRotation *= Quaternion.Euler(snap * sign, snap * 0.35f * sign, snap * 0.25f * sign);
             }
 
             // Keep eyes/head smoothly tracking shuttlecock in flight!
@@ -462,13 +565,17 @@ namespace BadmintonPro
             if (TeamSide < 0 && sPos.z > 0.18f) return false;
             if (TeamSide > 0 && sPos.z < -0.18f) return false;
 
-            // EXACT CONTEXTUAL POSE SELECTION (Forehand vs Backhand + 3 Height Tiers: >1.8m, 0.8-1.8m, <0.8m):
+            // FIXED AUTHENTIC BADMINTON BACKHAND LOGIC (Around-the-Head Forehand vs True Backhand!):
+            // In Unity (+X = Right/Forehand, -X = Left/Backhand in character local space):
+            //   • Overhead / High shots (y > 1.75m or Smash): Around-the-head FOREHAND covers down to -0.42m!
+            //     True Backhand ONLY triggers when shuttle is deeply pushed to the left (< -0.42m)!
+            //   • Mid / Low shots (y <= 1.75m): Forehand covers center torso; Backhand triggers when < -0.16m!
             Vector3 localBallPos = transform.InverseTransformPoint(sPos);
-            bool isBackhand = localBallPos.x < 0f;
-            bool isHigh = localBallPos.y > 1.8f;
-            bool isMid = localBallPos.y >= 0.8f && localBallPos.y <= 1.8f;
-            bool isLow = localBallPos.y < 0.8f;
+            bool isHigh = localBallPos.y > 1.75f;
+            bool isLow = localBallPos.y < 0.82f;
             bool nearNet = Mathf.Abs(sPos.z) < 2.25f;
+            float bhThreshold = (isHigh || requestedShot == ShotType.Smash) ? -0.42f : -0.16f;
+            bool isBackhand = localBallPos.x < bhThreshold;
 
             float dist = new Vector2(sPos.x - transform.position.x, sPos.z - transform.position.z).magnitude;
             float balancePenalty = Mathf.Min(0.25f, Velocity.magnitude / 22f);
@@ -501,7 +608,7 @@ namespace BadmintonPro
             }
             else if (actualShot == ShotType.Smash)
             {
-                if (isJumpSmash && localBallPos.y >= 1.55f && localBallPos.x >= -0.35f && Stamina >= 18f)
+                if (isJumpSmash && localBallPos.y >= 1.55f && localBallPos.x >= -0.42f && Stamina >= 18f)
                 {
                     trigName = "TrigJumpSmash";
                     useFullBody = true;
@@ -568,11 +675,12 @@ namespace BadmintonPro
                 trigName = isLow ? (isBackhand ? "TrigBHNet" : "TrigLift") : (isBackhand ? "TrigBHDrive" : "TrigFHDrive");
             }
 
-            // Sweet-Spot timing scatter + Stamina exhaustion penalties (< 28% stamina weakens power down to 76% & widens scatter!)
+            // Sweet-Spot timing + Stamina fatigue + Worn Shuttlecock Accuracy Penalty (< 65% wear widens scatter!)
             float stamRatio = StaminaRatio;
             float staminaScatterPenalty = stamRatio < 0.28f ? 0.28f : 0f;
+            float wearScatterPenalty = (Shuttle != null && Shuttle.ShuttleWear < 65f) ? ((65f - Shuttle.ShuttleWear) / 65f) * 0.44f : 0f;
             float fatiguePowerMul = stamRatio < 0.28f ? Mathf.Lerp(0.76f, 1.0f, stamRatio / 0.28f) : 1.0f;
-            float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaScatterPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
+            float scatter = (0.09f + (1f - LastSweetSpot) * 0.34f + staminaScatterPenalty + wearScatterPenalty) / Mathf.Max(0.5f, Attributes.netPrecision);
             Vector3 aimedTarget = targetOnCourt + new Vector3(Random.Range(-scatter, scatter), 0f, Random.Range(-scatter * 0.8f, scatter * 0.8f));
 
             float bhMul = (isBackhand && actualShot == ShotType.Smash) ? 0.86f : 1.0f;
