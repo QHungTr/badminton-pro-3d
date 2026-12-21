@@ -17,6 +17,7 @@ namespace BadmintonPro
 
         private bool _isVN = true;
         private Font _font;
+        private Sprite _circleSprite;
         private Canvas _canvas;
 
         // Screens
@@ -46,7 +47,24 @@ namespace BadmintonPro
             _isVN = PlayerPrefs.GetInt("LangVN", 1) == 1;
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 28);
+            _circleSprite = CreateCircleSprite(128);
             BuildUI();
+        }
+
+        private static Sprite CreateCircleSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float c = (size - 1) * 0.5f;
+            float r = size * 0.48f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
+                    float a = Mathf.Clamp01((r - d) * 0.7f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
 
         private void Start()
@@ -348,8 +366,9 @@ namespace BadmintonPro
             _changeShuttleBtn = CreateButton(_hudPanel.transform, "ĐỔI CẦU", new Color(0.15f, 0.55f, 0.72f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-205, -120), new Vector2(140, 44), () => Match?.RequestShuttleChange(), 20);
             _challengeBtn = CreateButton(_hudPanel.transform, "CHALLENGE!", new Color(0.92f, 0.52f, 0.12f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(260, 72), () => Match?.TriggerHawkEyeChallenge(), 28);
 
-            _bannerTxt = CreateText(_hudPanel.transform, "", 42, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(950, 70));
-            _smashSpeedTxt = CreateText(_hudPanel.transform, "265 KM/H!", 52, new Color(1f, 0.45f, 0.1f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.68f), new Vector2(0.5f, 0.68f), Vector2.zero, new Vector2(400, 70));
+            _bannerTxt = CreateText(_hudPanel.transform, "", 40, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(1450, 70));
+            _bannerTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _smashSpeedTxt = CreateText(_hudPanel.transform, "265 KM/H!", 52, new Color(1f, 0.45f, 0.1f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.68f), new Vector2(0.5f, 0.68f), Vector2.zero, new Vector2(600, 70));
             _smashSpeedTxt.gameObject.SetActive(false);
 
             // Sweet-Spot Timing Ring around shuttle
@@ -358,6 +377,7 @@ namespace BadmintonPro
             var trRt = trObj.AddComponent<RectTransform>();
             trRt.sizeDelta = new Vector2(82, 82);
             _timingRing = trObj.AddComponent<Image>();
+            _timingRing.sprite = _circleSprite;
             _timingRing.color = new Color(0.2f, 1f, 0.5f, 0.42f);
             trObj.SetActive(false);
 
@@ -367,13 +387,17 @@ namespace BadmintonPro
             _joyBg = jBg.AddComponent<RectTransform>();
             _joyBg.anchorMin = new Vector2(0, 0); _joyBg.anchorMax = new Vector2(0, 0);
             _joyBg.anchoredPosition = new Vector2(210, 200); _joyBg.sizeDelta = new Vector2(240, 240);
-            jBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.16f);
+            var jBgImg = jBg.AddComponent<Image>();
+            jBgImg.sprite = _circleSprite;
+            jBgImg.color = new Color(1f, 1f, 1f, 0.16f);
 
             GameObject jKb = new GameObject("JoystickKnob");
             jKb.transform.SetParent(jBg.transform, false);
             _joyKnob = jKb.AddComponent<RectTransform>();
             _joyKnob.sizeDelta = new Vector2(96, 96);
-            jKb.AddComponent<Image>().color = new Color(0.25f, 0.95f, 0.78f, 0.75f);
+            var jKbImg = jKb.AddComponent<Image>();
+            jKbImg.sprite = _circleSprite;
+            jKbImg.color = new Color(0.25f, 0.95f, 0.78f, 0.75f);
 
             var trigger = jBg.AddComponent<EventTrigger>();
             AddTrigger(trigger, EventTriggerType.PointerDown, OnJoyDown);

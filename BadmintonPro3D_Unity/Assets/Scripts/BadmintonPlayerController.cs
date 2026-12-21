@@ -38,6 +38,7 @@ namespace BadmintonPro
         private float _verticalY;
         private float _verticalVel;
         private float _baseY;
+        private float _footOffsetY = 0.96f;
         private float _swingTrailTimer;
         private Transform _headBone;
         private Transform _racketInstance;
@@ -73,9 +74,10 @@ namespace BadmintonPro
 
             GameObject go = Instantiate(RacketPrefab, hand);
             go.name = "EquippedProRacket";
-            go.transform.localPosition = new Vector3(0.0f, 0.045f, 0.025f);
-            go.transform.localRotation = Quaternion.Euler(82f, 0f, 0f);
-            go.transform.localScale = Vector3.one;
+            float invScale = 1f / Mathf.Max(0.001f, hand.lossyScale.x);
+            go.transform.localScale = Vector3.one * invScale;
+            go.transform.localPosition = new Vector3(0.0f, 0.04f * invScale, 0.02f * invScale);
+            go.transform.localRotation = Quaternion.Euler(-82f, 0f, 0f);
             _racketInstance = go.transform;
 
             if (RacketSwingTrail == null)
@@ -181,7 +183,7 @@ namespace BadmintonPro
                     IsJumping = false;
                 }
             }
-            pos.y = _baseY + _verticalY;
+            pos.y = _footOffsetY + _verticalY;
             transform.position = pos;
 
             // Always face the net smoothly (slight lean toward movement)
@@ -213,6 +215,22 @@ namespace BadmintonPro
 
         private void LateUpdate()
         {
+            // Ground feet cleanly onto court floor y = 0 (+ jump height _verticalY)
+            if (Anim != null && Anim.isHuman)
+            {
+                Transform lf = Anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                Transform rf = Anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                if (lf != null && rf != null)
+                {
+                    float soleY = Mathf.Min(lf.position.y, rf.position.y) - 0.085f;
+                    float corr = _verticalY - soleY;
+                    _footOffsetY = Mathf.Clamp(_footOffsetY + corr, -0.2f, 1.4f);
+                    Vector3 p = transform.position;
+                    p.y += corr;
+                    transform.position = p;
+                }
+            }
+
             // Keep eyes/head smoothly tracking shuttlecock in flight!
             if (_headBone != null && Shuttle != null && Shuttle.IsInFlight)
             {

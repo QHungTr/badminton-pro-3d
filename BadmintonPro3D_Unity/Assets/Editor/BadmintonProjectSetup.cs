@@ -105,8 +105,9 @@ namespace BadmintonPro.Editor
                         clips[i].lockRootHeightY = true;
                         clips[i].lockRootPositionXZ = true;
                         clips[i].keepOriginalOrientation = true;
-                        clips[i].keepOriginalPositionXZ = true;
-                        clips[i].keepOriginalPositionY = true;
+                        clips[i].keepOriginalPositionXZ = false;
+                        clips[i].keepOriginalPositionY = false;
+                        clips[i].heightFromFeet = true; // Plant feet cleanly on court floor y = 0!
                     }
                     imp.clipAnimations = clips;
                 }
@@ -153,11 +154,18 @@ namespace BadmintonPro.Editor
                     {
                         m.shader = urpLit;
                         m.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/net_mesh.png");
-                        m.SetFloat("_Surface", 1f); // Transparent
                         m.SetFloat("_AlphaClip", 1f);
-                        m.SetFloat("_Cutoff", 0.25f);
-                        m.SetFloat("_Cull", 0f); // Double-sided
+                        m.EnableKeyword("_ALPHATEST_ON");
+                        m.SetFloat("_Cutoff", 0.2f);
+                        m.SetFloat("_Cull", 0f);
+                        m.SetOverrideTag("RenderType", "TransparentCutout");
                         m.renderQueue = 2450;
+                    }
+                    else if (m.name.Contains("NetTopTape"))
+                    {
+                        m.shader = urpLit;
+                        m.color = new Color(0.96f, 0.97f, 0.99f, 1f);
+                        m.SetFloat("_Cull", 0f);
                     }
                     else if (m.name.Contains("AdBoardLED"))
                     {
@@ -422,7 +430,7 @@ namespace BadmintonPro.Editor
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel35;
 
