@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=39';
-import { getLang, setLang, t } from './i18n.js?v=39';
+import { SocialMultiManager } from './multiplayer.js?v=40';
+import { getLang, setLang, t } from './i18n.js?v=40';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -385,18 +385,23 @@ const Save = {
   set racketTier(v) { localStorage.setItem('bp_rkt', Math.min(RACKET_TIERS.length - 1, v)); },
   get shoeTier() { return +(localStorage.getItem('bp_shoe') ?? 0); },
   set shoeTier(v) { localStorage.setItem('bp_shoe', Math.min(SHOE_TIERS.length - 1, v)); },
-  getStat(k) { return +(localStorage.getItem('bp_stat_' + k) ?? 1); },
-  setStat(k, v) { localStorage.setItem('bp_stat_' + k, Math.min(10, Math.max(1, v))); },
-  upgradeCost(lvl) { return 150 + lvl * 120; },
+  MAX_STAT: 99,
+  getStat(k) { return Math.min(99, Math.max(1, +(localStorage.getItem('bp_stat_' + k) ?? 1))); },
+  setStat(k, v) { localStorage.setItem('bp_stat_' + k, Math.min(99, Math.max(1, Math.round(v)))); },
+  upgradeCost(lvl) { return 80 + lvl * 25; },
   getAttributes() {
     const rt = RACKET_TIERS[this.racketTier];
     const st = SHOE_TIERS[this.shoeTier];
+    const spN = (this.getStat('speed') - 1) / 98;
+    const smN = (this.getStat('smash') - 1) / 98;
+    const ntN = (this.getStat('net') - 1) / 98;
+    const stN = (this.getStat('stamina') - 1) / 98;
     return {
-      moveSpeed: 4.45 + (this.getStat('speed') - 1) * 0.14 + st.speedBonus,
-      smashPower: 0.98 + (this.getStat('smash') - 1) * 0.038 + rt.powerBonus,
-      netPrecision: 0.98 + (this.getStat('net') - 1) * 0.05 + rt.precBonus,
-      staminaRecovery: st.stamRecBonus,
-      maxStamina: 100 + (this.getStat('stamina') - 1) * 10
+      moveSpeed: 4.45 + spN * 1.95 + st.speedBonus,
+      smashPower: 0.98 + smN * 0.44 + rt.powerBonus,
+      netPrecision: 0.98 + ntN * 0.52 + rt.precBonus,
+      staminaRecovery: st.stamRecBonus + stN * 0.35,
+      maxStamina: Math.round(100 + stN * 120)
     };
   }
 };
@@ -432,7 +437,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=39';
+    const V = '?v=40';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -2129,7 +2134,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=39';
+    const V = '?v=40';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -3127,13 +3132,16 @@ class BadmintonGame {
       const cost = Save.upgradeCost(lvl);
       const b = document.createElement('button');
       b.className = 'btn ' + cls;
-      b.innerHTML = `${label} (Lv.${lvl}/10)<small>${lvl >= 10 ? 'MAX' : `${en ? 'Upgrade' : 'Nâng cấp'}: ${cost} ${cUnit}`}</small>`;
+      b.innerHTML = `${label} (${lvl}/99)<small>${lvl >= 99 ? 'MAX (99/99)' : `${en ? 'Upgrade' : 'Nâng cấp'}: ${cost} ${cUnit}`}</small>`;
       b.onclick = () => {
-        if (lvl < 10 && Save.coins >= cost) {
+        if (lvl >= 99) return;
+        if (Save.coins >= cost) {
           Save.coins -= cost;
           Save.setStat(k, lvl + 1);
           this.sound.play('click');
           this.renderShop();
+        } else {
+          this.showToast(en ? `Need ${cost} Coins (you have ${Save.coins})` : `Cần ${cost} Xu (bạn đang có ${Save.coins} Xu)`);
         }
       };
       box.appendChild(b);

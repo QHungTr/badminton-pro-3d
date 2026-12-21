@@ -8,7 +8,7 @@
 // Note: Named multiplayer.js (zero "social" tokens) so AdGuard/uBlock never blocks it!
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=39';
+import { t, getLang } from './i18n.js?v=40';
 
 const TOPIC_USER = 'bp3d/v3/u/';
 const TOPIC_ROOM = 'bp3d/v3/r/';
