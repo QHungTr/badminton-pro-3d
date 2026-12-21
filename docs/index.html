@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=41" />
+  <link rel="stylesheet" href="style.css?v=42" />
   <script type="importmap">
     {
       "imports": {
@@ -222,19 +222,36 @@
     </div>
   </div>
 
-  <!-- PRO SHOP -->
+  <!-- PRO SHOP: 3 TABS (STATS 1-99 / REAL RACKETS / CUSTOM ATHLETE CREATOR) -->
   <div id="shop-screen" class="overlay modal-backdrop">
-    <div class="glass-card modal-box wide">
+    <div class="glass-card modal-box wide shop-modal-card">
       <div class="modal-head">
-        <h2>CỬA HÀNG TRANG BỊ & VĐV</h2>
+        <h2>CỬA HÀNG TRANG BỊ & TẠO VĐV</h2>
         <span class="stat-pill gold" id="shop-coins">XU: 500</span>
         <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
-      <div id="shop-stats" class="list-grid"></div>
-      <div class="athlete-row">
-        <button class="btn blue" id="btn-cycle-athlete">ĐỔI VĐV</button>
-        <button class="btn gold-btn" id="btn-upgrade-racket">NÂNG CẤP VỢT</button>
-        <button class="btn primary" id="btn-upgrade-shoes">NÂNG CẤP GIÀY</button>
+      <div class="shop-tabs">
+        <button class="shop-tab active" data-shop-tab="stats" id="tab-shop-stats">📊 CHỈ SỐ (1–99)</button>
+        <button class="shop-tab" data-shop-tab="rackets" id="tab-shop-rackets">🏸 CỬA HÀNG VỢT (8 MẪU)</button>
+        <button class="shop-tab" data-shop-tab="custom" id="tab-shop-custom">🎨 TẠO NHÂN VẬT</button>
+      </div>
+
+      <!-- TAB 1: STATS 1-99 & SHOES -->
+      <div id="shop-pane-stats" class="shop-pane active">
+        <div id="shop-stats" class="list-grid"></div>
+        <div class="athlete-row">
+          <button class="btn primary" id="btn-upgrade-shoes">NÂNG CẤP GIÀY</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: 8 REAL PRO RACKETS WITH STUDIO PHOTOS -->
+      <div id="shop-pane-rackets" class="shop-pane">
+        <div id="rackets-grid" class="rackets-grid"></div>
+      </div>
+
+      <!-- TAB 3: FULL CUSTOM ATHLETE CREATOR -->
+      <div id="shop-pane-custom" class="shop-pane">
+        <div id="custom-athlete-form" class="custom-ath-grid"></div>
       </div>
     </div>
   </div>
@@ -334,6 +351,7 @@
 
       <!-- Compact Right Utility Pills -->
       <div class="hud-utils">
+        <span class="util-btn ping-pill" id="hud-ping-badge" style="display:none;">PING: -- ms</span>
         <button class="util-btn accent" id="btn-change-shuttle" style="display:none;">🔄 ĐỔI CẦU MỚI</button>
         <button class="util-btn" id="btn-hud-assist" title="Hỗ trợ di chuyển (Move Assist)">ASSIST: OFF</button>
         <button class="util-btn" id="btn-hud-fs" title="Toàn màn hình">⛶</button>
@@ -454,6 +472,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=41"></script>
+  <script type="module" src="game.js?v=42"></script>
 </body>
 </html>

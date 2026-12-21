@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=41';
-import { getLang, setLang, t } from './i18n.js?v=41';
+import { SocialMultiManager } from './multiplayer.js?v=42';
+import { getLang, setLang, t } from './i18n.js?v=42';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -390,11 +390,38 @@ const ARENA_THEMES = [
 ];
 
 const RACKET_TIERS = [
-  { name: 'Club Carbon 77', cost: 0, powerBonus: 0.0, precBonus: 0.0 },
-  { name: 'AeroSpeed 90 Pro', cost: 450, powerBonus: 0.06, precBonus: 0.06 },
-  { name: 'Astrox 100ZZ Tour', cost: 1100, powerBonus: 0.13, precBonus: 0.12 },
-  { name: 'Dragon Gold BWF', cost: 2400, powerBonus: 0.22, precBonus: 0.18 }
+  { id: 'arcsaber7',    brand: 'YONEX',   name: 'Yonex Arcsaber 7 Play',       img: 'assets/rackets/arcsaber7.jpg',    cost: 0,    powerBonus: 0.00, precBonus: 0.04, frameHex: 0xd8dce3, accentHex: 0xfacc15, secHex: 0x334155, gripHex: 0xf1f5f9, stringHex: 0xffffff },
+  { id: 'windstorm72',  brand: 'LI-NING', name: 'Li-Ning Windstorm 72',        img: 'assets/rackets/windstorm72.jpg',  cost: 750,  powerBonus: 0.05, precBonus: 0.12, frameHex: 0xeaf0f6, accentHex: 0xf472b6, secHex: 0x38bdf8, gripHex: 0xf8fafc, stringHex: 0xffffff },
+  { id: 'ryuga2pro',    brand: 'VICTOR',  name: 'Victor Thruster Ryuga II Pro',img: 'assets/rackets/ryuga2pro.jpg',    cost: 1600, powerBonus: 0.16, precBonus: 0.10, frameHex: 0x161922, accentHex: 0xa855f7, secHex: 0x6b21a8, gripHex: 0x111318, stringHex: 0xe2e8f0 },
+  { id: 'auraspeed100x',brand: 'VICTOR',  name: 'Victor Auraspeed 100X Ultra', img: 'assets/rackets/auraspeed100x.jpg',cost: 2400, powerBonus: 0.17, precBonus: 0.19, frameHex: 0x115e59, accentHex: 0xd4af37, secHex: 0x0f766e, gripHex: 0x111318, stringHex: 0xf1f5f9 },
+  { id: 'nanoflare1000z',brand:'YONEX',   name: 'Yonex Nanoflare 1000Z',       img: 'assets/rackets/nanoflare1000z.jpg',cost: 3200, powerBonus: 0.22, precBonus: 0.17, frameHex: 0x14171f, accentHex: 0xffe600, secHex: 0xeab308, gripHex: 0x111318, stringHex: 0xfef08a },
+  { id: 'axforce100',   brand: 'LI-NING', name: 'Li-Ning Axforce 100',         img: 'assets/rackets/axforce100.jpg',   cost: 3900, powerBonus: 0.24, precBonus: 0.16, frameHex: 0x151923, accentHex: 0xd9a441, secHex: 0x1e293b, gripHex: 0x111318, stringHex: 0xf8fafc },
+  { id: 'astrox99pro',  brand: 'YONEX',   name: 'Yonex Astrox 99 Pro White Tiger', img: 'assets/rackets/astrox99pro.jpg', cost: 4600, powerBonus: 0.26, precBonus: 0.18, frameHex: 0xf1f5f9, accentHex: 0xd97706, secHex: 0x1e293b, gripHex: 0xf8fafc, stringHex: 0xffffff },
+  { id: 'astrox100zz',  brand: 'YONEX',   name: 'Yonex Astrox 100 ZZ Kurenai', img: 'assets/rackets/astrox100zz.jpg',  cost: 5500, powerBonus: 0.29, precBonus: 0.22, frameHex: 0x16213e, accentHex: 0xdc2626, secHex: 0x991b1b, gripHex: 0xf8fafc, stringHex: 0xffffff }
 ];
+
+const CUSTOM_FLAGS = ['🇻🇳', '🇯🇵', '🇮🇩', '🇩🇰', '🇲🇾', '🇰🇷', '🇨🇳', '🇹🇭', '🇺🇸'];
+const CUSTOM_JERSEYS = [
+  { name: 'Gốc', hex: null },
+  { name: 'Đỏ VN', hex: '#d92626' },
+  { name: 'Xanh Yonex', hex: '#1d6fe8' },
+  { name: 'Vàng Gold', hex: '#e8a416' },
+  { name: 'Ngọc Bích', hex: '#0d9488' },
+  { name: 'Đen Carbon', hex: '#1e2430' },
+  { name: 'Trắng Bạch Hổ', hex: '#e2e8f0' },
+  { name: 'Tím Ryuga', hex: '#7c3aed' },
+  { name: 'Cam Cháy', hex: '#ea580c' },
+  { name: 'Hồng Neon', hex: '#db2777' }
+];
+const CUSTOM_SKINS = [
+  { name: 'Mặc định', mul: [1.0, 1.0, 1.0] },
+  { name: 'Sáng',     mul: [1.10, 1.08, 1.06] },
+  { name: 'Châu Á',   mul: [1.02, 0.99, 0.94] },
+  { name: 'Rám nắng', mul: [0.90, 0.84, 0.78] },
+  { name: 'Nâu mật',  mul: [0.76, 0.68, 0.60] },
+  { name: 'Nâu đậm',  mul: [0.58, 0.50, 0.44] }
+];
+const CUSTOM_BANDS = ['#d92626', '#0ea5e9', '#ffd65a', '#10b981', '#ffffff', '#111827', '#a855f7', '#f97316'];
 
 const SHOE_TIERS = [
   { name: 'Court Grip 50', cost: 0, speedBonus: 0.0, stamRecBonus: 1.0 },
@@ -404,7 +431,7 @@ const SHOE_TIERS = [
 ];
 
 const ATHLETE_KEYS = ['Athlete_Male_Red', 'Athlete_Male_Blue', 'Athlete_Female_Gold', 'Athlete_Female_Teal'];
-const ATHLETE_NAMES = ['Minh Quân (Đỏ VN)', 'Alex (Xanh Pro)', 'Linh Chi (Vàng)', 'Hana (Ngọc)'];
+const ATHLETE_NAMES = ['Nam Á (Đỏ)', 'Nam Pro (Xanh)', 'Nữ Tóc Búi', 'Nữ Tóc Ngọc'];
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -414,10 +441,39 @@ const Save = {
   get worldRank() { return Math.max(1, 150 - Math.floor(this.rankPts / 55)); },
   get unlockedTour() { return +(localStorage.getItem('bp_tour') ?? 0); },
   set unlockedTour(v) { localStorage.setItem('bp_tour', Math.min(TOURNAMENTS.length - 1, v)); },
-  get athleteIdx() { return +(localStorage.getItem('bp_ath') ?? 0); },
-  set athleteIdx(v) { localStorage.setItem('bp_ath', v % 4); },
-  get racketTier() { return +(localStorage.getItem('bp_rkt') ?? 0); },
-  set racketTier(v) { localStorage.setItem('bp_rkt', Math.min(RACKET_TIERS.length - 1, v)); },
+  get athleteIdx() { return +(localStorage.getItem('bp_ath') ?? 0) % 4; },
+  set athleteIdx(v) { localStorage.setItem('bp_ath', ((v % 4) + 4) % 4); },
+  get racketTier() { return Math.min(RACKET_TIERS.length - 1, Math.max(0, +(localStorage.getItem('bp_rkt') ?? 0))); },
+  set racketTier(v) { localStorage.setItem('bp_rkt', Math.min(RACKET_TIERS.length - 1, Math.max(0, v))); },
+  get ownedRackets() {
+    try {
+      const arr = JSON.parse(localStorage.getItem('bp_owned_rkts') || '[0]');
+      const s = new Set([0, this.racketTier, ...(Array.isArray(arr) ? arr : [])]);
+      return [...s].filter(i => i >= 0 && i < RACKET_TIERS.length);
+    } catch { return [0]; }
+  },
+  addOwnedRacket(idx) {
+    const s = new Set(this.ownedRackets);
+    s.add(idx);
+    localStorage.setItem('bp_owned_rkts', JSON.stringify([...s]));
+  },
+  get customAthlete() {
+    const def = {
+      name: '', flag: '🇻🇳', baseIdx: this.athleteIdx, heightCm: 178, build: 1.0,
+      jerseyHex: null, skinIdx: 0, headband: true, headbandHex: '#d92626',
+      glasses: false, wristbands: false, armSleeve: false, kneeBrace: false
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem('bp_custom_ath') || 'null');
+      return saved ? { ...def, ...saved } : def;
+    } catch { return def; }
+  },
+  setCustomAthlete(patch) {
+    const next = { ...this.customAthlete, ...patch };
+    if (typeof next.baseIdx === 'number') this.athleteIdx = next.baseIdx;
+    localStorage.setItem('bp_custom_ath', JSON.stringify(next));
+    return next;
+  },
   get shoeTier() { return +(localStorage.getItem('bp_shoe') ?? 0); },
   set shoeTier(v) { localStorage.setItem('bp_shoe', Math.min(SHOE_TIERS.length - 1, v)); },
   MAX_STAT: 99,
@@ -472,7 +528,7 @@ class SoundBank {
     } catch (e) { console.warn('Audio init deferred:', e); }
   }
   async loadAll() {
-    const V = '?v=41';
+    const V = '?v=42';
     const files = {
       jumpsmash: 'assets/audio/sfx_jumpsmash.wav' + V,
       jumpsmash_2: 'assets/audio/sfx_jumpsmash_2.wav' + V,
@@ -1108,6 +1164,7 @@ class AthleteActor {
         this.leftPinchNode.position.set(-2.6, 13.0, 3.8);
         b.add(this.leftPinchNode);
       }
+      else if (b.name === 'RightLeg') this.rightLegBone = b;
       else if (b.name === 'Spine1') this.spine1Bone = b;
       else if (b.name === 'Head') {
         headBone = b;
@@ -1146,8 +1203,15 @@ class AthleteActor {
       }
     });
 
-    // Pro BWF Athlete Headband + Sport Visor/Eyewear on Head bone (eliminates stiff free-model forehead/eye look!)
+    // Pro BWF Athlete Headband + Sport Visor/Eyewear + Wristbands + Compression Sleeve + Knee Brace!
+    this.headbandGroup = null;
+    this.headbandMat = null;
+    this.glassesGroup = null;
+    this.wristbandMeshes = [];
+    this.armSleeveMesh = null;
+    this.kneeBraceMesh = null;
     if (headBone) {
+      const hbGrp = new THREE.Group();
       const bandColor = teamSide < 0 ? 0xd92626 : 0x0ea5e9;
       const bandGeo = new THREE.TorusGeometry(9.6, 1.55, 8, 22);
       const bandMat = new THREE.MeshStandardMaterial({ color: bandColor, roughness: 0.85, metalness: 0.0 });
@@ -1156,15 +1220,60 @@ class AthleteActor {
       headband.position.set(0, 11.2, 0.8);
       headband.rotation.x = Math.PI / 2 - 0.14;
       headband.scale.set(0.96, 1.08, 1.25);
-      headBone.add(headband);
-
-      // Sleek gold/white center emblem on headband
+      hbGrp.add(headband);
       const crest = new THREE.Mesh(
         new THREE.BoxGeometry(3.2, 1.6, 1.2),
         new THREE.MeshStandardMaterial({ color: 0xffd65a, roughness: 0.4, metalness: 0.25 })
       );
       crest.position.set(0, 11.4, 10.6);
-      headBone.add(crest);
+      hbGrp.add(crest);
+      headBone.add(hbGrp);
+      this.headbandGroup = hbGrp;
+      this.headbandMat = bandMat;
+
+      const glGrp = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3, metalness: 0.4 });
+      const lensMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.65, transparent: true, opacity: 0.82 });
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(14.5, 3.6, 2.2), lensMat);
+      visor.position.set(0, 6.2, 9.6);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.0, 1.5), frameMat);
+      bridge.position.set(0, 7.6, 9.8);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 10.5), frameMat);
+      armL.position.set(7.4, 6.8, 4.8);
+      const armR = armL.clone(); armR.position.x = -7.4;
+      glGrp.add(visor, bridge, armL, armR);
+      glGrp.visible = false;
+      headBone.add(glGrp);
+      this.glassesGroup = glGrp;
+    }
+    const accMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85, metalness: 0.0 });
+    [this.leftHandBone, this.rightHandBone].forEach(hb => {
+      if (!hb) return;
+      const wb = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5.2, 12), accMat);
+      wb.position.set(0, -1.5, 0);
+      wb.visible = false;
+      hb.add(wb);
+      this.wristbandMeshes.push(wb);
+    });
+    if (this.rightForeArmBone) {
+      const sl = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.1, 3.3, 21.0, 12),
+        new THREE.MeshStandardMaterial({ color: 0x182032, roughness: 0.88, metalness: 0.0 })
+      );
+      sl.position.set(0, 11.5, 0);
+      sl.visible = false;
+      this.rightForeArmBone.add(sl);
+      this.armSleeveMesh = sl;
+    }
+    if (this.rightLegBone) {
+      const kb = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.3, 5.9, 12.5, 14),
+        new THREE.MeshStandardMaterial({ color: 0x161d2e, roughness: 0.85, metalness: 0.0 })
+      );
+      kb.position.set(0, 3.0, 0);
+      kb.visible = false;
+      this.rightLegBone.add(kb);
+      this.kneeBraceMesh = kb;
     }
 
     // Natural Facial Expression & Auto-Blink state (3-4s blinks + Focus brow + Mouth breath!)
@@ -1351,6 +1460,101 @@ class AthleteActor {
     this.isFrontDoubles = false;
     this.partner = null;
     this.primaryOpp = null;
+    this.netTargetPos = null;
+    this.netTargetRotY = null;
+  }
+
+  applyRacketVisual(spec) {
+    if (!this.racketMesh || !spec) return;
+    this.racketMesh.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      o.material = o.material.clone();
+      const mn = (o.material.name || '').toLowerCase();
+      if (mn.includes('stringbed')) {
+        o.material.color.setHex(spec.stringHex || 0xffffff);
+        o.material.emissive = new THREE.Color(0x35f5c6);
+        o.material.emissiveIntensity = 0.0;
+        this.stringBedMat = o.material;
+      } else if (mn.includes('grip')) {
+        o.material.color.setHex(spec.gripHex || 0x111318);
+      } else if (mn.includes('gold')) {
+        o.material.color.setHex(spec.accentHex || 0xffd65a);
+      } else if (mn.includes('crimson')) {
+        o.material.color.setHex(spec.secHex || 0xdc2626);
+      } else {
+        o.material.color.setHex(spec.frameHex || 0x151923);
+      }
+      o.material.needsUpdate = true;
+    });
+  }
+
+  applyCustomAppearance(custom) {
+    if (!custom) return;
+    const hScale = THREE.MathUtils.clamp((custom.heightCm || 178) / 178, 0.90, 1.12);
+    const bScale = THREE.MathUtils.clamp(custom.build || 1.0, 0.88, 1.14) * hScale;
+    this.root.scale.set(bScale, hScale, bScale);
+
+    if (this.headbandGroup) this.headbandGroup.visible = custom.headband !== false;
+    if (this.headbandMat && custom.headbandHex) this.headbandMat.color.set(custom.headbandHex);
+    if (this.glassesGroup) this.glassesGroup.visible = !!custom.glasses;
+    this.wristbandMeshes.forEach(w => { w.visible = !!custom.wristbands; });
+    if (this.armSleeveMesh) this.armSleeveMesh.visible = !!custom.armSleeve;
+    if (this.kneeBraceMesh) this.kneeBraceMesh.visible = !!custom.kneeBrace;
+
+    const wantJersey = !!custom.jerseyHex;
+    const skinPreset = CUSTOM_SKINS[custom.skinIdx || 0] || CUSTOM_SKINS[0];
+    const wantSkin = (custom.skinIdx || 0) !== 0;
+    if (!wantJersey && !wantSkin) return;
+    const jCol = wantJersey ? new THREE.Color(custom.jerseyHex) : null;
+
+    this.root.traverse(o => {
+      if (!o.isMesh || !o.material || !o.material.map || !o.material.map.image) return;
+      const img = o.material.map.image;
+      if (!img || !img.width || !img.height) return;
+      try {
+        const w = Math.min(512, img.width), h = Math.min(512, img.height);
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const idata = ctx.getImageData(0, 0, w, h);
+        const d = idata.data;
+        const jr = jCol ? jCol.r : 1, jg = jCol ? jCol.g : 1, jb = jCol ? jCol.b : 1;
+        const [sr, sg, sb] = skinPreset.mul;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const diff = mx - mn;
+          const sat = mx > 0.001 ? diff / mx : 0;
+          let hue = 0;
+          if (diff > 0.001) {
+            if (mx === r) hue = ((g - b) / diff + (g < b ? 6 : 0)) * 60;
+            else if (mx === g) hue = ((b - r) / diff + 2) * 60;
+            else hue = ((r - g) / diff + 4) * 60;
+          }
+          const isSkinTone = (hue >= 10 && hue <= 38 && sat >= 0.14 && sat <= 0.48 && mx >= 0.42);
+          const isJersey = !isSkinTone && sat > 0.36 && mx > 0.22;
+          if (wantJersey && isJersey) {
+            const lum = Math.min(1.25, 0.28 + mx * 0.85);
+            d[i]     = Math.min(255, Math.round(jr * lum * 255));
+            d[i + 1] = Math.min(255, Math.round(jg * lum * 255));
+            d[i + 2] = Math.min(255, Math.round(jb * lum * 255));
+          } else if (wantSkin && isSkinTone) {
+            d[i]     = Math.min(255, Math.round(d[i] * sr));
+            d[i + 1] = Math.min(255, Math.round(d[i + 1] * sg));
+            d[i + 2] = Math.min(255, Math.round(d[i + 2] * sb));
+          }
+        }
+        ctx.putImageData(idata, 0, 0);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = o.material.map.flipY;
+        tex.needsUpdate = true;
+        o.material = o.material.clone();
+        o.material.map = tex;
+        o.material.needsUpdate = true;
+      } catch {}
+    });
   }
 
   playAnim(name, fade = 0.1, timeScale = 1.2) {
@@ -2173,7 +2377,7 @@ class BadmintonGame {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const V = '?v=41';
+    const V = '?v=42';
     const list = [
       ['arena', 'assets/BadmintonArena.glb' + V],
       ['racket', 'assets/ProRacket.glb' + V],
@@ -2654,27 +2858,28 @@ class BadmintonGame {
     $('btn-next-ko').onclick = () => { this.renderKnockout(); showOnly('knockout-screen'); };
     $('btn-end-menu').onclick = () => this.showMenu();
 
-    $('btn-cycle-athlete').onclick = () => {
-      Save.athleteIdx = (Save.athleteIdx + 1) % 4;
-      this.sound.play('click');
-      this.renderShop();
-    };
-    $('btn-upgrade-racket').onclick = () => {
-      const next = Save.racketTier + 1;
-      if (next < RACKET_TIERS.length && Save.coins >= RACKET_TIERS[next].cost) {
-        Save.coins -= RACKET_TIERS[next].cost;
-        Save.racketTier = next;
-        this.sound.play('win');
+    // Pro Shop 3-tab switcher (Stats 1-99 / Real Rackets / Custom Athlete Creator)
+    document.querySelectorAll('[data-shop-tab]').forEach(tabBtn => {
+      tabBtn.onclick = () => {
+        this.sound.play('click');
+        this.activeShopTab = tabBtn.dataset.shopTab;
+        document.querySelectorAll('[data-shop-tab]').forEach(b => b.classList.toggle('active', b === tabBtn));
+        document.querySelectorAll('.shop-pane').forEach(p => p.classList.remove('active'));
+        const pane = document.getElementById('shop-pane-' + this.activeShopTab);
+        if (pane) pane.classList.add('active');
         this.renderShop();
-      }
-    };
-    $('btn-upgrade-shoes').onclick = () => {
+      };
+    });
+    if ($('btn-upgrade-shoes')) $('btn-upgrade-shoes').onclick = () => {
       const next = Save.shoeTier + 1;
       if (next < SHOE_TIERS.length && Save.coins >= SHOE_TIERS[next].cost) {
         Save.coins -= SHOE_TIERS[next].cost;
         Save.shoeTier = next;
         this.sound.play('win');
         this.renderShop();
+      } else if (next < SHOE_TIERS.length) {
+        const en = this.lang === 'en';
+        this.showToast(en ? `Need ${SHOE_TIERS[next].cost} Coins!` : `Cần ${SHOE_TIERS[next].cost} Xu!`);
       }
     };
 
@@ -3005,7 +3210,10 @@ class BadmintonGame {
     setT('[data-train="DefenseSurvival"] .mc-title', 'trDef'); setT('[data-train="DefenseSurvival"] .mc-sub', 'trDefSub');
     setT('[data-train="BackhandMastery"] .mc-title', 'trBh'); setT('[data-train="BackhandMastery"] .mc-sub', 'trBhSub');
     setT('#shop-screen h2', 'shopHead');
-    setT('#btn-cycle-athlete', 'shopCycle'); setT('#btn-upgrade-racket', 'shopRacket'); setT('#btn-upgrade-shoes', 'shopShoes');
+    setT('#tab-shop-stats', 'shopTabStats');
+    setT('#tab-shop-rackets', 'shopTabRackets');
+    setT('#tab-shop-custom', 'shopTabCustom');
+    setT('#btn-upgrade-shoes', 'shopShoes');
 
     // Multiplayer / Friends modal
     setT('#mp-lobby-screen h2', 'socialHead');
@@ -3140,8 +3348,13 @@ class BadmintonGame {
     this.athletes = [];
 
     const demoAttrs = { moveSpeed: 4.5, smashPower: 1.05, netPrecision: 1.15, staminaRecovery: 1.15, maxStamina: 120 };
-    const a1 = new AthleteActor(this.assets['Athlete_Male_Red'], this.assets.racket.scene, -1, false, demoAttrs);
-    const a2 = new AthleteActor(this.assets['Athlete_Male_Blue'], this.assets.racket.scene, 1, false, demoAttrs);
+    const cust = Save.customAthlete;
+    const pKey = ATHLETE_KEYS[(cust.baseIdx ?? Save.athleteIdx) % 4];
+    const oppKey = pKey === 'Athlete_Male_Blue' ? 'Athlete_Male_Red' : 'Athlete_Male_Blue';
+    const a1 = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, false, demoAttrs);
+    a1.applyCustomAppearance(cust);
+    a1.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
+    const a2 = new AthleteActor(this.assets[oppKey], this.assets.racket.scene, 1, false, demoAttrs);
     a1.primaryOpp = a2;
     a2.primaryOpp = a1;
     a1.resetPos(-0.8, -3.5);
@@ -3168,7 +3381,10 @@ class BadmintonGame {
 
   showMenu() {
     this.isPaused = false;
+    this.isOnlineMatch = false;
     this.pendingImpacts = [];
+    const pb = document.getElementById('hud-ping-badge');
+    if (pb) pb.style.display = 'none';
     document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active'));
     document.getElementById('hud-screen').classList.remove('active');
     document.getElementById('menu-screen').classList.add('active');
@@ -3198,46 +3414,198 @@ class BadmintonGame {
     const en = (this.lang === 'en');
     const cUnit = en ? 'Coins' : 'Xu';
     document.getElementById('shop-coins').textContent = `${en ? 'COINS' : 'XU'}: ${Save.coins}`;
-    document.getElementById('btn-cycle-athlete').textContent = `${en ? 'ATHLETE' : 'ĐỔI VĐV'}: ${ATHLETE_NAMES[Save.athleteIdx]}`;
-    const rt = RACKET_TIERS[Save.racketTier];
-    const nextRt = RACKET_TIERS[Save.racketTier + 1];
-    document.getElementById('btn-upgrade-racket').textContent = nextRt
-      ? `${en ? 'RACKET' : 'VỢT'}: ${rt.name} → ${nextRt.name} (${nextRt.cost} ${cUnit})`
-      : `${en ? 'ULTIMATE RACKET' : 'VỢT TỐI THƯỢNG'}: ${rt.name} (MAX)`;
 
     const sh = SHOE_TIERS[Save.shoeTier];
     const nextSh = SHOE_TIERS[Save.shoeTier + 1];
-    document.getElementById('btn-upgrade-shoes').textContent = nextSh
-      ? `${en ? 'SHOES' : 'GIÀY'}: ${sh.name} → ${nextSh.name} (${nextSh.cost} ${cUnit})`
-      : `${en ? 'ULTIMATE SHOES' : 'GIÀY TỐI THƯỢNG'}: ${sh.name} (MAX)`;
+    const shoeBtn = document.getElementById('btn-upgrade-shoes');
+    if (shoeBtn) {
+      shoeBtn.textContent = nextSh
+        ? `${en ? 'SHOES' : 'GIÀY'}: ${sh.name} → ${nextSh.name} (${nextSh.cost} ${cUnit})`
+        : `${en ? 'ULTIMATE SHOES' : 'GIÀY TỐI THƯỢNG'}: ${sh.name} (MAX)`;
+    }
 
+    // TAB 1: RPG STATS (1 -> 99)
     const box = document.getElementById('shop-stats');
-    box.innerHTML = '';
-    const items = [
-      ['speed', en ? 'FOOTWORK SPEED' : 'TỐC ĐỘ CHẠY (SPEED)', 'blue'],
-      ['smash', en ? 'SMASH POWER' : 'LỰC ĐẬP CẦU (SMASH)', 'red'],
-      ['stamina', en ? 'STAMINA' : 'THỂ LỰC (STAMINA)', 'primary'],
-      ['net', en ? 'SHOT CONTROL' : 'ĐỘ CHUẨN XÁC (CONTROL)', 'orange']
-    ];
-    items.forEach(([k, label, cls]) => {
-      const lvl = Save.getStat(k);
-      const cost = Save.upgradeCost(lvl);
-      const b = document.createElement('button');
-      b.className = 'btn ' + cls;
-      b.innerHTML = `${label} (${lvl}/99)<small>${lvl >= 99 ? 'MAX (99/99)' : `${en ? 'Upgrade' : 'Nâng cấp'}: ${cost} ${cUnit}`}</small>`;
-      b.onclick = () => {
-        if (lvl >= 99) return;
-        if (Save.coins >= cost) {
-          Save.coins -= cost;
-          Save.setStat(k, lvl + 1);
-          this.sound.play('click');
-          this.renderShop();
-        } else {
-          this.showToast(en ? `Need ${cost} Coins (you have ${Save.coins})` : `Cần ${cost} Xu (bạn đang có ${Save.coins} Xu)`);
-        }
+    if (box) {
+      box.innerHTML = '';
+      const items = [
+        ['speed', en ? 'FOOTWORK SPEED' : 'TỐC ĐỘ CHẠY (SPEED)', 'blue'],
+        ['smash', en ? 'SMASH POWER' : 'LỰC ĐẬP CẦU (SMASH)', 'red'],
+        ['stamina', en ? 'STAMINA' : 'THỂ LỰC (STAMINA)', 'primary'],
+        ['net', en ? 'SHOT CONTROL' : 'ĐỘ CHUẨN XÁC (CONTROL)', 'orange']
+      ];
+      items.forEach(([k, label, cls]) => {
+        const lvl = Save.getStat(k);
+        const cost = Save.upgradeCost(lvl);
+        const b = document.createElement('button');
+        b.className = 'btn ' + cls;
+        b.innerHTML = `${label} (${lvl}/99)<small>${lvl >= 99 ? 'MAX (99/99)' : `${en ? 'Upgrade' : 'Nâng cấp'}: ${cost} ${cUnit}`}</small>`;
+        b.onclick = () => {
+          if (lvl >= 99) return;
+          if (Save.coins >= cost) {
+            Save.coins -= cost;
+            Save.setStat(k, lvl + 1);
+            this.sound.play('click');
+            this.renderShop();
+          } else {
+            this.showToast(en ? `Need ${cost} Coins (you have ${Save.coins})` : `Cần ${cost} Xu (bạn đang có ${Save.coins} Xu)`);
+          }
+        };
+        box.appendChild(b);
+      });
+    }
+
+    // TAB 2: 8 REAL PRO RACKETS WITH STUDIO PHOTOS & LIVE 3D COLORWAYS
+    const rGrid = document.getElementById('rackets-grid');
+    if (rGrid) {
+      const owned = new Set(Save.ownedRackets);
+      const eqIdx = Save.racketTier;
+      rGrid.innerHTML = '';
+      RACKET_TIERS.forEach((rk, idx) => {
+        const isOwned = owned.has(idx);
+        const isEq = (idx === eqIdx);
+        const card = document.createElement('div');
+        card.className = 'racket-card' + (isEq ? ' equipped' : (isOwned ? ' owned' : ''));
+        const pwrPct = Math.round(rk.powerBonus * 100);
+        const ctlPct = Math.round(rk.precBonus * 100);
+        const btnCls = isEq ? 'active' : (isOwned ? 'equip' : 'buy');
+        const btnTxt = isEq
+          ? (en ? '✓ EQUIPPED' : '✓ ĐANG TRANG BỊ')
+          : (isOwned ? (en ? 'EQUIP RACKET' : 'TRANG BỊ NGAY') : `${en ? 'BUY' : 'MUA'} • ${rk.cost} ${cUnit}`);
+        card.innerHTML = `
+          <div class="racket-thumb-wrap">
+            <img src="${rk.img}?v=42" alt="${rk.name}" />
+            <span class="racket-brand">${rk.brand}</span>
+          </div>
+          <div class="racket-name">${rk.name}</div>
+          <div class="racket-specs">
+            <span>${en ? 'Power' : 'Lực đập'}: <b>+${pwrPct}%</b></span>
+            <span>${en ? 'Control' : 'Kiểm soát'}: <b>+${ctlPct}%</b></span>
+          </div>
+          <button class="racket-act-btn ${btnCls}" data-rkt-idx="${idx}">${btnTxt}</button>
+        `;
+        const actBtn = card.querySelector('button');
+        actBtn.onclick = () => {
+          if (isEq) return;
+          if (isOwned) {
+            Save.racketTier = idx;
+            this.sound.play('click');
+            this.showToast(en ? `Equipped ${rk.name}!` : `Đã trang bị vợt ${rk.name}!`);
+            if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(rk);
+            this.renderShop();
+          } else if (Save.coins >= rk.cost) {
+            Save.coins -= rk.cost;
+            Save.addOwnedRacket(idx);
+            Save.racketTier = idx;
+            this.sound.play('win');
+            this.showToast(en ? `Purchased & equipped ${rk.name}!` : `🎉 Đã mua & trang bị ${rk.name}!`);
+            if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(rk);
+            this.renderShop();
+          } else {
+            this.showToast(en ? `Need ${rk.cost} Coins (you have ${Save.coins})` : `Cần ${rk.cost} Xu (bạn đang có ${Save.coins} Xu)`);
+          }
+        };
+        rGrid.appendChild(card);
+      });
+    }
+
+    // TAB 3: FULL CUSTOM ATHLETE CREATOR (Name, Flag, Base, Height, Build, Jersey, Skin, Headband, 5 3D Accessories!)
+    const cForm = document.getElementById('custom-athlete-form');
+    if (cForm) {
+      const c = Save.customAthlete;
+      const updateCustom = (patch, rebuildDemo = true) => {
+        Save.setCustomAthlete(patch);
+        this.sound.play('click');
+        if (rebuildDemo && this.isMenuDemo) this.startMenuExhibition();
+        this.renderShop();
       };
-      box.appendChild(b);
-    });
+      cForm.innerHTML = `
+        <div class="ca-section">
+          <div class="ca-lbl">${en ? 'ATHLETE NAME & FLAG' : 'TÊN VĐV & QUỐC KỲ'}</div>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="ca-name-inp" class="mp-input" maxlength="14" value="${(c.name || '').replace(/"/g, '&quot;')}" placeholder="${en ? 'Your pro name...' : 'Nhập tên VĐV của bạn...'}" />
+            <button class="btn-mini green" id="ca-save-name">${en ? 'SAVE' : 'LƯU'}</button>
+          </div>
+          <div class="chip-row" id="ca-flags">
+            ${CUSTOM_FLAGS.map(fl => `<button class="chip-btn ${c.flag === fl ? 'active' : ''}" data-flag="${fl}">${fl}</button>`).join('')}
+          </div>
+          <div class="ca-lbl" style="margin-top:4px;">${en ? 'BASE MODEL / GENDER' : 'DÁNG NGƯỜI GỐC (NAM / NỮ)'}</div>
+          <div class="chip-row" id="ca-bases">
+            ${ATHLETE_NAMES.map((nm, i) => `<button class="chip-btn ${(c.baseIdx ?? 0) === i ? 'active' : ''}" data-base="${i}">${nm}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="ca-section">
+          <div class="ca-lbl">${en ? 'BODY PROPORTIONS' : 'CHIỀU CAO & THỂ HÌNH'}</div>
+          <label class="mixer-row">
+            <span>${en ? 'Height' : 'Chiều cao'}</span>
+            <input type="range" id="ca-height" min="162" max="196" step="1" value="${c.heightCm || 178}" />
+            <b id="ca-height-val">${c.heightCm || 178}cm</b>
+          </label>
+          <label class="mixer-row">
+            <span>${en ? 'Build' : 'Thể hình'}</span>
+            <input type="range" id="ca-build" min="90" max="112" step="2" value="${Math.round((c.build || 1.0) * 100)}" />
+            <b id="ca-build-val">${Math.round((c.build || 1.0) * 100)}%</b>
+          </label>
+          <div class="ca-lbl" style="margin-top:2px;">${en ? 'SKIN TONE' : 'MÀU DA'}</div>
+          <div class="chip-row" id="ca-skins">
+            ${CUSTOM_SKINS.map((sk, i) => `<button class="chip-btn ${(c.skinIdx || 0) === i ? 'active' : ''}" data-skin="${i}">${sk.name}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="ca-section">
+          <div class="ca-lbl">${en ? 'CUSTOM JERSEY COLOR' : 'MÀU ÁO ĐẤU TÙY CHỈNH'}</div>
+          <div class="swatch-row" id="ca-jerseys">
+            ${CUSTOM_JERSEYS.map((j, i) => `<button class="swatch-btn ${c.jerseyHex === j.hex ? 'active' : ''}" data-jidx="${i}" title="${j.name}" style="background:${j.hex || 'linear-gradient(135deg,#d92626,#1d6fe8,#e8a416)'};"></button>`).join('')}
+          </div>
+          <div class="ca-lbl" style="margin-top:4px;">${en ? 'HEADBAND COLOR' : 'MÀU BĂNG TRÁN'}</div>
+          <div class="swatch-row" id="ca-bands">
+            ${CUSTOM_BANDS.map(hex => `<button class="swatch-btn ${c.headbandHex === hex ? 'active' : ''}" data-bhex="${hex}" style="background:${hex};"></button>`).join('')}
+          </div>
+        </div>
+
+        <div class="ca-section">
+          <div class="ca-lbl">${en ? '3D PRO ACCESSORIES' : 'PHỤ KIỆN 3D THI ĐẤU'}</div>
+          <div class="ca-toggle-grid">
+            <button class="chip-btn ${c.headband !== false ? 'active' : ''}" data-acc="headband">${c.headband !== false ? '✓ ' : ''}${en ? 'Headband' : 'Băng trán'}</button>
+            <button class="chip-btn ${c.glasses ? 'active' : ''}" data-acc="glasses">${c.glasses ? '✓ ' : ''}${en ? 'Sports Glasses' : 'Kính thể thao'}</button>
+            <button class="chip-btn ${c.wristbands ? 'active' : ''}" data-acc="wristbands">${c.wristbands ? '✓ ' : ''}${en ? 'Wristbands' : 'Băng cổ tay'}</button>
+            <button class="chip-btn ${c.armSleeve ? 'active' : ''}" data-acc="armSleeve">${c.armSleeve ? '✓ ' : ''}${en ? 'Arm Sleeve' : 'Ống tay bảo hộ'}</button>
+            <button class="chip-btn ${c.kneeBrace ? 'active' : ''}" data-acc="kneeBrace">${c.kneeBrace ? '✓ ' : ''}${en ? 'Knee Brace' : 'Băng gối'}</button>
+          </div>
+          <button class="btn primary small-btn" id="ca-apply-btn" style="margin-top:4px;">${en ? '✓ APPLY & PREVIEW ON COURT' : '✓ ÁP DỤNG & XEM TRÊN SÂN'}</button>
+        </div>
+      `;
+
+      cForm.querySelector('#ca-save-name').onclick = () => {
+        const val = cForm.querySelector('#ca-name-inp').value.trim().slice(0, 14);
+        updateCustom({ name: val }, false);
+        this.showToast(en ? `Athlete name saved: ${val || 'YOU'}` : `Đã lưu tên VĐV: ${val || 'BẠN'}`);
+      };
+      cForm.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => updateCustom({ flag: b.dataset.flag }, false));
+      cForm.querySelectorAll('[data-base]').forEach(b => b.onclick = () => updateCustom({ baseIdx: +b.dataset.base }, true));
+      cForm.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => updateCustom({ skinIdx: +b.dataset.skin }, true));
+      cForm.querySelectorAll('[data-jidx]').forEach(b => b.onclick = () => updateCustom({ jerseyHex: CUSTOM_JERSEYS[+b.dataset.jidx].hex }, true));
+      cForm.querySelectorAll('[data-bhex]').forEach(b => b.onclick = () => updateCustom({ headbandHex: b.dataset.bhex, headband: true }, true));
+      cForm.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => {
+        const key = b.dataset.acc;
+        const cur = key === 'headband' ? (c.headband !== false) : !!c[key];
+        updateCustom({ [key]: !cur }, true);
+      });
+      const hSl = cForm.querySelector('#ca-height'), hVl = cForm.querySelector('#ca-height-val');
+      hSl.oninput = () => { hVl.textContent = `${hSl.value}cm`; };
+      hSl.onchange = () => updateCustom({ heightCm: +hSl.value }, true);
+      const bSl = cForm.querySelector('#ca-build'), bVl = cForm.querySelector('#ca-build-val');
+      bSl.oninput = () => { bVl.textContent = `${bSl.value}%`; };
+      bSl.onchange = () => updateCustom({ build: (+bSl.value) / 100 }, true);
+      cForm.querySelector('#ca-apply-btn').onclick = () => {
+        const val = cForm.querySelector('#ca-name-inp').value.trim().slice(0, 14);
+        Save.setCustomAthlete({ name: val });
+        this.sound.play('win');
+        if (this.isMenuDemo) this.startMenuExhibition();
+        this.showToast(en ? '✓ Custom Athlete applied to 3D court!' : '✓ Đã áp dụng nhân vật tùy chỉnh lên sân 3D!');
+      };
+    }
   }
 
   startMatch(mode, diff, tourIdx) {
@@ -3265,7 +3633,8 @@ class BadmintonGame {
     this.athletes.forEach(a => this.scene.remove(a.root));
     this.athletes = [];
 
-    const pKey = ATHLETE_KEYS[Save.athleteIdx];
+    const cust = Save.customAthlete;
+    const pKey = ATHLETE_KEYS[(cust.baseIdx ?? Save.athleteIdx) % 4];
     const oppKey = mode === 'Career' ? TOURNAMENTS[tourIdx].model : (pKey === 'Athlete_Male_Blue' ? 'Athlete_Male_Red' : 'Athlete_Male_Blue');
     const doubles = mode === 'Doubles';
 
@@ -3280,6 +3649,8 @@ class BadmintonGame {
     };
 
     this.human = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, true, Save.getAttributes());
+    this.human.applyCustomAppearance(cust);
+    this.human.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
     this.opp1 = new AthleteActor(this.assets[oppKey], this.assets.racket.scene, 1, false, diffStats);
     this.athletes.push(this.human, this.opp1);
     this.scene.add(this.human.root, this.opp1.root);
@@ -3313,6 +3684,13 @@ class BadmintonGame {
     this.shuttleWear = 100;
     this.trainHits = 0; this.trainAttempts = 0;
 
+    const p1Lbl = document.querySelector('.bwf-team.p1 .team-code');
+    if (p1Lbl) {
+      const custN = Save.customAthlete;
+      p1Lbl.textContent = custN.name ? `${custN.flag || ''} ${custN.name.toUpperCase()}`.trim() : `${custN.flag || ''} ${t('you', this.lang)}`.trim();
+    }
+    const pingEl = document.getElementById('hud-ping-badge');
+    if (pingEl) pingEl.style.display = 'none';
     document.getElementById('label-opp').textContent = mode === 'Career'
       ? TOURNAMENTS[tourIdx].opp.toUpperCase()
       : (mode === 'Knockout' ? this.koBracket.opps[tourIdx].split(' ')[0].toUpperCase() : t('opp', this.lang));
@@ -3396,10 +3774,19 @@ class BadmintonGame {
     if (!this.isOnlineMatch || this.onlineIsHost || !snap) return;
     this.isRallyActive = !!snap.r;
     this.shuttleInFlight = !!snap.f;
-    this.shuttlePos.set(snap.sp[0], snap.sp[1], snap.sp[2]);
-    this.shuttleVel.set(snap.sv[0], snap.sv[1], snap.sv[2]);
-    this.shuttleObj.position.copy(this.shuttlePos);
-    if (snap.sc && (this.playerScore !== snap.sc[0] || this.oppScore !== snap.sc[1])) {
+    this.shuttleLastTeam = snap.lt ?? this.shuttleLastTeam;
+    const sp = snap.sp, sv = snap.sv;
+    if (sp && sv) {
+      this._tmpProj.set(sp[0], sp[1], sp[2]);
+      const err = this.shuttlePos.distanceTo(this._tmpProj);
+      if (snap.ev || !this.shuttleInFlight || err > 1.1) {
+        this.shuttlePos.copy(this._tmpProj);
+      } else {
+        this.shuttlePos.lerp(this._tmpProj, 0.42);
+      }
+      this.shuttleVel.set(sv[0], sv[1], sv[2]);
+    }
+    if (snap.sc && (this.playerScore !== snap.sc[0] || this.oppScore !== snap.sc[1] || this.servingTeam !== snap.sc[4])) {
       this.playerScore = snap.sc[0]; this.oppScore = snap.sc[1];
       this.playerSets = snap.sc[2]; this.oppSets = snap.sc[3];
       this.servingTeam = snap.sc[4];
@@ -3409,9 +3796,34 @@ class BadmintonGame {
       snap.a.forEach((st, i) => {
         const act = this.athletes[i];
         if (!act) return;
-        act.root.position.lerp(this._tmpProj.set(st[0], st[1], st[2]), 0.45);
-        act.root.rotation.y = THREE.MathUtils.lerp(act.root.rotation.y, st[3], 0.45);
+        if (!act.netTargetPos) act.netTargetPos = new THREE.Vector3(st[0], st[1], st[2]);
+        else act.netTargetPos.set(st[0], st[1], st[2]);
+        act.netTargetRotY = st[3];
+        // Snap immediately on first packet or huge teleport (new serve)
+        if (act.root.position.distanceTo(act.netTargetPos) > 2.2) {
+          act.root.position.copy(act.netTargetPos);
+          act.root.rotation.y = st[3];
+        }
       });
+    }
+    // Instant Hit Event sync (plays stroke animation, white air-whoosh, real SFX & BWF KM/H on Guest!)
+    if (snap.ev) {
+      const ev = snap.ev;
+      this.shuttleTrail.clear();
+      this.shuttleTrail.setShotStyle(ev.shot || 'Clear');
+      const hitter = this.athletes[ev.ai];
+      if (hitter && hitter !== this._getActorBySlot(this.onlineSlot)) {
+        const anim = ev.shot === 'JumpSmash' ? 'JumpSmash'
+          : (ev.shot === 'NetShot' || ev.shot === 'Drop' ? (ev.bh ? 'BackhandNetDrop' : 'ForehandNetDrop')
+          : (ev.shot === 'Drive' ? (ev.bh ? 'BackhandDrive' : 'ForehandDrive')
+          : (ev.bh ? 'BackhandClear' : 'ForehandOverhead')));
+        hitter.playStrokeAnim(anim, ev.shot === 'JumpSmash', 1.32, ev.bh ? 'backhand' : 'forehand');
+      }
+      this.sound.playHit(ev.shot || 'Clear', !!ev.bh, this.shuttlePos.x, 0.9, false, this.shuttlePos.z);
+      const spdVal = document.getElementById('bwf-speed-val');
+      const spdBox = document.getElementById('bwf-speed-box');
+      if (spdVal && ev.kmh) spdVal.textContent = `${ev.kmh}`;
+      if (spdBox && ev.kmh) spdBox.classList.toggle('hot', ev.kmh >= 260 || ev.shot === 'JumpSmash' || ev.shot === 'Smash');
     }
   }
 
@@ -3682,6 +4094,20 @@ class BadmintonGame {
         this.shakeDuration = this.shakeTimer;
         this.shakeAmp = shotType === 'JumpSmash' ? 0.095 : 0.065;
       }
+      // Push immediate zero-delay Hit Event snapshot to Guest players!
+      if (this.isOnlineMatch && this.onlineIsHost) {
+        const ai = Math.max(0, this.athletes.indexOf(hitter));
+        this.social.sendHostSnapshot({
+          r: this.isRallyActive ? 1 : 0,
+          f: this.shuttleInFlight ? 1 : 0,
+          lt: this.shuttleLastTeam,
+          sp: [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)],
+          sv: [+this.shuttleVel.x.toFixed(2), +this.shuttleVel.y.toFixed(2), +this.shuttleVel.z.toFixed(2)],
+          sc: [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam],
+          a: this.athletes.map(a => [+a.root.position.x.toFixed(2), +a.root.position.y.toFixed(2), +a.root.position.z.toFixed(2), +a.root.rotation.y.toFixed(2)]),
+          ev: { ai, shot: shotType, bh: isBackhand ? 1 : 0, kmh }
+        }, true);
+      }
     }
   }
 
@@ -3690,7 +4116,15 @@ class BadmintonGame {
     if (!this.human || this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive) return;
     if (this.isOnlineMatch && !this.onlineIsHost) {
       const stick = this.getScreenStick();
-      this.social.sendGuestInput(-stick.x, stick.y, { baseBtn, isDragUp, aimX: stick.x, powerResult });
+      const flip = this.onlineSlot >= 2 ? -1 : 1;
+      // Local instant swing visual feedback (0ms button latency!)
+      const myAct = this._getActorBySlot(this.onlineSlot);
+      if (myAct && !myAct.isSwinging) {
+        const anim = (baseBtn === 'Smash' && isDragUp) ? 'JumpSmash'
+          : (baseBtn === 'Drop' ? 'ForehandNetDrop' : (baseBtn === 'Drive' ? 'ForehandDrive' : 'ForehandOverhead'));
+        myAct.playStrokeAnim(anim, baseBtn === 'Smash' && isDragUp, 1.30, 'forehand');
+      }
+      this.social.sendGuestInput(-stick.x * flip, stick.y * flip, { baseBtn, isDragUp, aimX: stick.x * flip, powerResult });
       return;
     }
 
@@ -5177,13 +5611,64 @@ class BadmintonGame {
       }
 
       if (this.isOnlineMatch && !this.onlineIsHost) {
-        // Guest sends 30Hz controls to Host & smoothly animates local mixers
+        // ZERO-LAG 60 FPS GUEST CLIENT-SIDE PREDICTION + SMOOTH INTERPOLATION!
         const flip = this.onlineSlot >= 2 ? -1 : 1;
+        const myAct = this._getActorBySlot(this.onlineSlot) || this.human;
         this.social.sendGuestInput(mx * flip, mz * flip, null);
+
+        // 1. Move Guest's OWN character immediately at 0ms input lag with full footwork animation!
+        if (myAct) {
+          myAct.moveInput.set(mx * flip, 0, mz * flip);
+          myAct.update(dt, this.sound, false);
+          if (myAct.netTargetPos) {
+            const err = myAct.root.position.distanceTo(myAct.netTargetPos);
+            if (err > 1.65) myAct.root.position.copy(myAct.netTargetPos);
+            else if (err > 0.18) myAct.root.position.lerp(myAct.netTargetPos, Math.min(1, 5.5 * dt));
+          }
+          if (this.shuttleInFlight) myAct.updateHeadTracking(this.shuttlePos);
+        }
+
+        // 2. Smoothly interpolate ALL other athletes at 60 FPS with velocity-driven leg animations!
         this.athletes.forEach(a => {
+          if (a === myAct) return;
+          if (a.netTargetPos) {
+            const dx = a.netTargetPos.x - a.root.position.x;
+            const dz = a.netTargetPos.z - a.root.position.z;
+            const dist = Math.hypot(dx, dz);
+            const alpha = Math.min(1, 13 * dt);
+            a.root.position.lerp(a.netTargetPos, alpha);
+            if (a.netTargetRotY != null) a.root.rotation.y = THREE.MathUtils.lerp(a.root.rotation.y, a.netTargetRotY, alpha);
+            if (!a.isFullBodyAnim && !a.isSwinging) {
+              if (dist > 0.08) {
+                const fwd = a.teamSide < 0 ? dz : -dz;
+                a.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.10, 1.15);
+              } else {
+                a.playAnim('ReadyIdle', 0.12, 1.0);
+              }
+            }
+          }
           if (a.mixer) a.mixer.update(dt);
+          a.closeRightHandFingers();
           if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
         });
+
+        // 3. Local 60 FPS aerodynamic shuttle extrapolation between Host packets (ZERO choppy teleport!)
+        if (this.shuttleInFlight) {
+          const vt = this.getEffectiveVt();
+          const dragC = GRAVITY / (vt * vt);
+          stepShuttle(this.shuttlePos, this.shuttleVel, dt, dragC);
+          if (this.shuttlePos.y < 0.025) {
+            this.shuttlePos.y = 0.025;
+            this.shuttleVel.set(0, 0, 0);
+          }
+          const spd = this.shuttleVel.length();
+          if (spd > 0.4) {
+            this._tmpDir.copy(this.shuttleVel).divideScalar(spd);
+            this._tmpQ.setFromUnitVectors(this._shuttleNoseAxis, this._tmpDir);
+            this.shuttleObj.quaternion.slerp(this._tmpQ, Math.min(1, THREE.MathUtils.clamp(spd * 1.4, 4, 22) * dt));
+          }
+        }
+        this.shuttleTrail.update(this.shuttlePos, this.camera.position, this.shuttleInFlight);
       } else {
         // Host (or offline singleplayer): apply remote guest inputs for any connected online friends!
         if (this.isOnlineMatch && this.onlineIsHost) {
@@ -5209,6 +5694,7 @@ class BadmintonGame {
           this.social.sendHostSnapshot({
             r: this.isRallyActive ? 1 : 0,
             f: this.shuttleInFlight ? 1 : 0,
+            lt: this.shuttleLastTeam,
             sp: [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)],
             sv: [+this.shuttleVel.x.toFixed(2), +this.shuttleVel.y.toFixed(2), +this.shuttleVel.z.toFixed(2)],
             sc: [this.playerScore, this.oppScore, this.playerSets, this.oppSets, this.servingTeam],
@@ -5320,24 +5806,27 @@ class BadmintonGame {
         const doublesPullZ = isDoubles ? -1.75 : 0;
         const zoomZ = (isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0)) + doublesPullZ;
 
+        const camActor = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+        const flipZ = (this.isOnlineMatch && !this.onlineIsHost && this.onlineSlot >= 2) ? -1 : 1;
+
         if (this.camPreset === 0) {
-          const followX = this.human.root.position.x * 0.35;
-          const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.65);
-          this._camGoal.set(followX, 4.25 + (isDoubles ? 0.45 : 0) + portraitPull * 0.40, -11.45 - portraitPull - deepBackPull + zoomZ);
+          const followX = camActor.root.position.x * 0.35;
+          const deepBackPull = Math.max(0, (Math.abs(camActor.root.position.z) - 5.5) * 0.65);
+          this._camGoal.set(followX, 4.25 + (isDoubles ? 0.45 : 0) + portraitPull * 0.40, flipZ * (-11.45 - portraitPull - deepBackPull + zoomZ));
           this.camera.position.lerp(this._camGoal, 6.0 * dt);
-          this.camera.lookAt(followX * 0.45, 0.72, -1.55 - deepBackPull * 0.25);
+          this.camera.lookAt(followX * 0.45, 0.72, flipZ * (-1.55 - deepBackPull * 0.25));
         } else if (this.camPreset === 1) {
-          const p = this.human.root.position;
+          const p = camActor.root.position;
           const followX = p.x * 0.40;
-          const cz = Math.min(-10.4, p.z - 5.2) - portraitPull * 0.7 + zoomZ;
+          const cz = flipZ * (Math.min(-10.4, (p.z * flipZ) - 5.2) - portraitPull * 0.7 + zoomZ);
           this._camGoal.set(followX, 3.65 + (isDoubles ? 0.4 : 0) + portraitPull * 0.35, cz);
           this.camera.position.lerp(this._camGoal, 6.5 * dt);
-          this.camera.lookAt(followX * 0.45, 1.15, 0.65);
+          this.camera.lookAt(followX * 0.45, 1.15, flipZ * 0.65);
         } else {
-          const followX = this.human.root.position.x * 0.30;
-          this._camGoal.set(followX, 7.6 + (isDoubles ? 0.6 : 0) + portraitPull * 0.5, -12.4 - portraitPull + zoomZ);
+          const followX = camActor.root.position.x * 0.30;
+          this._camGoal.set(followX, 7.6 + (isDoubles ? 0.6 : 0) + portraitPull * 0.5, flipZ * (-12.4 - portraitPull + zoomZ));
           this.camera.position.lerp(this._camGoal, 6.0 * dt);
-          this.camera.lookAt(followX * 0.35, 0.45, -0.55);
+          this.camera.lookAt(followX * 0.35, 0.45, flipZ * -0.55);
         }
       }
 
