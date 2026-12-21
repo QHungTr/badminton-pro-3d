@@ -44,7 +44,7 @@ const COURT = {
 };
 
 const GRAVITY = 9.81;
-const BASE_VT = 6.85;
+const BASE_VT = 6.55; // Real Yonex AS-50 feather shuttle terminal velocity -> strong k = g/vt^2 quadratic drag & steep parachute drop!
 
 const TOURNAMENTS = [
   { name: 'Giải CLB Hà Nội', tier: 'SUPER 100', arenaIdx: 0, opp: 'Minh Anh', diff: 0, coins: 250, pts: 120, model: 'Athlete_Male_Blue' },
@@ -416,9 +416,15 @@ class AthleteActor {
     this.playAnim('ReadyIdle', 0.08);
   }
 
+  // Asymmetric volumetric Hitbox Trigger in front of athlete (prevents thin-racket tunneling at high shuttle speed!)
   canReach(sPos, bonus = 0) {
-    const dist = Math.hypot(sPos.x - this.root.position.x, sPos.z - this.root.position.z);
-    return dist <= (1.85 + bonus) && sPos.y <= 3.35 && sPos.y >= 0.06;
+    const fwdSign = this.teamSide < 0 ? 1 : -1;
+    const localDx = sPos.x - this.root.position.x;
+    const localDz = (sPos.z - this.root.position.z) * fwdSign; // > 0 in front of player, < 0 behind
+    const rx = 1.85 + bonus;
+    const rz = (localDz >= 0 ? 2.10 : 1.40) + bonus;
+    const normDist = Math.hypot(localDx / rx, localDz / rz);
+    return normDist <= 1.0 && sPos.y <= 3.45 && sPos.y >= 0.05;
   }
 
   update(dt, soundBank, isMenuDemo = false) {
@@ -1671,29 +1677,42 @@ class BadmintonGame {
       if (actor.canReach(this.shuttlePos, reach) && ((actor.teamSide > 0 && this.shuttlePos.z > -0.15) || (actor.teamSide < 0 && this.shuttlePos.z < 0.15))) {
         this.isServeShotInFlight = false;
         const oppSide = -actor.teamSide;
-        const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.34;
+        const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.30;
         const ox = actor.primaryOpp ? actor.primaryOpp.root.position.x : 0;
         const oz = actor.primaryOpp ? actor.primaryOpp.root.position.z : 3.6 * oppSide;
-        const tx = ox > 0.25 ? -hw * 0.80 : (ox < -0.25 ? hw * 0.80 : (Math.random() > 0.5 ? hw * 0.78 : -hw * 0.78));
-        const smashChance = this.isMenuDemo ? 0.42 : [0.22, 0.52, 0.72, 0.85][this.difficulty];
-        let shot = 'Clear', tz = 5.55 * oppSide;
+        // Tactical 4-corner targeting: attack the open side opposite the player!
+        const tx = ox > 0.45 ? -hw * 0.85 : (ox < -0.45 ? hw * 0.85 : (Math.random() > 0.5 ? hw * 0.82 : -hw * 0.82));
+        const smashChance = this.isMenuDemo ? 0.42 : [0.22, 0.50, 0.70, 0.84][this.difficulty];
+        const oppAtNet = Math.abs(oz) < 2.65;
+        const oppDeep = Math.abs(oz) > 4.55;
+        let shot = 'Clear', tz = 5.75 * oppSide;
         if (this.shuttlePos.y < 1.15) {
-          shot = (Math.abs(this.shuttlePos.z) < 2.3 && Math.abs(oz) > 4.0 && Math.random() < 0.45) ? 'NetShot' : 'Lift';
-          tz = (shot === 'NetShot' ? 1.1 : 5.65) * oppSide;
-        } else if (this.shuttlePos.y > 2.10 && Math.abs(this.shuttlePos.z) < 5.3 && Math.random() < smashChance) {
+          // Player hugging net -> deep defensive Lift over head; Player deep -> tight Net Hairpin!
+          if (!oppAtNet && Math.abs(this.shuttlePos.z) < 2.35 && oppDeep && Math.random() < 0.58) {
+            shot = 'NetShot'; tz = (0.95 + Math.random() * 0.55) * oppSide;
+          } else {
+            shot = 'Lift'; tz = (5.75 + Math.random() * 0.65) * oppSide;
+          }
+        } else if (oppAtNet && Math.random() < 0.78) {
+          // Player stands close to net -> AI prioritizes deep attacking Clear to back baseline!
+          shot = this.difficulty >= 1 ? 'AttackClear' : 'Clear';
+          tz = (5.85 + Math.random() * 0.55) * oppSide;
+        } else if (this.shuttlePos.y > 2.08 && Math.abs(this.shuttlePos.z) < 5.4 && Math.random() < smashChance) {
           shot = (this.isMenuDemo || this.difficulty >= 2) ? 'JumpSmash' : 'Smash';
           tz = (3.1 + Math.random() * 1.6) * oppSide;
-        } else if (Math.abs(oz) > 4.1 && Math.random() < 0.45) {
-          shot = 'Drop'; tz = (1.2 + Math.random() * 0.8) * oppSide;
+        } else if (oppDeep && Math.random() < 0.65) {
+          // Player stuck deep at baseline -> AI punishes with tight Drop shot!
+          shot = 'Drop'; tz = (1.10 + Math.random() * 0.75) * oppSide;
         } else if (Math.random() < 0.35) {
-          shot = 'Drive'; tz = (4.0 + Math.random() * 1.2) * oppSide;
+          shot = 'Drive'; tz = (4.1 + Math.random() * 1.2) * oppSide;
         }
         this.executeStroke(actor, shot, new THREE.Vector3(tx, 0, tz));
       }
     } else {
       actor.aiReacted = false;
+      // Core Badminton Tactical Rule: Always return immediately to Center Base after every shot!
       const baseX = actor.partner ? (actor.isFrontDoubles ? -1.2 : 1.2) : 0;
-      const baseZ = (actor.partner && actor.isFrontDoubles ? 2.1 : 3.65) * actor.teamSide;
+      const baseZ = (actor.partner && actor.isFrontDoubles ? 2.1 : 3.55) * actor.teamSide;
       this.steerActor(actor, baseX, baseZ);
     }
   }
@@ -2157,11 +2176,11 @@ class BadmintonGame {
         this.camera.position.lerp(new THREE.Vector3(this.lastImpactPos.x + sx, 0.88, this.lastImpactPos.z + sz), 6 * dt);
         this.camera.lookAt(this.lastImpactPos);
       } else if (this.camPreset === 0) {
-        // BWF BROADCAST FULL-COURT POV: frames 100% of near baseline (-6.70m), deep rear apron (-7.5m+) & far court!
-        const tx = this.human.root.position.x * 0.18 + (this.shuttleInFlight ? this.shuttlePos.x * 0.10 : 0);
+        // BWF BROADCAST FULL-COURT POV (slight angled behind-player perspective for crisp 3D depth reading!)
+        const tx = this.human.root.position.x * 0.24 + (this.shuttleInFlight ? this.shuttlePos.x * 0.10 : 0) - 0.45;
         const deepBackPull = Math.max(0, (-this.human.root.position.z - 5.5) * 0.55);
         this.camera.position.lerp(new THREE.Vector3(tx, 6.8 + portraitPull * 0.45, -13.6 - portraitPull - deepBackPull), 7 * dt);
-        this.camera.lookAt(tx * 0.40, 0.75, -0.55 - deepBackPull * 0.25);
+        this.camera.lookAt(tx * 0.35, 0.75, -0.55 - deepBackPull * 0.25);
       } else if (this.camPreset === 1) {
         // PURE ACTION (Pure Badminton behind-player dynamic view — never cuts off rear baseline!)
         const p = this.human.root.position;

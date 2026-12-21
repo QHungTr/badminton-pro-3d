@@ -33,16 +33,16 @@ namespace BadmintonPro
             switch (diff)
             {
                 case AIDifficulty.Club:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.6f, smashPower = 0.88f, netPrecision = 0.85f, maxStamina = 90f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 3.7f, smashPower = 0.88f, netPrecision = 0.85f, maxStamina = 95f };
                     break;
                 case AIDifficulty.National:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 5.6f, smashPower = 1.00f, netPrecision = 1.02f, maxStamina = 105f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.35f, smashPower = 1.00f, netPrecision = 1.02f, maxStamina = 110f };
                     break;
                 case AIDifficulty.WorldTop10:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 6.3f, smashPower = 1.12f, netPrecision = 1.18f, maxStamina = 120f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 4.90f, smashPower = 1.12f, netPrecision = 1.18f, maxStamina = 125f };
                     break;
                 case AIDifficulty.Legend:
-                    Player.Attributes = new PlayerAttributes { moveSpeed = 6.9f, smashPower = 1.24f, netPrecision = 1.32f, maxStamina = 140f };
+                    Player.Attributes = new PlayerAttributes { moveSpeed = 5.40f, smashPower = 1.24f, netPrecision = 1.32f, maxStamina = 145f };
                     break;
             }
             Player.Stamina = Player.Attributes.maxStamina;
@@ -179,51 +179,58 @@ namespace BadmintonPro
             ShotType chosen;
             float targetZ;
 
-            bool highEnoughToSmash = sPos.y > 2.15f && Mathf.Abs(sPos.z) < 5.3f;
-            bool oppDeep = Mathf.Abs(oppPos.z) > 4.2f;
-            bool oppAtNet = Mathf.Abs(oppPos.z) < 2.4f;
+            bool highEnoughToSmash = sPos.y > 2.08f && Mathf.Abs(sPos.z) < 5.4f;
+            bool oppDeep = Mathf.Abs(oppPos.z) > 4.55f;
+            bool oppAtNet = Mathf.Abs(oppPos.z) < 2.65f;
 
             float smashChance = Difficulty switch
             {
                 AIDifficulty.Club => 0.25f,
-                AIDifficulty.National => 0.55f,
-                AIDifficulty.WorldTop10 => 0.72f,
+                AIDifficulty.National => 0.52f,
+                AIDifficulty.WorldTop10 => 0.70f,
                 _ => 0.82f
             };
 
             if (sPos.y < 1.15f)
             {
-                // Low shuttle -> Lift deep or tight Net Hairpin
-                if (Mathf.Abs(sPos.z) < 2.3f && oppDeep && Random.value < 0.45f)
+                // Player hugging net -> deep defensive Lift over head; Player deep -> tight Net Hairpin!
+                if (!oppAtNet && Mathf.Abs(sPos.z) < 2.35f && oppDeep && Random.value < 0.58f)
                 {
                     chosen = ShotType.NetShot;
-                    targetZ = Random.Range(0.75f, 1.55f) * oppSide;
+                    targetZ = Random.Range(0.85f, 1.50f) * oppSide;
                 }
                 else
                 {
                     chosen = ShotType.Lift;
-                    targetZ = Random.Range(5.2f, 6.25f) * oppSide;
+                    targetZ = Random.Range(5.75f, 6.40f) * oppSide;
                 }
+            }
+            else if (oppAtNet && Random.value < 0.78f)
+            {
+                // Player stands close to net -> AI prioritizes deep Clear to back baseline!
+                chosen = ShotType.Clear;
+                targetZ = Random.Range(5.85f, 6.40f) * oppSide;
             }
             else if (highEnoughToSmash && Random.value < smashChance)
             {
                 chosen = ShotType.Smash;
-                targetZ = Random.Range(2.8f, 4.9f) * oppSide;
+                targetZ = Random.Range(2.9f, 4.9f) * oppSide;
             }
-            else if (oppDeep && Random.value < 0.48f)
+            else if (oppDeep && Random.value < 0.65f)
             {
+                // Player stuck deep -> AI punishes with tight Drop shot!
                 chosen = ShotType.Drop;
-                targetZ = Random.Range(1.05f, 2.05f) * oppSide;
+                targetZ = Random.Range(1.05f, 1.90f) * oppSide;
             }
-            else if (oppAtNet || Random.value < 0.6f)
+            else if (Random.value < 0.55f)
             {
                 chosen = ShotType.Clear;
-                targetZ = Random.Range(5.3f, 6.3f) * oppSide;
+                targetZ = Random.Range(5.4f, 6.3f) * oppSide;
             }
             else
             {
                 chosen = ShotType.Drive;
-                targetZ = Random.Range(3.8f, 5.4f) * oppSide;
+                targetZ = Random.Range(3.9f, 5.4f) * oppSide;
             }
 
             // Slight difficulty inaccuracy on lower tiers

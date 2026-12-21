@@ -12,7 +12,7 @@ namespace BadmintonPro
     public class ShuttlePhysics : MonoBehaviour
     {
         public const float Gravity = 9.81f;
-        public const float BaseTerminalVelocity = 6.85f;
+        public const float BaseTerminalVelocity = 6.55f; // Authentic Yonex AS-50 feather shuttle quadratic drag k = g/vt^2 (~0.229) for asymmetric parachute drop!
 
         [Header("State")]
         public Vector3 Velocity;

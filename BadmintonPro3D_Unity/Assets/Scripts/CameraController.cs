@@ -95,12 +95,12 @@ namespace BadmintonPro
 
             if (Preset == CameraPreset.ProBroadcast)
             {
-                // Full-court BWF Broadcast POV: frames 100% of near baseline (-6.70m), deep rear apron & far court!
-                float px = FollowTarget != null ? FollowTarget.position.x * 0.18f : 0f;
+                // Full-court BWF Broadcast POV (slight angled behind-player perspective for crisp 3D depth reading!)
+                float px = FollowTarget != null ? FollowTarget.position.x * 0.24f : 0f;
                 float sx = Shuttle != null && Shuttle.IsInFlight ? Shuttle.transform.position.x * 0.10f : 0f;
                 float deepBackPull = FollowTarget != null ? Mathf.Max(0f, (-FollowTarget.position.z - 5.5f) * 0.55f) : 0f;
-                desiredPos = new Vector3(px + sx, 6.8f + portraitPull * 0.45f, -13.6f - portraitPull - deepBackPull);
-                lookTarget = new Vector3((px + sx) * 0.40f, 0.75f, -0.55f - deepBackPull * 0.25f);
+                desiredPos = new Vector3(px + sx + 0.45f, 6.8f + portraitPull * 0.45f, -13.6f - portraitPull - deepBackPull);
+                lookTarget = new Vector3((px + sx) * 0.35f, 0.75f, -0.55f - deepBackPull * 0.25f);
             }
             else if (Preset == CameraPreset.PureAction)
             {

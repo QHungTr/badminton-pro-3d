@@ -62,10 +62,27 @@ namespace BadmintonPro
         {
             Stamina = Attributes.maxStamina;
             AttachRacketIfNeeded();
+            EnsureHitboxTrigger();
             if (Anim != null && Anim.isHuman)
             {
                 _headBone = Anim.GetBoneTransform(HumanBodyBones.Head);
             }
+        }
+
+        private SphereCollider _hitboxTrigger;
+        private void EnsureHitboxTrigger()
+        {
+            if (_hitboxTrigger != null) return;
+            _hitboxTrigger = gameObject.AddComponent<SphereCollider>();
+            _hitboxTrigger.isTrigger = true;
+            _hitboxTrigger.center = new Vector3(0f, 1.45f, 0.32f);
+            _hitboxTrigger.radius = HitReachRadius;
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            Gizmos.color = new Color(0.2f, 0.96f, 0.72f, 0.35f);
+            Gizmos.DrawWireSphere(transform.TransformPoint(new Vector3(0f, 1.45f, 0.32f)), HitReachRadius);
         }
 
         public void AttachRacketIfNeeded()
@@ -259,11 +276,16 @@ namespace BadmintonPro
             }
         }
 
+        // Volumetric Hitbox Detection Zone (asymmetric ellipsoid in front of torso — eliminates thin-racket tunneling!)
         public bool CanReachShuttle(Vector3 shuttlePos, float assistBonus = 0f)
         {
-            Vector3 diff = shuttlePos - transform.position;
-            float horizDist = new Vector2(diff.x, diff.z).magnitude;
-            return horizDist <= (HitReachRadius + assistBonus) && shuttlePos.y <= HitReachHeight && shuttlePos.y >= 0.12f;
+            float fwdSign = TeamSide < 0 ? 1f : -1f;
+            float localDx = shuttlePos.x - transform.position.x;
+            float localDz = (shuttlePos.z - transform.position.z) * fwdSign;
+            float rx = HitReachRadius + assistBonus;
+            float rz = (localDz >= 0f ? HitReachRadius + 0.25f : HitReachRadius - 0.45f) + assistBonus;
+            float normDist = Mathf.Sqrt((localDx * localDx) / (rx * rx) + (localDz * localDz) / (rz * rz));
+            return normDist <= 1f && shuttlePos.y <= HitReachHeight + 0.2f && shuttlePos.y >= 0.05f;
         }
 
         /// <summary>
