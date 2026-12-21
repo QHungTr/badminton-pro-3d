@@ -1568,10 +1568,12 @@ class AthleteActor {
       this.racketHolder.quaternion.slerp(this.targetGripQuat, Math.min(1, 16 * dt));
     }
 
-    // Stamina pacing fatigue curve: below 28% stamina -> movement slows down to 68%!
+    // Stamina pacing fatigue curve + Pure Badminton 15% lateral Strafe penalty (forward/back faster than sidestep!)
     const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
     const stamFactor = stamRatio < 0.28 ? THREE.MathUtils.lerp(0.68, 1.0, stamRatio / 0.28) : 1.0;
-    const maxSpd = this.attrs.moveSpeed * stamFactor;
+    const isStrafing = Math.abs(this.moveInput.x) > Math.abs(this.moveInput.z) * 1.15;
+    const strafeFactor = isStrafing ? 0.85 : 1.0;
+    const maxSpd = this.attrs.moveSpeed * stamFactor * strafeFactor;
 
     let targetVx = this.moveInput.x * maxSpd;
     let targetVz = this.moveInput.z * maxSpd;
@@ -1581,8 +1583,8 @@ class AthleteActor {
       targetVz = this.lungeVel.z;
     }
 
-    // Momentum / Wrong-Foot Inertia: Easy AI uses low gripFactor (3.5 -> slides/takes ~0.4s to reverse!)
-    const accel = (this.moveInput.lengthSq() > 0.01) ? (this.isHuman ? 14.0 : this.gripFactor) : (this.isHuman ? 20.0 : Math.max(5.5, this.gripFactor * 1.35));
+    // Court Grip Inertia: realistic acceleration & braking (no instant 180° ice-skating flip!)
+    const accel = (this.moveInput.lengthSq() > 0.01) ? (this.isHuman ? 10.5 : this.gripFactor) : (this.isHuman ? 14.5 : Math.max(5.5, this.gripFactor * 1.35));
     this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, Math.min(1, accel * dt));
     this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, Math.min(1, accel * dt));
 
@@ -3069,6 +3071,11 @@ class BadmintonGame {
         this.hitStopScale = 0.10;
       }
     }
+    // Authentic Pure Badminton Split-Step reaction for Player when opponent launches a shot!
+    if (!this.isMenuDemo && teamSide > 0 && this.human && !this.human.isSwinging && !this.human.isJumping && this.human.vel.length() < 1.8) {
+      this.human.playAnim('SplitStep', 0.05, 1.45);
+    }
+
     this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo);
 
     if (!this.isMenuDemo && (shotType === 'JumpSmash' || shotType === 'Smash') && teamSide < 0) {
@@ -3119,8 +3126,14 @@ class BadmintonGame {
         srvType = 'ServeFlick';
         tz = doubles ? 5.45 : 5.55;
       }
-      // Enforce official BWF below-waist serve contact (<= 1.15m)!
-      const serveContact = new THREE.Vector3(px - 0.16, Math.min(this.shuttlePos.y, 1.02), pz + 0.30);
+      // Official BWF Serve Waist-Height Rule (<= 1.15m!)
+      const serveH = Math.min(this.shuttlePos.y, 1.02);
+      if (serveH > 1.15) {
+        this.waitingPlayerServe = false;
+        this.callRefereeFault(1, 'LỖI GIAO CẦU QUÁ THẮT LƯNG (ABOVE 1.15m)!');
+        return;
+      }
+      const serveContact = new THREE.Vector3(px + 0.14, serveH, pz + 0.30);
       this.launchShuttle(serveContact, new THREE.Vector3(tx, 0, tz), -1, srvType, this.human, false, 1.0);
       this.human.isSwinging = true; this.human.swingTimer = 0.34;
       this.human.playStrokeAnim(srvType === 'ServeHigh' ? 'ServeHigh' : 'ServeShort', false, 1.25, 'serve');
@@ -3346,23 +3359,48 @@ class BadmintonGame {
 
     const stamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
     const isExhausted = stamRatio < 0.28;
+
+    // 2. PURE BADMINTON OFF-BALANCE / LATE-SHOT POSTURE PENALTY (0.65 .. 1.0)
+    const runSpd = actor.vel.length();
+    const fwdSignP = actor.teamSide < 0 ? 1 : -1;
+    const localHitZ = (sPos.z - actor.root.position.z) * fwdSignP;
+    let postureQuality = 1.0;
+    if (runSpd > 3.0) postureQuality -= 0.22; // hitting while sprinting full speed!
+    if (sPos.y < 1.10 && shot !== 'NetShot' && shot !== 'Lift') postureQuality -= 0.18;
+    if (localHitZ < -0.15) postureQuality -= 0.22; // late shot behind shoulder!
+    postureQuality = THREE.MathUtils.clamp(postureQuality, 0.65, 1.0);
+
+    // 6. PURE BADMINTON TIMING ZONE (Early / Perfect / Late) based on contact depth Z!
+    let timingState = 'PERFECT';
+    if (actor.isHuman && !this.isMenuDemo && shot !== 'ServeShort' && shot !== 'ServeHigh') {
+      if (localHitZ > 0.72) timingState = 'EARLY';
+      else if (localHitZ < -0.06 || sPos.y < 0.85) timingState = 'LATE';
+    }
+    const timingSpeedBonus = timingState === 'PERFECT' ? 1.06 : (timingState === 'LATE' ? 0.82 : 0.96);
+    if (timingState === 'EARLY') targetPos.x += (targetPos.x >= 0 ? 0.42 : -0.42); // Early hits swing wide!
+    if (timingState === 'LATE' || postureQuality < 0.78) {
+      // Weak late / off-balance shot drops shorter toward mid-court (setting up opponent!)
+      targetPos.z *= (postureQuality < 0.78 ? 0.76 : 0.86);
+    }
+
     if (actor.isHuman && !this.isMenuDemo && shot !== 'Lift') {
       if (blockedJumpByStamina) this.showTimingFeedback('THIẾU THỂ LỰC • ĐẬP ĐỨNG!', '#ff5c4d');
+      else if (postureQuality < 0.78) this.showTimingFeedback(`MẤT THĂNG BẰNG • LỰC ${Math.round(postureQuality * 100)}%`, '#ff9a52');
+      else if (timingState === 'EARLY') this.showTimingFeedback('SỚM (EARLY) • HƠI LỆCH BIÊN', '#ffd65a');
+      else if (timingState === 'LATE') this.showTimingFeedback('MUỘN (LATE) • NON LỰC', '#ff5c4d');
       else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'OVERPOWER') this.showTimingFeedback('QUÁ LỰC! (+24% TỐC • DỄ OUT)', '#ff4d4d');
       else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'SWEET_SPOT') this.showTimingFeedback('PERFECT POWER • TRÚNG TÂM VỢT!', '#35f5c6');
-      else if (powerResult && !powerResult.isQuickTap && powerResult.zone === 'WEAK') this.showTimingFeedback('LỰC NHẸ • ĐIỀU CẦU', '#ffd65a');
+      else if (timingState === 'PERFECT' && sweetSpot >= 0.80) this.showTimingFeedback('PERFECT TIMING • SÁT BIÊN!', '#35f5c6');
       else if (isExhausted) this.showTimingFeedback('HẾT THỂ LỰC! LỰC ĐÁNH GIẢM', '#ff7043');
       else if (isBackhand) this.showTimingFeedback('BACKHAND • TRÁI TAY', '#4ee6ff');
-      else if (sweetSpot >= 0.86) this.showTimingFeedback('PERFECT • ĐIỂM NGỌT', '#35f5c6');
-      else if (sweetSpot < 0.48) this.showTimingFeedback('VỚI CẦU • MẤT THĂNG BẰNG', '#ff9a52');
     }
 
     const fatigueScatter = isExhausted ? 0.28 : 0.0;
     // Worn Shuttlecock Accuracy Penalty: below 65% wear, feathers wobble & widen scatter -> swap shuttle to restore 100% accuracy!
     const wearScatter = (!this.isMenuDemo && this.shuttleWear < 65) ? ((65 - this.shuttleWear) / 65) * 0.44 : 0.0;
     const gaugeErr = powerResult ? powerResult.errorMargin : 0.0;
-    const gaugeSpeedMul = powerResult ? powerResult.speedMultiplier : 1.0;
-    const baseScatter = (powerResult && powerResult.zone === 'SWEET_SPOT') ? 0.04 : (0.08 + (1 - sweetSpot) * 0.34);
+    const gaugeSpeedMul = (powerResult ? powerResult.speedMultiplier : 1.0) * postureQuality * timingSpeedBonus;
+    const baseScatter = timingState === 'PERFECT' ? 0.05 : (0.14 + (1 - sweetSpot) * 0.34 + (1 - postureQuality) * 0.30);
     const scatter = (baseScatter + fatigueScatter + wearScatter + gaugeErr) / Math.max(0.6, actor.attrs.netPrecision);
     targetPos.x += (Math.random() - 0.5) * scatter;
     targetPos.z += (Math.random() - 0.5) * scatter;
@@ -3627,27 +3665,28 @@ class BadmintonGame {
         if (Math.abs(this.shuttlePos.x) <= COURT.HALF_W_DOUBLES + 0.04) {
           const hitSideSign = prevZ !== 0 ? Math.sign(prevZ) : Math.sign(this.shuttleLastTeam || -1);
           if (this.shuttlePos.y < netH - 0.07) {
-            // Lower soft nylon mesh: shuttle tangles and drops almost straight down on hitting side!
+            // Lower soft nylon mesh (<1.48m): shuttle tangles & slides straight down hitting side!
             this.touchedNet = true;
             this.netResolvedThisStroke = true;
             this.shuttlePos.z = hitSideSign * 0.05;
-            this.shuttleVel.set(this.shuttleVel.x * 0.08, -0.95, hitSideSign * 0.12);
+            this.shuttleVel.set(this.shuttleVel.x * 0.08, -1.25, -hitSideSign * 0.12);
             this.sound.play('net', this.isMenuDemo ? 0.22 : 0.88);
           } else if (this.shuttlePos.y <= netH + 0.035) {
-            // Top white net cord tape: 58% lucky tumble over vs 42% dead drop back onto hitting side!
+            // White top net cord tape (1.48m - 1.58m): 62% lucky tumble over if moving up/flat fast!
             this.touchedNet = true;
             this.netResolvedThisStroke = true;
-            const luckyRollOver = Math.random() < 0.58;
+            const fastFlat = (this.shuttleVel.y > -1.0 || Math.abs(this.shuttleVel.z) > 4.5);
+            const luckyRollOver = Math.random() < (fastFlat ? 0.62 : 0.38);
             this.sound.play('net', this.isMenuDemo ? 0.18 : 0.78);
             if (luckyRollOver) {
               this.shuttlePos.z = -hitSideSign * 0.05;
               this.shuttlePos.y = netH + 0.04;
-              const overSpd = Math.max(1.85, Math.abs(this.shuttleVel.z) * 0.34);
-              this.shuttleVel.set(this.shuttleVel.x * 0.52, Math.max(1.15, this.shuttleVel.y * 0.25 + 1.25), -hitSideSign * overSpd);
+              const overSpd = Math.max(1.55, Math.abs(this.shuttleVel.z) * 0.28);
+              this.shuttleVel.set(this.shuttleVel.x * 0.45, Math.max(0.95, this.shuttleVel.y * 0.20 + 1.15), -hitSideSign * overSpd);
               if (!this.isMenuDemo) this.showBanner('CẠP LƯỚI ĂN MAY! (NET CORD)', '#ffd65a');
             } else {
               this.shuttlePos.z = hitSideSign * 0.05;
-              this.shuttleVel.set(this.shuttleVel.x * 0.10, -0.85, hitSideSign * 0.16);
+              this.shuttleVel.set(this.shuttleVel.x * 0.10, -1.10, hitSideSign * 0.16);
               if (!this.isMenuDemo) this.showBanner('CẠP LƯỚI RƠI XUỐNG!', '#ff5c4d');
             }
           }
@@ -3685,8 +3724,30 @@ class BadmintonGame {
       }
     }
 
-    if (this.shuttleVel.lengthSq() > 0.05) {
-      this.shuttleObj.lookAt(this.shuttlePos.clone().add(this.shuttleVel));
+    // 4. PURE BADMINTON SHUTTLECOCK AERODYNAMICS: Smooth Quaternion.slerp + Apex Nose-Dive + Early Wobble!
+    const spd = this.shuttleVel.length();
+    if (spd > 0.05) {
+      if (!this._qShuttleTmp) {
+        this._qShuttleTmp = new THREE.Quaternion();
+        this._mShuttleTmp = new THREE.Matrix4();
+        this._vShuttleDir = new THREE.Vector3();
+        this._vShuttleUp = new THREE.Vector3(0, 1, 0);
+      }
+      this._vShuttleDir.copy(this.shuttleVel);
+      // Near trajectory apex (vy ~ 0, low speed), bias cork nose gracefully downward so it dives smoothly!
+      if (spd < 4.2 && this.shuttleVel.y < 1.6) {
+        this._vShuttleDir.y -= (1.0 - Math.min(1, spd / 4.2)) * 2.2;
+      }
+      // Subtle authentic feather wobble right after leaving racket strings (< 0.12s)!
+      if (this.shuttleFlightAge < 0.12) {
+        const wob = (1.0 - this.shuttleFlightAge / 0.12) * Math.sin(this.shuttleFlightAge * 46) * 0.18;
+        this._vShuttleDir.x += wob * spd * 0.2;
+      }
+      this._vShuttleDir.normalize();
+      this._mShuttleTmp.lookAt(this._vShuttleDir, new THREE.Vector3(0, 0, 0), this._vShuttleUp);
+      this._qShuttleTmp.setFromRotationMatrix(this._mShuttleTmp);
+      const turnSpeed = THREE.MathUtils.clamp(spd * 1.5, 4.0, 20.0);
+      this.shuttleObj.quaternion.slerp(this._qShuttleTmp, Math.min(1, turnSpeed * dt));
     }
     if (this.hawkEyeTrail.length === 0 || this.hawkEyeTrail[this.hawkEyeTrail.length - 1].distanceTo(this.shuttlePos) > 0.08) {
       this.hawkEyeTrail.push(this.shuttlePos.clone());
@@ -4338,6 +4399,11 @@ class BadmintonGame {
         const proj = this.shuttlePos.clone().project(this.camera);
         ring.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
         ring.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
+        // Closing Concentric Timing Ring: Gold (Early) -> Emerald (Perfect!) -> Red (Late!)
+        const localZ = this.shuttlePos.z - this.human.root.position.z;
+        const tScale = THREE.MathUtils.clamp(0.75 + Math.max(0, localZ) * 0.95, 0.65, 1.85);
+        ring.style.transform = `translate(-50%, -50%) scale(${tScale.toFixed(2)})`;
+        ring.style.borderColor = localZ > 0.72 ? '#ffd65a' : (localZ < -0.06 || this.shuttlePos.y < 0.85 ? '#ff5c4d' : '#35f5c6');
       }
 
       const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
