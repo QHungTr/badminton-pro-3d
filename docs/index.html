@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=42" />
+  <link rel="stylesheet" href="style.css?v=47" />
   <script type="importmap">
     {
       "imports": {
@@ -232,20 +232,22 @@
       </div>
       <div class="shop-tabs">
         <button class="shop-tab active" data-shop-tab="stats" id="tab-shop-stats">📊 CHỈ SỐ (1–99)</button>
-        <button class="shop-tab" data-shop-tab="rackets" id="tab-shop-rackets">🏸 CỬA HÀNG VỢT (8 MẪU)</button>
+        <button class="shop-tab" data-shop-tab="rackets" id="tab-shop-rackets">🏸 CỬA HÀNG VỢT (108 MẪU)</button>
         <button class="shop-tab" data-shop-tab="custom" id="tab-shop-custom">🎨 TẠO NHÂN VẬT</button>
       </div>
 
       <!-- TAB 1: STATS 1-99 & SHOES -->
       <div id="shop-pane-stats" class="shop-pane active">
+        <div id="shop-equipped-summary"></div>
         <div id="shop-stats" class="list-grid"></div>
         <div class="athlete-row">
           <button class="btn primary" id="btn-upgrade-shoes">NÂNG CẤP GIÀY</button>
         </div>
       </div>
 
-      <!-- TAB 2: 8 REAL PRO RACKETS WITH STUDIO PHOTOS -->
+      <!-- TAB 2: 108 PRO RACKETS (8 Studio Photos + 100 Colorway Rackets) -->
       <div id="shop-pane-rackets" class="shop-pane">
+        <div id="rackets-toolbar" class="rackets-toolbar"></div>
         <div id="rackets-grid" class="rackets-grid"></div>
       </div>
 
@@ -472,6 +474,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="game.js?v=46"></script>
+  <script type="module" src="game.js?v=47"></script>
 </body>
 </html>

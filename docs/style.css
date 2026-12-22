@@ -435,35 +435,71 @@ button, input, select, textarea {
 .shop-pane { display: none; }
 .shop-pane.active { display: block; }
 
+.rackets-toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.rkt-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.rkt-chip {
+  border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; padding: 5px 10px;
+  background: rgba(12, 22, 38, 0.85); color: #cbd5e1; font-size: 11px; font-weight: 800; cursor: pointer;
+  transition: all 0.14s ease;
+}
+.rkt-chip:hover { border-color: var(--tc, #35f5c6); color: #fff; }
+.rkt-chip.active {
+  background: rgba(53, 245, 198, 0.16); border-color: var(--tc, #35f5c6); color: var(--tc, #35f5c6);
+  box-shadow: 0 0 10px rgba(53, 245, 198, 0.22);
+}
+.rkt-search-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
+@media (max-width: 640px) { .rkt-search-row { grid-template-columns: 1fr 1fr; } .rkt-search-row input { grid-column: 1 / -1; } }
+
+.rkt-sum-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  background: rgba(10, 20, 36, 0.9); border: 1.5px solid #35f5c6; border-radius: 12px;
+  padding: 9px 12px; margin-bottom: 10px; font-size: 12px; color: #f1f5f9;
+}
+.rkt-sum-stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: #9fc5e8; }
+.rkt-sum-stats b { color: #35f5c6; }
+
 .rackets-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 10px;
 }
 .racket-card {
   background: rgba(11, 21, 38, 0.92); border: 1.5px solid rgba(255,255,255,0.14);
-  border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+  border-radius: 14px; padding: 9px; display: flex; flex-direction: column; gap: 6px;
   transition: border-color 0.14s ease, transform 0.12s ease;
 }
+.racket-card.tier-PRO { border-color: rgba(53, 245, 198, 0.35); }
+.racket-card.tier-LIMITED { border-color: rgba(192, 132, 252, 0.45); box-shadow: 0 0 12px rgba(192, 132, 252, 0.12); }
+.racket-card.tier-LEGEND { border-color: rgba(255, 214, 90, 0.55); box-shadow: 0 0 14px rgba(255, 214, 90, 0.18); }
+.racket-card.tier-MYTHIC { border-color: rgba(255, 92, 124, 0.7); box-shadow: 0 0 16px rgba(255, 92, 124, 0.25); background: rgba(28, 10, 22, 0.94); }
 .racket-card.equipped {
-  border-color: #35f5c6; box-shadow: 0 0 18px rgba(53, 245, 198, 0.28);
-  background: rgba(14, 38, 48, 0.92);
+  border-color: #35f5c6 !important; box-shadow: 0 0 18px rgba(53, 245, 198, 0.36) !important;
+  background: rgba(14, 38, 48, 0.95);
 }
-.racket-card.owned { border-color: rgba(78, 230, 255, 0.45); }
+.racket-card.owned:not(.equipped) { border-color: rgba(78, 230, 255, 0.5); }
 .racket-thumb-wrap {
   width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden;
   background: #0b1526; position: relative; border: 1px solid rgba(255,255,255,0.08);
 }
 .racket-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .racket-brand {
-  position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 6px;
-  font-size: 9.5px; font-weight: 800; letter-spacing: 0.5px;
+  position: absolute; top: 6px; left: 6px; padding: 2px 6px; border-radius: 6px;
+  font-size: 9px; font-weight: 800; letter-spacing: 0.4px;
   background: rgba(6, 12, 24, 0.85); color: #ffd65a; border: 1px solid rgba(255,214,90,0.4);
 }
-.racket-name { font-size: 12.5px; font-weight: 800; color: #f3f8ff; line-height: 1.25; }
-.racket-specs { font-size: 10.5px; color: #9fc5e8; display: flex; justify-content: space-between; gap: 6px; }
+.rkt-tier-badge {
+  position: absolute; top: 6px; right: 6px; padding: 2px 6px; border-radius: 6px;
+  font-size: 8.5px; font-weight: 800; letter-spacing: 0.4px; border: 1px solid currentColor;
+}
+.rkt-tier-badge.inline { position: static; display: inline-block; margin-right: 6px; vertical-align: middle; }
+.racket-name { font-size: 12px; font-weight: 800; color: #f3f8ff; line-height: 1.25; min-height: 30px; }
+.racket-specs {
+  font-size: 10px; color: #9fc5e8;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px;
+}
 .racket-specs b { color: #35f5c6; }
+.rkt-empty { grid-column: 1 / -1; text-align: center; padding: 28px 12px; color: #94a3b8; font-size: 13px; }
 .racket-act-btn {
-  margin-top: auto; border: none; border-radius: 9px; padding: 8px 10px;
-  font-size: 11.5px; font-weight: 800; color: #fff; cursor: pointer;
+  margin-top: auto; border: none; border-radius: 9px; padding: 7px 9px;
+  font-size: 11px; font-weight: 800; color: #fff; cursor: pointer;
 }
 .racket-act-btn.buy { background: linear-gradient(135deg, #e88e16, #b85c06); }
 .racket-act-btn.equip { background: linear-gradient(135deg, #1c7ce0, #124b94); }

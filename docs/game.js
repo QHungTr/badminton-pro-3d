@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=46';
-import { getLang, setLang, t } from './i18n.js?v=46';
+import { SocialMultiManager } from './multiplayer.js?v=47';
+import { getLang, setLang, t } from './i18n.js?v=47';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=47';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -389,17 +390,6 @@ const ARENA_THEMES = [
   }
 ];
 
-const RACKET_TIERS = [
-  { id: 'arcsaber7',    brand: 'YONEX',   name: 'Yonex Arcsaber 7 Play',       img: 'assets/rackets/arcsaber7.jpg',    cost: 0,    powerBonus: 0.00, precBonus: 0.04, frameHex: 0xd8dce3, accentHex: 0xfacc15, secHex: 0x334155, gripHex: 0xf1f5f9, stringHex: 0xffffff },
-  { id: 'windstorm72',  brand: 'LI-NING', name: 'Li-Ning Windstorm 72',        img: 'assets/rackets/windstorm72.jpg',  cost: 750,  powerBonus: 0.05, precBonus: 0.12, frameHex: 0xeaf0f6, accentHex: 0xf472b6, secHex: 0x38bdf8, gripHex: 0xf8fafc, stringHex: 0xffffff },
-  { id: 'ryuga2pro',    brand: 'VICTOR',  name: 'Victor Thruster Ryuga II Pro',img: 'assets/rackets/ryuga2pro.jpg',    cost: 1600, powerBonus: 0.16, precBonus: 0.10, frameHex: 0x161922, accentHex: 0xa855f7, secHex: 0x6b21a8, gripHex: 0x111318, stringHex: 0xe2e8f0 },
-  { id: 'auraspeed100x',brand: 'VICTOR',  name: 'Victor Auraspeed 100X Ultra', img: 'assets/rackets/auraspeed100x.jpg',cost: 2400, powerBonus: 0.17, precBonus: 0.19, frameHex: 0x115e59, accentHex: 0xd4af37, secHex: 0x0f766e, gripHex: 0x111318, stringHex: 0xf1f5f9 },
-  { id: 'nanoflare1000z',brand:'YONEX',   name: 'Yonex Nanoflare 1000Z',       img: 'assets/rackets/nanoflare1000z.jpg',cost: 3200, powerBonus: 0.22, precBonus: 0.17, frameHex: 0x14171f, accentHex: 0xffe600, secHex: 0xeab308, gripHex: 0x111318, stringHex: 0xfef08a },
-  { id: 'axforce100',   brand: 'LI-NING', name: 'Li-Ning Axforce 100',         img: 'assets/rackets/axforce100.jpg',   cost: 3900, powerBonus: 0.24, precBonus: 0.16, frameHex: 0x151923, accentHex: 0xd9a441, secHex: 0x1e293b, gripHex: 0x111318, stringHex: 0xf8fafc },
-  { id: 'astrox99pro',  brand: 'YONEX',   name: 'Yonex Astrox 99 Pro White Tiger', img: 'assets/rackets/astrox99pro.jpg', cost: 4600, powerBonus: 0.26, precBonus: 0.18, frameHex: 0xf1f5f9, accentHex: 0xd97706, secHex: 0x1e293b, gripHex: 0xf8fafc, stringHex: 0xffffff },
-  { id: 'astrox100zz',  brand: 'YONEX',   name: 'Yonex Astrox 100 ZZ Kurenai', img: 'assets/rackets/astrox100zz.jpg',  cost: 5500, powerBonus: 0.29, precBonus: 0.22, frameHex: 0x16213e, accentHex: 0xdc2626, secHex: 0x991b1b, gripHex: 0xf8fafc, stringHex: 0xffffff }
-];
-
 const CUSTOM_FLAGS = ['🇻🇳', '🇯🇵', '🇮🇩', '🇩🇰', '🇲🇾', '🇰🇷', '🇨🇳', '🇹🇭', '🇺🇸'];
 const CUSTOM_JERSEYS = [
   { name: 'Gốc', hex: null },
@@ -481,18 +471,18 @@ const Save = {
   setStat(k, v) { localStorage.setItem('bp_stat_' + k, Math.min(99, Math.max(1, Math.round(v)))); },
   upgradeCost(lvl) { return 80 + lvl * 25; },
   getAttributes() {
-    const rt = RACKET_TIERS[this.racketTier];
-    const st = SHOE_TIERS[this.shoeTier];
+    const rt = RACKET_TIERS[this.racketTier] || RACKET_TIERS[0];
+    const st = SHOE_TIERS[this.shoeTier] || SHOE_TIERS[0];
     const spN = (this.getStat('speed') - 1) / 98;
     const smN = (this.getStat('smash') - 1) / 98;
     const ntN = (this.getStat('net') - 1) / 98;
     const stN = (this.getStat('stamina') - 1) / 98;
     return {
-      moveSpeed: 4.45 + spN * 1.95 + st.speedBonus,
-      smashPower: 0.98 + smN * 0.44 + rt.powerBonus,
-      netPrecision: 0.98 + ntN * 0.52 + rt.precBonus,
-      staminaRecovery: st.stamRecBonus + stN * 0.35,
-      maxStamina: Math.round(100 + stN * 120)
+      moveSpeed: 4.45 + spN * 1.95 + st.speedBonus + (rt.speedBonus || 0),
+      smashPower: 0.98 + smN * 0.44 + (rt.powerBonus || 0),
+      netPrecision: 0.98 + ntN * 0.52 + (rt.precBonus || 0),
+      staminaRecovery: st.stamRecBonus + stN * 0.35 + (rt.stamRecBonus || 0),
+      maxStamina: Math.round(100 + stN * 120 + (rt.staminaBonus || 0))
     };
   }
 };
@@ -1036,7 +1026,7 @@ function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult = 1.0) {
   // 1. SMASH / JUMP_SMASH: Straight steep downward laser (NO rainbow sky-arc!)
   if (shotType === 'JumpSmash' || shotType === 'Smash') {
     const isJS = (shotType === 'JumpSmash');
-    const smashTime = (isJS ? 0.36 : 0.45) / THREE.MathUtils.clamp(Math.sqrt(powerMult), 0.85, 1.25);
+    const smashTime = (isJS ? 0.36 : 0.45) / THREE.MathUtils.clamp(Math.sqrt(powerMult), 0.85, 1.55);
     // Estimate drag compensation cleanly with quadratic terminal velocity vt
     const dragK = GRAVITY / (vt * vt);
     let vx = (dx / smashTime) * (1 + dragK * dist * 1.15);
@@ -1048,7 +1038,7 @@ function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult = 1.0) {
     }
     // Refine horizontal speed slightly so real quadratic drag still hits target cleanly
     let bestVel = new THREE.Vector3(vx, vy, vz);
-    let lo = 0.30, hi = 1.55;
+    let lo = 0.30, hi = 1.85;
     for (let it = 0; it < 12; it++) {
       const m = (lo + hi) * 0.5;
       const sim = simulateLanding(startPos, { x: vx * m, y: vy, z: vz * m }, vt);
@@ -3479,6 +3469,97 @@ class BadmintonGame {
     });
   }
 
+  renderShopRacketGrid(owned, eqIdx, en, cUnit) {
+    const rGrid = document.getElementById('rackets-grid');
+    if (!rGrid) return;
+    const tierRank = { GAME: 0, TOUR: 1, PRO: 2, LIMITED: 3, LEGEND: 4, MYTHIC: 5 };
+    const q = (this._rktQuery || '').trim().toLowerCase();
+    const list = RACKET_TIERS
+      .map((rk, idx) => ({ rk, idx }))
+      .filter(({ rk, idx }) => {
+        if (this._rktFilter === 'OWNED' && !owned.has(idx)) return false;
+        if (this._rktFilter && this._rktFilter !== 'ALL' && this._rktFilter !== 'OWNED' && rk.tier !== this._rktFilter) return false;
+        if (this._rktBrand && this._rktBrand !== 'ALL' && rk.brand !== this._rktBrand) return false;
+        if (q && !rk.name.toLowerCase().includes(q) && !rk.brand.toLowerCase().includes(q) && !rk.tier.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    const sortMode = this._rktSort || 'TIER';
+    list.sort((a, b) => {
+      if (sortMode === 'PWR_DESC') return b.rk.powerBonus - a.rk.powerBonus;
+      if (sortMode === 'SPD_DESC') return (b.rk.speedBonus || 0) - (a.rk.speedBonus || 0);
+      if (sortMode === 'PRICE_ASC') return a.rk.cost - b.rk.cost;
+      if (sortMode === 'PRICE_DESC') return b.rk.cost - a.rk.cost;
+      const td = (tierRank[a.rk.tier] ?? 0) - (tierRank[b.rk.tier] ?? 0);
+      return td !== 0 ? td : a.rk.cost - b.rk.cost;
+    });
+
+    const frag = document.createDocumentFragment();
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'rkt-empty';
+      empty.textContent = en ? 'No rackets match your filter.' : 'Không tìm thấy mẫu vợt phù hợp.';
+      frag.appendChild(empty);
+      rGrid.innerHTML = '';
+      rGrid.appendChild(frag);
+      return;
+    }
+
+    list.forEach(({ rk, idx }) => {
+      const isOwned = owned.has(idx);
+      const isEq = (idx === eqIdx);
+      const meta = RACKET_TIER_META[rk.tier] || RACKET_TIER_META.GAME;
+      const card = document.createElement('div');
+      card.className = `racket-card tier-${rk.tier}` + (isEq ? ' equipped' : (isOwned ? ' owned' : ''));
+      const pwrPct = Math.round((rk.powerBonus || 0) * 100);
+      const ctlPct = Math.round((rk.precBonus || 0) * 100);
+      const spdVal = (rk.speedBonus || 0).toFixed(2);
+      const stmVal = Math.round(rk.staminaBonus || 0);
+      const btnCls = isEq ? 'active' : (isOwned ? 'equip' : 'buy');
+      const btnTxt = isEq
+        ? (en ? '✓ EQUIPPED' : '✓ ĐANG DÙNG')
+        : (isOwned ? (en ? 'EQUIP' : 'TRANG BỊ') : `${en ? 'BUY' : 'MUA'} • ${rk.cost.toLocaleString()} ${cUnit}`);
+      card.innerHTML = `
+        <div class="racket-thumb-wrap">
+          <img src="${getRacketPreviewSrc(rk, 'v=47')}" alt="${rk.name}" loading="lazy" />
+          <span class="racket-brand">${rk.brand}</span>
+          <span class="rkt-tier-badge" style="color:${meta.color};border-color:${meta.color};background:${meta.bg};">${en ? meta.label : meta.labelVi}</span>
+        </div>
+        <div class="racket-name">${rk.name}</div>
+        <div class="racket-specs">
+          <span>${en ? 'Power' : 'Lực'}: <b>+${pwrPct}%</b></span>
+          <span>${en ? 'Ctrl' : 'KS'}: <b>+${ctlPct}%</b></span>
+          <span>${en ? 'Spd' : 'Tốc'}: <b>+${spdVal}</b></span>
+          <span>${en ? 'Stam' : 'TL'}: <b>+${stmVal}</b></span>
+        </div>
+        <button class="racket-act-btn ${btnCls}" data-rkt-idx="${idx}">${btnTxt}</button>
+      `;
+      const actBtn = card.querySelector('button');
+      actBtn.onclick = () => {
+        if (isEq) return;
+        if (isOwned) {
+          Save.racketTier = idx;
+          this.sound.play('click');
+          this.showToast(en ? `Equipped ${rk.name}!` : `Đã trang bị vợt ${rk.name}!`);
+          if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(rk);
+          this.renderShop();
+        } else if (Save.coins >= rk.cost) {
+          Save.coins -= rk.cost;
+          Save.addOwnedRacket(idx);
+          Save.racketTier = idx;
+          this.sound.play('win');
+          this.showToast(en ? `Purchased & equipped ${rk.name}!` : `🎉 Đã mua & trang bị ${rk.name}!`);
+          if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(rk);
+          this.renderShop();
+        } else {
+          this.showToast(en ? `Need ${rk.cost.toLocaleString()} Coins (you have ${Save.coins.toLocaleString()})` : `Cần ${rk.cost.toLocaleString()} Xu (bạn có ${Save.coins.toLocaleString()} Xu)`);
+        }
+      };
+      frag.appendChild(card);
+    });
+    rGrid.innerHTML = '';
+    rGrid.appendChild(frag);
+  }
+
   renderShop() {
     const en = (this.lang === 'en');
     const cUnit = en ? 'Coins' : 'Xu';
@@ -3493,7 +3574,25 @@ class BadmintonGame {
         : `${en ? 'ULTIMATE SHOES' : 'GIÀY TỐI THƯỢNG'}: ${sh.name} (MAX)`;
     }
 
-    // TAB 1: RPG STATS (1 -> 99)
+    // TAB 1: RPG STATS (1 -> 99) + Live Equipped Racket Bonus Summary
+    const eqRkt = RACKET_TIERS[Save.racketTier] || RACKET_TIERS[0];
+    const eqMeta = RACKET_TIER_META[eqRkt.tier] || RACKET_TIER_META.GAME;
+    const totAttrs = Save.getAttributes();
+    const sumEl = document.getElementById('shop-equipped-summary');
+    if (sumEl) {
+      sumEl.innerHTML = `<div class="rkt-sum-bar" style="border-color:${eqMeta.color};">
+        <div>
+          <span class="rkt-tier-badge inline" style="color:${eqMeta.color};border-color:${eqMeta.color};background:${eqMeta.bg};">${en ? eqMeta.label : eqMeta.labelVi}</span>
+          <b>${eqRkt.name}</b>
+        </div>
+        <div class="rkt-sum-stats">
+          <span>${en ? 'Speed' : 'Tốc độ'}: <b>${totAttrs.moveSpeed.toFixed(2)}</b></span>
+          <span>${en ? 'Power' : 'Lực đập'}: <b>${Math.round(totAttrs.smashPower * 100)}%</b></span>
+          <span>${en ? 'Control' : 'Kiểm soát'}: <b>${Math.round(totAttrs.netPrecision * 100)}%</b></span>
+          <span>${en ? 'Stamina' : 'Thể lực'}: <b>${totAttrs.maxStamina}</b></span>
+        </div>
+      </div>`;
+    }
     const box = document.getElementById('shop-stats');
     if (box) {
       box.innerHTML = '';
@@ -3524,59 +3623,67 @@ class BadmintonGame {
       });
     }
 
-    // TAB 2: 8 REAL PRO RACKETS WITH STUDIO PHOTOS & LIVE 3D COLORWAYS
-    const rGrid = document.getElementById('rackets-grid');
-    if (rGrid) {
-      const owned = new Set(Save.ownedRackets);
-      const eqIdx = Save.racketTier;
-      rGrid.innerHTML = '';
-      RACKET_TIERS.forEach((rk, idx) => {
-        const isOwned = owned.has(idx);
-        const isEq = (idx === eqIdx);
-        const card = document.createElement('div');
-        card.className = 'racket-card' + (isEq ? ' equipped' : (isOwned ? ' owned' : ''));
-        const pwrPct = Math.round(rk.powerBonus * 100);
-        const ctlPct = Math.round(rk.precBonus * 100);
-        const btnCls = isEq ? 'active' : (isOwned ? 'equip' : 'buy');
-        const btnTxt = isEq
-          ? (en ? '✓ EQUIPPED' : '✓ ĐANG TRANG BỊ')
-          : (isOwned ? (en ? 'EQUIP RACKET' : 'TRANG BỊ NGAY') : `${en ? 'BUY' : 'MUA'} • ${rk.cost} ${cUnit}`);
-        card.innerHTML = `
-          <div class="racket-thumb-wrap">
-            <img src="${rk.img}?v=42" alt="${rk.name}" />
-            <span class="racket-brand">${rk.brand}</span>
-          </div>
-          <div class="racket-name">${rk.name}</div>
-          <div class="racket-specs">
-            <span>${en ? 'Power' : 'Lực đập'}: <b>+${pwrPct}%</b></span>
-            <span>${en ? 'Control' : 'Kiểm soát'}: <b>+${ctlPct}%</b></span>
-          </div>
-          <button class="racket-act-btn ${btnCls}" data-rkt-idx="${idx}">${btnTxt}</button>
-        `;
-        const actBtn = card.querySelector('button');
-        actBtn.onclick = () => {
-          if (isEq) return;
-          if (isOwned) {
-            Save.racketTier = idx;
-            this.sound.play('click');
-            this.showToast(en ? `Equipped ${rk.name}!` : `Đã trang bị vợt ${rk.name}!`);
-            if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(rk);
-            this.renderShop();
-          } else if (Save.coins >= rk.cost) {
-            Save.coins -= rk.cost;
-            Save.addOwnedRacket(idx);
-            Save.racketTier = idx;
-            this.sound.play('win');
-            this.showToast(en ? `Purchased & equipped ${rk.name}!` : `🎉 Đã mua & trang bị ${rk.name}!`);
-            if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(rk);
-            this.renderShop();
-          } else {
-            this.showToast(en ? `Need ${rk.cost} Coins (you have ${Save.coins})` : `Cần ${rk.cost} Xu (bạn đang có ${Save.coins} Xu)`);
-          }
+    // TAB 2: 108 PRO RACKETS (8 Studio Photos + 100 Colorway Rackets) WITH TIER/BRAND/SORT/SEARCH FILTERS
+    if (!this._rktFilter) this._rktFilter = 'ALL';
+    if (!this._rktBrand) this._rktBrand = 'ALL';
+    if (!this._rktSort) this._rktSort = 'TIER';
+    if (this._rktQuery == null) this._rktQuery = '';
+
+    const rToolbar = document.getElementById('rackets-toolbar');
+    const owned = new Set(Save.ownedRackets);
+    const eqIdx = Save.racketTier;
+    if (rToolbar) {
+      const counts = { ALL: RACKET_TIERS.length, OWNED: owned.size };
+      RACKET_TIER_ORDER.forEach(tr => { counts[tr] = 0; });
+      RACKET_TIERS.forEach(rk => { counts[rk.tier] = (counts[rk.tier] || 0) + 1; });
+      const brands = ['ALL', ...new Set(RACKET_TIERS.map(r => r.brand))];
+      rToolbar.innerHTML = `
+        <div class="rkt-filter-row">
+          <button class="rkt-chip ${this._rktFilter === 'ALL' ? 'active' : ''}" data-rkt-tier="ALL">${en ? 'ALL' : 'TẤT CẢ'} (${counts.ALL})</button>
+          <button class="rkt-chip ${this._rktFilter === 'OWNED' ? 'active' : ''}" data-rkt-tier="OWNED">${en ? 'OWNED' : 'ĐÃ CÓ'} (${counts.OWNED})</button>
+          ${RACKET_TIER_ORDER.map(tr => {
+            const mt = RACKET_TIER_META[tr];
+            const act = this._rktFilter === tr ? 'active' : '';
+            return `<button class="rkt-chip ${act}" data-rkt-tier="${tr}" style="--tc:${mt.color};">${en ? mt.label : mt.labelVi} (${counts[tr]})</button>`;
+          }).join('')}
+        </div>
+        <div class="rkt-search-row">
+          <input type="text" id="rkt-search-inp" class="mp-input" value="${this._rktQuery.replace(/"/g, '&quot;')}" placeholder="${en ? 'Search racket (Astrox, Ryuga, Axforce...)' : 'Tìm tên vợt (Astrox, Ryuga, Axforce...)'}" />
+          <select id="rkt-brand-sel" class="mp-input short">
+            ${brands.map(br => `<option value="${br}" ${this._rktBrand === br ? 'selected' : ''}>${br === 'ALL' ? (en ? 'All Brands' : 'Tất cả hãng') : br}</option>`).join('')}
+          </select>
+          <select id="rkt-sort-sel" class="mp-input short">
+            <option value="TIER" ${this._rktSort === 'TIER' ? 'selected' : ''}>${en ? 'Sort: Tier' : 'Xếp: Hạng'}</option>
+            <option value="PWR_DESC" ${this._rktSort === 'PWR_DESC' ? 'selected' : ''}>${en ? 'Power ↓' : 'Lực đập ↓'}</option>
+            <option value="SPD_DESC" ${this._rktSort === 'SPD_DESC' ? 'selected' : ''}>${en ? 'Speed ↓' : 'Tốc độ ↓'}</option>
+            <option value="PRICE_ASC" ${this._rktSort === 'PRICE_ASC' ? 'selected' : ''}>${en ? 'Price ↑' : 'Giá ↑'}</option>
+            <option value="PRICE_DESC" ${this._rktSort === 'PRICE_DESC' ? 'selected' : ''}>${en ? 'Price ↓' : 'Giá ↓'}</option>
+          </select>
+        </div>
+      `;
+      rToolbar.querySelectorAll('[data-rkt-tier]').forEach(btn => {
+        btn.onclick = () => {
+          this._rktFilter = btn.dataset.rktTier;
+          this.sound.play('click');
+          this.renderShop();
         };
-        rGrid.appendChild(card);
       });
+      const bSel = document.getElementById('rkt-brand-sel');
+      if (bSel) bSel.onchange = () => { this._rktBrand = bSel.value; this.renderShop(); };
+      const sSel = document.getElementById('rkt-sort-sel');
+      if (sSel) sSel.onchange = () => { this._rktSort = sSel.value; this.renderShop(); };
+      const qInp = document.getElementById('rkt-search-inp');
+      if (qInp) {
+        qInp.oninput = () => {
+          this._rktQuery = qInp.value;
+          const pos = qInp.selectionStart;
+          this.renderShopRacketGrid(owned, eqIdx, en, cUnit);
+          const cur = document.getElementById('rkt-search-inp');
+          if (cur) { cur.focus(); try { cur.setSelectionRange(pos, pos); } catch {} }
+        };
+      }
     }
+    this.renderShopRacketGrid(owned, eqIdx, en, cUnit);
 
     // TAB 3: FULL CUSTOM ATHLETE CREATOR (Name, Flag, Base, Height, Build, Jersey, Skin, Headband, 5 3D Accessories!)
     const cForm = document.getElementById('custom-athlete-form');
@@ -4664,7 +4771,7 @@ class BadmintonGame {
     if (!this.isMenuDemo) {
       // BWF radar measures immediate off-string peak exit velocity before quadratic drag deceleration
       const radarScale = shotType === 'JumpSmash' ? 3.55 : (shotType === 'Smash' ? 3.25 : (shotType === 'Drive' ? 2.65 : (shotType === 'Clear' || shotType === 'AttackClear' ? 2.35 : 1.95)));
-      const kmh = Math.max(45, Math.min(465, Math.round(vel.length() * 3.6 * radarScale)));
+      const kmh = Math.max(45, Math.min(565, Math.round(vel.length() * 3.6 * radarScale)));
       const spdVal = document.getElementById('bwf-speed-val');
       const spdBox = document.getElementById('bwf-speed-box');
       if (spdVal) spdVal.textContent = `${kmh}`;
