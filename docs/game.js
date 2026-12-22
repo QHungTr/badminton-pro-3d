@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=47';
-import { getLang, setLang, t } from './i18n.js?v=47';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=47';
+import { SocialMultiManager } from './multiplayer.js?v=48';
+import { getLang, setLang, t } from './i18n.js?v=48';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=48';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=48';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -413,13 +414,6 @@ const CUSTOM_SKINS = [
 ];
 const CUSTOM_BANDS = ['#d92626', '#0ea5e9', '#ffd65a', '#10b981', '#ffffff', '#111827', '#a855f7', '#f97316'];
 
-const SHOE_TIERS = [
-  { name: 'Court Grip 50', cost: 0, speedBonus: 0.0, stamRecBonus: 1.0 },
-  { name: 'PowerCushion 65Z', cost: 400, speedBonus: 0.22, stamRecBonus: 1.15 },
-  { name: 'Aerus Z2 Feather', cost: 950, speedBonus: 0.44, stamRecBonus: 1.32 },
-  { name: 'BWF Carbon Pro X', cost: 2100, speedBonus: 0.68, stamRecBonus: 1.50 }
-];
-
 const ATHLETE_KEYS = ['Athlete_Male_Red', 'Athlete_Male_Blue', 'Athlete_Female_Gold', 'Athlete_Female_Teal'];
 const ATHLETE_NAMES = ['Nam Á (Đỏ)', 'Nam Pro (Xanh)', 'Nữ Tóc Búi', 'Nữ Tóc Ngọc'];
 
@@ -464,8 +458,20 @@ const Save = {
     localStorage.setItem('bp_custom_ath', JSON.stringify(next));
     return next;
   },
-  get shoeTier() { return +(localStorage.getItem('bp_shoe') ?? 0); },
-  set shoeTier(v) { localStorage.setItem('bp_shoe', Math.min(SHOE_TIERS.length - 1, v)); },
+  get shoeTier() { return Math.min(SHOE_TIERS.length - 1, Math.max(0, +(localStorage.getItem('bp_shoe') ?? 0))); },
+  set shoeTier(v) { localStorage.setItem('bp_shoe', Math.min(SHOE_TIERS.length - 1, Math.max(0, v))); },
+  get ownedShoes() {
+    try {
+      const arr = JSON.parse(localStorage.getItem('bp_owned_shoes') || '[0]');
+      const s = new Set([0, this.shoeTier, ...(Array.isArray(arr) ? arr : [])]);
+      return [...s].filter(i => i >= 0 && i < SHOE_TIERS.length);
+    } catch { return [0]; }
+  },
+  addOwnedShoe(idx) {
+    const s = new Set(this.ownedShoes);
+    s.add(idx);
+    localStorage.setItem('bp_owned_shoes', JSON.stringify([...s]));
+  },
   MAX_STAT: 99,
   getStat(k) { return Math.min(99, Math.max(1, +(localStorage.getItem('bp_stat_' + k) ?? 1))); },
   setStat(k, v) { localStorage.setItem('bp_stat_' + k, Math.min(99, Math.max(1, Math.round(v)))); },
@@ -478,11 +484,11 @@ const Save = {
     const ntN = (this.getStat('net') - 1) / 98;
     const stN = (this.getStat('stamina') - 1) / 98;
     return {
-      moveSpeed: 4.45 + spN * 1.95 + st.speedBonus + (rt.speedBonus || 0),
+      moveSpeed: 4.45 + spN * 1.95 + (st.speedBonus || 0) + (rt.speedBonus || 0),
       smashPower: 0.98 + smN * 0.44 + (rt.powerBonus || 0),
       netPrecision: 0.98 + ntN * 0.52 + (rt.precBonus || 0),
-      staminaRecovery: st.stamRecBonus + stN * 0.35 + (rt.stamRecBonus || 0),
-      maxStamina: Math.round(100 + stN * 120 + (rt.staminaBonus || 0))
+      staminaRecovery: 1.0 + (st.stamRecBonus || 0) + stN * 0.35 + (rt.stamRecBonus || 0),
+      maxStamina: Math.round(100 + stN * 120 + (rt.staminaBonus || 0) + (st.staminaBonus || 0))
     };
   }
 };
@@ -3271,8 +3277,8 @@ class BadmintonGame {
     setT('#shop-screen h2', 'shopHead');
     setT('#tab-shop-stats', 'shopTabStats');
     setT('#tab-shop-rackets', 'shopTabRackets');
+    setT('#tab-shop-shoes', 'shopTabShoes');
     setT('#tab-shop-custom', 'shopTabCustom');
-    setT('#btn-upgrade-shoes', 'shopShoes');
 
     // Multiplayer / Friends modal
     setT('#mp-lobby-screen h2', 'socialHead');
@@ -3520,7 +3526,7 @@ class BadmintonGame {
         : (isOwned ? (en ? 'EQUIP' : 'TRANG BỊ') : `${en ? 'BUY' : 'MUA'} • ${rk.cost.toLocaleString()} ${cUnit}`);
       card.innerHTML = `
         <div class="racket-thumb-wrap">
-          <img src="${getRacketPreviewSrc(rk, 'v=47')}" alt="${rk.name}" loading="lazy" />
+          <img src="${getRacketPreviewSrc(rk, 'v=48')}" alt="${rk.name}" decoding="async" />
           <span class="racket-brand">${rk.brand}</span>
           <span class="rkt-tier-badge" style="color:${meta.color};border-color:${meta.color};background:${meta.bg};">${en ? meta.label : meta.labelVi}</span>
         </div>
@@ -3560,36 +3566,119 @@ class BadmintonGame {
     rGrid.appendChild(frag);
   }
 
+  renderShopShoeGrid(owned, eqIdx, en, cUnit) {
+    const sGrid = document.getElementById('shoes-grid');
+    if (!sGrid) return;
+    const tierRank = { BASIC: 0, TOUR: 1, PRO: 2, LIMITED: 3, LEGEND: 4, MYTHIC: 5 };
+    const q = (this._shoeQuery || '').trim().toLowerCase();
+    const list = SHOE_TIERS
+      .map((sh, idx) => ({ sh, idx }))
+      .filter(({ sh, idx }) => {
+        if (this._shoeFilter === 'OWNED' && !owned.has(idx)) return false;
+        if (this._shoeFilter && this._shoeFilter !== 'ALL' && this._shoeFilter !== 'OWNED' && sh.tier !== this._shoeFilter) return false;
+        if (this._shoeBrand && this._shoeBrand !== 'ALL' && sh.brand !== this._shoeBrand) return false;
+        if (q && !sh.name.toLowerCase().includes(q) && !sh.brand.toLowerCase().includes(q) && !sh.tier.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    const sortMode = this._shoeSort || 'PRICE_ASC';
+    list.sort((a, b) => {
+      if (sortMode === 'SPD_DESC') return (b.sh.speedBonus || 0) - (a.sh.speedBonus || 0);
+      if (sortMode === 'STAM_DESC') return (b.sh.staminaBonus || 0) - (a.sh.staminaBonus || 0);
+      if (sortMode === 'PRICE_DESC') return b.sh.cost - a.sh.cost;
+      if (sortMode === 'TIER') {
+        const td = (tierRank[a.sh.tier] ?? 0) - (tierRank[b.sh.tier] ?? 0);
+        return td !== 0 ? td : a.sh.cost - b.sh.cost;
+      }
+      return a.sh.cost - b.sh.cost;
+    });
+
+    const frag = document.createDocumentFragment();
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'rkt-empty';
+      empty.textContent = en ? 'No shoes match your filter.' : 'Không tìm thấy mẫu giày phù hợp.';
+      frag.appendChild(empty);
+      sGrid.innerHTML = '';
+      sGrid.appendChild(frag);
+      return;
+    }
+
+    list.forEach(({ sh, idx }) => {
+      const isOwned = owned.has(idx);
+      const isEq = (idx === eqIdx);
+      const meta = SHOE_TIER_META[sh.tier] || SHOE_TIER_META.BASIC;
+      const card = document.createElement('div');
+      card.className = `racket-card tier-${sh.tier}` + (isEq ? ' equipped' : (isOwned ? ' owned' : ''));
+      const spdVal = (sh.speedBonus || 0).toFixed(2);
+      const stmVal = Math.round(sh.staminaBonus || 0);
+      const recPct = Math.round((sh.stamRecBonus || 0) * 100);
+      const btnCls = isEq ? 'active' : (isOwned ? 'equip' : 'buy');
+      const btnTxt = isEq
+        ? (en ? '✓ EQUIPPED' : '✓ ĐANG MANG')
+        : (isOwned ? (en ? 'EQUIP' : 'MANG NGAY') : `${en ? 'BUY' : 'MUA'} • ${sh.cost.toLocaleString()} ${cUnit}`);
+      card.innerHTML = `
+        <div class="racket-thumb-wrap">
+          <img src="${getShoePreviewSrc(sh, 'v=48')}" alt="${sh.name}" decoding="async" />
+          <span class="racket-brand">${sh.brand}</span>
+          <span class="rkt-tier-badge" style="color:${meta.color};border-color:${meta.color};background:${meta.bg};">${en ? meta.label : meta.labelVi}</span>
+        </div>
+        <div class="racket-name">${sh.name}</div>
+        <div class="racket-specs">
+          <span>${en ? 'Speed' : 'Tốc'}: <b>+${spdVal}</b></span>
+          <span>${en ? 'Stam' : 'TL'}: <b>+${stmVal}</b></span>
+          <span style="grid-column:1 / -1;">${en ? 'Stam Regen' : 'Hồi TL'}: <b>+${recPct}%</b></span>
+        </div>
+        <button class="racket-act-btn ${btnCls}" data-shoe-idx="${idx}">${btnTxt}</button>
+      `;
+      const actBtn = card.querySelector('button');
+      actBtn.onclick = () => {
+        if (isEq) return;
+        if (isOwned) {
+          Save.shoeTier = idx;
+          this.sound.play('click');
+          this.showToast(en ? `Equipped ${sh.name}!` : `Đã mang giày ${sh.name}!`);
+          this.renderShop();
+        } else if (Save.coins >= sh.cost) {
+          Save.coins -= sh.cost;
+          Save.addOwnedShoe(idx);
+          Save.shoeTier = idx;
+          this.sound.play('win');
+          this.showToast(en ? `Purchased & equipped ${sh.name}!` : `🎉 Đã mua & mang giày ${sh.name}!`);
+          this.renderShop();
+        } else {
+          this.showToast(en ? `Need ${sh.cost.toLocaleString()} Coins (you have ${Save.coins.toLocaleString()})` : `Cần ${sh.cost.toLocaleString()} Xu (bạn có ${Save.coins.toLocaleString()} Xu)`);
+        }
+      };
+      frag.appendChild(card);
+    });
+    sGrid.innerHTML = '';
+    sGrid.appendChild(frag);
+  }
+
   renderShop() {
     const en = (this.lang === 'en');
     const cUnit = en ? 'Coins' : 'Xu';
-    document.getElementById('shop-coins').textContent = `${en ? 'COINS' : 'XU'}: ${Save.coins}`;
+    document.getElementById('shop-coins').textContent = `${en ? 'COINS' : 'XU'}: ${Save.coins.toLocaleString()}`;
 
-    const sh = SHOE_TIERS[Save.shoeTier];
-    const nextSh = SHOE_TIERS[Save.shoeTier + 1];
-    const shoeBtn = document.getElementById('btn-upgrade-shoes');
-    if (shoeBtn) {
-      shoeBtn.textContent = nextSh
-        ? `${en ? 'SHOES' : 'GIÀY'}: ${sh.name} → ${nextSh.name} (${nextSh.cost} ${cUnit})`
-        : `${en ? 'ULTIMATE SHOES' : 'GIÀY TỐI THƯỢNG'}: ${sh.name} (MAX)`;
-    }
-
-    // TAB 1: RPG STATS (1 -> 99) + Live Equipped Racket Bonus Summary
+    // TAB 1: RPG STATS (1 -> 99) + Live Equipped Racket & Shoe Combined Summary
     const eqRkt = RACKET_TIERS[Save.racketTier] || RACKET_TIERS[0];
+    const eqShoe = SHOE_TIERS[Save.shoeTier] || SHOE_TIERS[0];
     const eqMeta = RACKET_TIER_META[eqRkt.tier] || RACKET_TIER_META.GAME;
+    const eqShMeta = SHOE_TIER_META[eqShoe.tier] || SHOE_TIER_META.BASIC;
     const totAttrs = Save.getAttributes();
     const sumEl = document.getElementById('shop-equipped-summary');
     if (sumEl) {
       sumEl.innerHTML = `<div class="rkt-sum-bar" style="border-color:${eqMeta.color};">
-        <div>
-          <span class="rkt-tier-badge inline" style="color:${eqMeta.color};border-color:${eqMeta.color};background:${eqMeta.bg};">${en ? eqMeta.label : eqMeta.labelVi}</span>
-          <b>${eqRkt.name}</b>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;">
+          <span><span class="rkt-tier-badge inline" style="color:${eqMeta.color};border-color:${eqMeta.color};background:${eqMeta.bg};">${en ? eqMeta.label : eqMeta.labelVi}</span><b>${eqRkt.name}</b></span>
+          <span><span class="rkt-tier-badge inline" style="color:${eqShMeta.color};border-color:${eqShMeta.color};background:${eqShMeta.bg};">👟 ${en ? eqShMeta.label : eqShMeta.labelVi}</span><b>${eqShoe.name}</b></span>
         </div>
         <div class="rkt-sum-stats">
           <span>${en ? 'Speed' : 'Tốc độ'}: <b>${totAttrs.moveSpeed.toFixed(2)}</b></span>
           <span>${en ? 'Power' : 'Lực đập'}: <b>${Math.round(totAttrs.smashPower * 100)}%</b></span>
           <span>${en ? 'Control' : 'Kiểm soát'}: <b>${Math.round(totAttrs.netPrecision * 100)}%</b></span>
           <span>${en ? 'Stamina' : 'Thể lực'}: <b>${totAttrs.maxStamina}</b></span>
+          <span>${en ? 'Regen' : 'Hồi TL'}: <b>${Math.round(totAttrs.staminaRecovery * 100)}%</b></span>
         </div>
       </div>`;
     }
@@ -3678,12 +3767,136 @@ class BadmintonGame {
           this._rktQuery = qInp.value;
           const pos = qInp.selectionStart;
           this.renderShopRacketGrid(owned, eqIdx, en, cUnit);
+
+    // TAB 3: 104 PRO BADMINTON SHOES WITH REAL STUDIO PHOTOS & PRICE-SCALED SPEED + STAMINA
+    if (!this._shoeFilter) this._shoeFilter = 'ALL';
+    if (!this._shoeBrand) this._shoeBrand = 'ALL';
+    if (!this._shoeSort) this._shoeSort = 'TIER';
+    if (this._shoeQuery == null) this._shoeQuery = '';
+
+    const sToolbar = document.getElementById('shoes-toolbar');
+    const ownedSh = new Set(Save.ownedShoes);
+    const eqShIdx = Save.shoeTier;
+    if (sToolbar) {
+      const counts = { ALL: SHOE_TIERS.length, OWNED: ownedSh.size };
+      SHOE_TIER_ORDER.forEach(tr => { counts[tr] = 0; });
+      SHOE_TIERS.forEach(sk => { counts[sk.tier] = (counts[sk.tier] || 0) + 1; });
+      const brands = ['ALL', ...new Set(SHOE_TIERS.map(r => r.brand))];
+      sToolbar.innerHTML = `
+        <div class="rkt-filter-row">
+          <button class="rkt-chip ${this._shoeFilter === 'ALL' ? 'active' : ''}" data-shoe-tier="ALL">${en ? 'ALL' : 'TẤT CẢ'} (${counts.ALL})</button>
+          <button class="rkt-chip ${this._shoeFilter === 'OWNED' ? 'active' : ''}" data-shoe-tier="OWNED">${en ? 'OWNED' : 'ĐÃ CÓ'} (${counts.OWNED})</button>
+          ${SHOE_TIER_ORDER.map(tr => {
+            const mt = SHOE_TIER_META[tr];
+            const act = this._shoeFilter === tr ? 'active' : '';
+            return `<button class="rkt-chip ${act}" data-shoe-tier="${tr}" style="--tc:${mt.color};">${en ? mt.label : mt.labelVi} (${counts[tr]})</button>`;
+          }).join('')}
+        </div>
+        <div class="rkt-search-row">
+          <input type="text" id="shoe-search-inp" class="mp-input" value="${this._shoeQuery.replace(/"/g, '&quot;')}" placeholder="${en ? 'Search shoe (65Z, Aerus, Blade, Claw...)' : 'Tìm tên giày (65Z, Aerus, Blade, Claw...)'}" />
+          <select id="shoe-brand-sel" class="mp-input short">
+            ${brands.map(br => `<option value="${br}" ${this._shoeBrand === br ? 'selected' : ''}>${br === 'ALL' ? (en ? 'All Brands' : 'Tất cả hãng') : br}</option>`).join('')}
+          </select>
+          <select id="shoe-sort-sel" class="mp-input short">
+            <option value="TIER" ${this._shoeSort === 'TIER' ? 'selected' : ''}>${en ? 'Sort: Tier' : 'Xếp: Hạng'}</option>
+            <option value="SPD_DESC" ${this._shoeSort === 'SPD_DESC' ? 'selected' : ''}>${en ? 'Speed ↓' : 'Tốc độ ↓'}</option>
+            <option value="STAM_DESC" ${this._shoeSort === 'STAM_DESC' ? 'selected' : ''}>${en ? 'Stamina ↓' : 'Thể lực ↓'}</option>
+            <option value="PRICE_ASC" ${this._shoeSort === 'PRICE_ASC' ? 'selected' : ''}>${en ? 'Price ↑' : 'Giá ↑'}</option>
+            <option value="PRICE_DESC" ${this._shoeSort === 'PRICE_DESC' ? 'selected' : ''}>${en ? 'Price ↓' : 'Giá ↓'}</option>
+          </select>
+        </div>
+      `;
+      sToolbar.querySelectorAll('[data-shoe-tier]').forEach(btn => {
+        btn.onclick = () => {
+          this._shoeFilter = btn.dataset.shoeTier;
+          this.sound.play('click');
+          this.renderShop();
+        };
+      });
+      const bSel = document.getElementById('shoe-brand-sel');
+      if (bSel) bSel.onchange = () => { this._shoeBrand = bSel.value; this.renderShop(); };
+      const sSel = document.getElementById('shoe-sort-sel');
+      if (sSel) sSel.onchange = () => { this._shoeSort = sSel.value; this.renderShop(); };
+      const qInp = document.getElementById('shoe-search-inp');
+      if (qInp) {
+        qInp.oninput = () => {
+          this._shoeQuery = qInp.value;
+          const pos = qInp.selectionStart;
+          this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
+          const cur = document.getElementById('shoe-search-inp');
+          if (cur) { cur.focus(); try { cur.setSelectionRange(pos, pos); } catch {} }
+        };
+      }
+    }
+    this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
           const cur = document.getElementById('rkt-search-inp');
           if (cur) { cur.focus(); try { cur.setSelectionRange(pos, pos); } catch {} }
         };
       }
     }
     this.renderShopRacketGrid(owned, eqIdx, en, cUnit);
+
+    // TAB 3: 104 PRO BADMINTON SHOES WITH REAL STUDIO PHOTOS & PRICE-SCALED SPEED + STAMINA
+    if (!this._shoeFilter) this._shoeFilter = 'ALL';
+    if (!this._shoeBrand) this._shoeBrand = 'ALL';
+    if (!this._shoeSort) this._shoeSort = 'TIER';
+    if (this._shoeQuery == null) this._shoeQuery = '';
+
+    const sToolbar = document.getElementById('shoes-toolbar');
+    const ownedSh = new Set(Save.ownedShoes);
+    const eqShIdx = Save.shoeTier;
+    if (sToolbar) {
+      const counts = { ALL: SHOE_TIERS.length, OWNED: ownedSh.size };
+      SHOE_TIER_ORDER.forEach(tr => { counts[tr] = 0; });
+      SHOE_TIERS.forEach(sk => { counts[sk.tier] = (counts[sk.tier] || 0) + 1; });
+      const brands = ['ALL', ...new Set(SHOE_TIERS.map(r => r.brand))];
+      sToolbar.innerHTML = `
+        <div class="rkt-filter-row">
+          <button class="rkt-chip ${this._shoeFilter === 'ALL' ? 'active' : ''}" data-shoe-tier="ALL">${en ? 'ALL' : 'TẤT CẢ'} (${counts.ALL})</button>
+          <button class="rkt-chip ${this._shoeFilter === 'OWNED' ? 'active' : ''}" data-shoe-tier="OWNED">${en ? 'OWNED' : 'ĐÃ CÓ'} (${counts.OWNED})</button>
+          ${SHOE_TIER_ORDER.map(tr => {
+            const mt = SHOE_TIER_META[tr];
+            const act = this._shoeFilter === tr ? 'active' : '';
+            return `<button class="rkt-chip ${act}" data-shoe-tier="${tr}" style="--tc:${mt.color};">${en ? mt.label : mt.labelVi} (${counts[tr]})</button>`;
+          }).join('')}
+        </div>
+        <div class="rkt-search-row">
+          <input type="text" id="shoe-search-inp" class="mp-input" value="${this._shoeQuery.replace(/"/g, '&quot;')}" placeholder="${en ? 'Search shoe (65Z, Aerus, Blade, Claw...)' : 'Tìm tên giày (65Z, Aerus, Blade, Claw...)'}" />
+          <select id="shoe-brand-sel" class="mp-input short">
+            ${brands.map(br => `<option value="${br}" ${this._shoeBrand === br ? 'selected' : ''}>${br === 'ALL' ? (en ? 'All Brands' : 'Tất cả hãng') : br}</option>`).join('')}
+          </select>
+          <select id="shoe-sort-sel" class="mp-input short">
+            <option value="TIER" ${this._shoeSort === 'TIER' ? 'selected' : ''}>${en ? 'Sort: Tier' : 'Xếp: Hạng'}</option>
+            <option value="SPD_DESC" ${this._shoeSort === 'SPD_DESC' ? 'selected' : ''}>${en ? 'Speed ↓' : 'Tốc độ ↓'}</option>
+            <option value="STAM_DESC" ${this._shoeSort === 'STAM_DESC' ? 'selected' : ''}>${en ? 'Stamina ↓' : 'Thể lực ↓'}</option>
+            <option value="PRICE_ASC" ${this._shoeSort === 'PRICE_ASC' ? 'selected' : ''}>${en ? 'Price ↑' : 'Giá ↑'}</option>
+            <option value="PRICE_DESC" ${this._shoeSort === 'PRICE_DESC' ? 'selected' : ''}>${en ? 'Price ↓' : 'Giá ↓'}</option>
+          </select>
+        </div>
+      `;
+      sToolbar.querySelectorAll('[data-shoe-tier]').forEach(btn => {
+        btn.onclick = () => {
+          this._shoeFilter = btn.dataset.shoeTier;
+          this.sound.play('click');
+          this.renderShop();
+        };
+      });
+      const bSel = document.getElementById('shoe-brand-sel');
+      if (bSel) bSel.onchange = () => { this._shoeBrand = bSel.value; this.renderShop(); };
+      const sSel = document.getElementById('shoe-sort-sel');
+      if (sSel) sSel.onchange = () => { this._shoeSort = sSel.value; this.renderShop(); };
+      const qInp = document.getElementById('shoe-search-inp');
+      if (qInp) {
+        qInp.oninput = () => {
+          this._shoeQuery = qInp.value;
+          const pos = qInp.selectionStart;
+          this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
+          const cur = document.getElementById('shoe-search-inp');
+          if (cur) { cur.focus(); try { cur.setSelectionRange(pos, pos); } catch {} }
+        };
+      }
+    }
+    this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
 
     // TAB 3: FULL CUSTOM ATHLETE CREATOR (Name, Flag, Base, Height, Build, Jersey, Skin, Headband, 5 3D Accessories!)
     const cForm = document.getElementById('custom-athlete-form');

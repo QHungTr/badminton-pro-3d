@@ -162,46 +162,82 @@ export const RACKET_TIERS = [
   makeRacket(['myt_olympus',    'YONEX',    'Olympus Eternal Carbon X',           'MYTHIC',  25000, 1.05, 0.95, 2.05, 220, 0x0a0414, 0xff3b5c, 0x00f0ff, 0xffd65a, 0xffffff])
 ];
 
-const _hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
-const _svgCache = new Map();
+// Real studio product photo palette map (rk_01.jpg .. rk_36.jpg — all 280x280 photorealistic JPGs on dark navy studio backdrop!)
+const RACKET_PHOTO_PALETTE = [
+  ['rk_01.jpg', 0x16213e, 0xdc2626], // navy & crimson
+  ['rk_02.jpg', 0xf1f5f9, 0xf97316], // white & tiger orange
+  ['rk_03.jpg', 0x14171f, 0xffe600], // matte black & neon yellow
+  ['rk_04.jpg', 0x115e59, 0xd4af37], // metallic emerald teal & gold
+  ['rk_05.jpg', 0x1b102c, 0xa855f7], // royal purple & black
+  ['rk_06.jpg', 0x151923, 0xd9a441], // matte black & champagne gold
+  ['rk_07.jpg', 0x0c4a6e, 0x38bdf8], // sky blue & sapphire
+  ['rk_08.jpg', 0x1f242d, 0xf97316], // coral orange & charcoal
+  ['rk_09.jpg', 0xcbd5e1, 0xdc2626], // silver titanium & crimson
+  ['rk_10.jpg', 0x0f3b66, 0xf8fafc], // ocean blue & white
+  ['rk_11.jpg', 0x161b22, 0x22c55e], // charcoal black & emerald
+  ['rk_12.jpg', 0xf4e8ee, 0xe11d48], // cherry rose & pearl white
+  ['rk_13.jpg', 0xd9a441, 0xdc2626], // royal gold & crimson
+  ['rk_14.jpg', 0x101824, 0x06b6d4], // matte black & electric cyan
+  ['rk_15.jpg', 0xf1f5f9, 0xa855f7], // pure white & sky-violet
+  ['rk_16.jpg', 0x064e3b, 0xfacc15], // forest emerald & gold
+  ['rk_17.jpg', 0x1e293b, 0xa3e635], // dark slate & neon lime
+  ['rk_18.jpg', 0x260910, 0xef4444], // crimson ruby & black
+  ['rk_19.jpg', 0xe2e8f0, 0x1e3a8a], // pearl white & navy
+  ['rk_20.jpg', 0x141418, 0xea580c], // matte black & orange-amber
+  ['rk_21.jpg', 0x1d4ed8, 0xfacc15], // cobalt blue & gold
+  ['rk_22.jpg', 0x450a1e, 0xd4af37], // burgundy wine & gold
+  ['rk_23.jpg', 0x1f2937, 0x34d399], // dark titanium & mint
+  ['rk_24.jpg', 0x2e1065, 0xd946ef], // ultra-violet magenta & blue
+  ['rk_25.jpg', 0x111318, 0x94a3b8], // stealth black & silver
+  ['rk_26.jpg', 0x0d9488, 0xec4899], // turquoise aqua & magenta
+  ['rk_27.jpg', 0x3b1f0e, 0xd97706], // bronze copper & obsidian
+  ['rk_28.jpg', 0x1a060b, 0xff3b5c], // cosmic black & crimson-gold (Mythic)
+  ['rk_29.jpg', 0x050914, 0x00f0ff], // electric cyan & neon yellow (Mythic)
+  ['rk_30.jpg', 0x0f0b1e, 0xa855f7], // obsidian & violet-gold (Mythic)
+  ['rk_31.jpg', 0x12061e, 0xd946ef], // midnight plum & fuchsia-blue (Mythic)
+  ['rk_32.jpg', 0x1f0a06, 0xf97316], // fiery phoenix orange-gold (Mythic)
+  ['rk_33.jpg', 0x041d22, 0x35f5c6], // deep teal & mint-gold (Mythic)
+  ['rk_34.jpg', 0xf8fafc, 0xdc2626], // arctic white & crimson-gold (Mythic)
+  ['rk_35.jpg', 0x090612, 0x818cf8], // dark indigo & cyan-rose (Mythic)
+  ['rk_36.jpg', 0x0a0414, 0xffd65a]  // obsidian & gold-teal (Mythic)
+];
 
-export function getRacketPreviewSrc(rk, ver = 'v47') {
+const _colorDist = (a, b) => {
+  const dr = ((a >> 16) & 255) - ((b >> 16) & 255);
+  const dg = ((a >> 8) & 255) - ((b >> 8) & 255);
+  const db = (a & 255) - (b & 255);
+  return dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+};
+
+const _rkPhotoCache = new Map();
+
+export function getRacketPreviewSrc(rk, ver = 'v=48') {
   if (rk.img) return `${rk.img}?${ver}`;
-  if (_svgCache.has(rk.id)) return _svgCache.get(rk.id);
+  if (_rkPhotoCache.has(rk.id)) return _rkPhotoCache.get(rk.id);
 
-  const meta = RACKET_TIER_META[rk.tier] || RACKET_TIER_META.GAME;
-  const f = _hex(rk.frameHex);
-  const a = _hex(rk.accentHex);
-  const s = _hex(rk.secHex);
-  const g = _hex(rk.gripHex);
-  const st = _hex(rk.stringHex);
-  const bg = meta.bg;
-  const glow = meta.color;
-
-  // Lightweight angled studio racket SVG matched to the exact 3D colorway!
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">`
-    + `<defs><radialGradient id="rg" cx="50%" cy="38%" r="60%"><stop offset="0%" stop-color="${glow}" stop-opacity="0.34"/><stop offset="100%" stop-color="${bg}" stop-opacity="1"/></radialGradient></defs>`
-    + `<rect width="200" height="200" fill="${bg}"/>`
-    + `<rect width="200" height="200" fill="url(#rg)"/>`
-    + `<g transform="translate(100,104) rotate(32)">`
-    + `<rect x="-3.2" y="18" width="6.4" height="46" rx="2" fill="${f}"/>`
-    + `<rect x="-3.2" y="26" width="6.4" height="10" fill="${a}"/>`
-    + `<rect x="-5.4" y="60" width="10.8" height="32" rx="3" fill="${g}" stroke="${a}" stroke-width="1.2"/>`
-    + `<path d="M-5.4 68 L5.4 72 M-5.4 76 L5.4 80 M-5.4 84 L5.4 88" stroke="${s}" stroke-width="1.4" opacity="0.65"/>`
-    + `<path d="M-5.4 90 L5.4 90 L4.5 95 L-4.5 95 Z" fill="${a}"/>`
-    + `<ellipse cx="0" cy="-28" rx="30" ry="42" fill="rgba(255,255,255,0.04)" stroke="${f}" stroke-width="6.5"/>`
-    + `<path d="M-26 -42 A30 42 0 0 1 26 -42" fill="none" stroke="${a}" stroke-width="3.2" stroke-linecap="round"/>`
-    + `<path d="M-28 -16 A30 42 0 0 0 -10 11 M28 -16 A30 42 0 0 1 10 11" fill="none" stroke="${s}" stroke-width="3.6" stroke-linecap="round"/>`
-    + `<path d="M-8 10 L0 18 L8 10" fill="none" stroke="${a}" stroke-width="3.5" stroke-linejoin="round"/>`
-    + `<g stroke="${st}" stroke-width="0.9" opacity="0.62">`
-    + `<line x1="-18" y1="-58" x2="-18" y2="2"/><line x1="-12" y1="-65" x2="-12" y2="9"/><line x1="-6" y1="-68" x2="-6" y2="12"/>`
-    + `<line x1="0" y1="-69" x2="0" y2="13"/><line x1="6" y1="-68" x2="6" y2="12"/><line x1="12" y1="-65" x2="12" y2="9"/><line x1="18" y1="-58" x2="18" y2="2"/>`
-    + `<line x1="-22" y1="-50" x2="22" y2="-50"/><line x1="-27" y1="-41" x2="27" y2="-41"/><line x1="-28" y1="-32" x2="28" y2="-32"/>`
-    + `<line x1="-28" y1="-23" x2="28" y2="-23"/><line x1="-26" y1="-14" x2="26" y2="-14"/><line x1="-22" y1="-5" x2="22" y2="-5"/>`
-    + `<line x1="-15" y1="4" x2="15" y2="4"/>`
-    + `</g></g>`
-    + `</svg>`;
-  const uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  _svgCache.set(rk.id, uri);
-  return uri;
+  // Explicit 1-to-1 photorealistic match for Mythic rackets!
+  const mythicMap = {
+    myt_godslayer: 'rk_28.jpg',
+    myt_thunder:   'rk_29.jpg',
+    myt_celestial: 'rk_30.jpg',
+    myt_ryuga_x:   'rk_31.jpg',
+    myt_phoenix:   'rk_32.jpg',
+    myt_valkyrie:  'rk_33.jpg',
+    myt_titan99:   'rk_34.jpg',
+    myt_eclipse:   'rk_35.jpg',
+    myt_bwf_crown: 'rk_36.jpg',
+    myt_olympus:   'rk_36.jpg'
+  };
+  let bestFile = mythicMap[rk.id];
+  if (!bestFile) {
+    let bestScore = Infinity;
+    for (let i = 0; i < 27; i++) {
+      const [fn, fHex, aHex] = RACKET_PHOTO_PALETTE[i];
+      const sc = _colorDist(rk.frameHex, fHex) * 0.45 + _colorDist(rk.accentHex, aHex) * 0.55;
+      if (sc < bestScore) { bestScore = sc; bestFile = fn; }
+    }
+  }
+  const url = `assets/rackets/${bestFile}?${ver}`;
+  _rkPhotoCache.set(rk.id, url);
+  return url;
 }

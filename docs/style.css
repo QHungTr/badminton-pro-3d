@@ -423,6 +423,8 @@ button, input, select, textarea {
 /* PRO SHOP TABS, 8 REAL RACKETS GRID & CUSTOM ATHLETE CREATOR */
 .shop-modal-card { width: min(920px, 96vw); max-height: calc(100dvh - 24px); overflow-y: auto; touch-action: pan-y; }
 .shop-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.shop-tabs.four-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { .shop-tabs.four-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .shop-tab {
   border: 1px solid rgba(255,255,255,0.18); border-radius: 11px; padding: 9px 10px;
   background: rgba(18, 30, 52, 0.85); color: #b9cde6; font-size: 12px; font-weight: 800; cursor: pointer;

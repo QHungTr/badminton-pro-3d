@@ -45,7 +45,7 @@ export const I18N = {
     trDef: 'PHÒNG THỦ CỨU ĐẬP', trDefSub: 'Đỡ smash liên tiếp & tạt phản công',
     trBh: 'XỬ LÝ ÉP TRÁI (BACKHAND)', trBhSub: 'AI ép sang góc trái → Tự động đánh trái tay',
     shopHead: 'CỬA HÀNG TRANG BỊ & TẠO VĐV',
-    shopTabStats: '📊 CHỈ SỐ (1–99)', shopTabRackets: '🏸 CỬA HÀNG VỢT (108 MẪU)', shopTabCustom: '🎨 TẠO NHÂN VẬT',
+    shopTabStats: '📊 CHỈ SỐ (1–99)', shopTabRackets: '🏸 VỢT (108)', shopTabShoes: '👟 GIÀY (104)', shopTabCustom: '🎨 TẠO VĐV',
     shopCycle: 'ĐỔI VĐV', shopRacket: 'NÂNG CẤP VỢT', shopShoes: 'NÂNG CẤP GIÀY',
     // Social modal
     socialHead: '👥 KẾT BẠN • MULTIPLAYER & CO-OP',
@@ -174,7 +174,7 @@ export const I18N = {
     trDef: 'SMASH DEFENSE', trDefSub: 'Block consecutive smashes & counter drive',
     trBh: 'BACKHAND MASTERY', trBhSub: 'Shuttle fed left → Auto Backhand strokes',
     shopHead: 'PRO SHOP & ATHLETE CREATOR',
-    shopTabStats: '📊 STATS (1–99)', shopTabRackets: '🏸 PRO RACKETS (108)', shopTabCustom: '🎨 CUSTOM ATHLETE',
+    shopTabStats: '📊 STATS (1–99)', shopTabRackets: '🏸 RACKETS (108)', shopTabShoes: '👟 SHOES (104)', shopTabCustom: '🎨 CUSTOM ATHLETE',
     shopCycle: 'SWITCH ATHLETE', shopRacket: 'UPGRADE RACKET', shopShoes: 'UPGRADE SHOES',
     // Social modal
     socialHead: '👥 FRIENDS • MULTIPLAYER & CO-OP',
