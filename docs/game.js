@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=45';
-import { getLang, setLang, t } from './i18n.js?v=42';
+import { SocialMultiManager } from './multiplayer.js?v=46';
+import { getLang, setLang, t } from './i18n.js?v=46';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -2273,6 +2273,12 @@ class BadmintonGame {
     this._camGoal = new THREE.Vector3();
     this._camLook = new THREE.Vector3();
     this._tmpProj = new THREE.Vector3();
+    this._tmpDir = new THREE.Vector3();
+    this._tmpQ = new THREE.Quaternion();
+    this._qShuttleTmp = new THREE.Quaternion();
+    this._mShuttleTmp = new THREE.Matrix4();
+    this._vShuttleDir = new THREE.Vector3();
+    this._vShuttleUp = new THREE.Vector3(0, 1, 0);
     this._uAxis = new THREE.Vector3(0, 1, 0);
     this._uQuat = new THREE.Quaternion();
     this._fpsFrames = 0;
@@ -4216,23 +4222,28 @@ class BadmintonGame {
     else if (cmd.baseBtn === 'Drop') shotType = cmd.isDragUp ? 'NetShot' : 'Drop';
     else if (cmd.baseBtn === 'Drive') shotType = cmd.isDragUp ? 'DiveRescue' : 'Drive';
 
-    // Check rewound state first for lag compensation, then bounded reported pose, then live state
+    // Check rewound state first for lag compensation, then bounded reported pose, then bounded high-ping client contact, then live state
     let hitChk = null;
     let contactShuttlePos = null;
+    const repTol = Math.min(2.6, Math.max(NET_REMOTE_POS_REPORT_TOLERANCE, (estRTT / 1000) * 6.0));
+    const repPose = (Array.isArray(cmd.actorPos) && cmd.actorPos.length >= 3)
+      ? { x: cmd.actorPos[0], y: cmd.actorPos[1], z: cmd.actorPos[2] }
+      : null;
+    const repRotY = (repPose && typeof cmd.actorRotY === 'number') ? cmd.actorRotY : actor.root.rotation.y;
+
     const past = this.getInterpolatedHistory(now - rewindMs, this.netRallyId);
     const actorIdx = this.athletes.indexOf(actor);
+    let pastShuttle = null;
     if (past && past.shuttle.inFlight && past.shuttle.lastTeam !== actor.teamSide && actorIdx >= 0 && past.actors[actorIdx]) {
-      const pastShuttle = new THREE.Vector3(past.shuttle.x, past.shuttle.y, past.shuttle.z);
+      pastShuttle = new THREE.Vector3(past.shuttle.x, past.shuttle.y, past.shuttle.z);
       const pastActor = past.actors[actorIdx];
       const rewoundChk = actor.checkPreciseHitboxAt(pastActor, pastActor.rotY, pastShuttle, shotType, 1.30);
       if (rewoundChk.canHit) {
         hitChk = rewoundChk;
         contactShuttlePos = pastShuttle;
-      } else if (Array.isArray(cmd.actorPos) && cmd.actorPos.length >= 3) {
-        const repDist = Math.hypot(cmd.actorPos[0] - pastActor.x, cmd.actorPos[2] - pastActor.z);
-        if (repDist <= NET_REMOTE_POS_REPORT_TOLERANCE) {
-          const repPose = { x: cmd.actorPos[0], y: cmd.actorPos[1], z: cmd.actorPos[2] };
-          const repRotY = typeof cmd.actorRotY === 'number' ? cmd.actorRotY : pastActor.rotY;
+      } else if (repPose) {
+        const repDist = Math.hypot(repPose.x - pastActor.x, repPose.z - pastActor.z);
+        if (repDist <= repTol) {
           const repChk = actor.checkPreciseHitboxAt(repPose, repRotY, pastShuttle, shotType, 1.30);
           if (repChk.canHit) {
             hitChk = repChk;
@@ -4243,9 +4254,26 @@ class BadmintonGame {
     }
     if (!hitChk) {
       const liveChk = actor.checkPreciseHitbox(this.shuttlePos, shotType, 1.30);
-      if (!liveChk.canHit) return;
-      hitChk = liveChk;
+      if (liveChk.canHit) {
+        hitChk = liveChk;
+      }
     }
+    // High-ping / cross-device FPS-skew graceful acceptance: trust bounded shooter-side contact point
+    if (!hitChk && repPose && Array.isArray(cmd.shuttlePos) && cmd.shuttlePos.length >= 3) {
+      const cs = new THREE.Vector3(cmd.shuttlePos[0], cmd.shuttlePos[1], cmd.shuttlePos[2]);
+      const onOwnHalf = cs.z * actor.teamSide > 0.05 && Math.abs(cs.z) <= 8.2 && Math.abs(cs.x) <= 4.3 && cs.y >= 0.12 && cs.y <= 3.45;
+      const distLive = cs.distanceTo(this.shuttlePos);
+      const distPast = pastShuttle ? cs.distanceTo(pastShuttle) : distLive;
+      const maxSkew = Math.min(3.2, Math.max(1.25, (estRTT / 1000) * 7.5 + 0.6));
+      if (onOwnHalf && Math.min(distLive, distPast) <= maxSkew) {
+        const clientChk = actor.checkPreciseHitboxAt(repPose, repRotY, cs, shotType, 1.38);
+        if (clientChk.canHit) {
+          hitChk = clientChk;
+          contactShuttlePos = cs;
+        }
+      }
+    }
+    if (!hitChk) return;
 
     const oppSide = -actor.teamSide;
     const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.28;
@@ -4648,7 +4676,7 @@ class BadmintonGame {
       }
       // Push immediate zero-delay hit event snapshot to guest players
       if (this.isOnlineMatch && this.onlineIsHost) {
-        const ai = Math.max(0, this.athletes.indexOf(hitter));
+        const ai = Math.max(0, this.athletes.indexOf(hitterActor));
         const ev = { ai, shot: shotType, bh: isBackhand ? 1 : 0, kmh };
         if (shotId) ev.shotId = shotId;
         this.social.sendHostSnapshot(this._buildOnlineSnapshot(ev), true);
@@ -4726,10 +4754,11 @@ class BadmintonGame {
 
       const actorPos = myAct ? [+myAct.root.position.x.toFixed(2), +myAct.root.position.y.toFixed(2), +myAct.root.position.z.toFixed(2)] : null;
       const actorRotY = myAct ? +myAct.root.rotation.y.toFixed(2) : 0;
+      const shuttlePos = [+this.shuttlePos.x.toFixed(2), +this.shuttlePos.y.toFixed(2), +this.shuttlePos.z.toFixed(2)];
       const sentSeq = this.social.sendGuestInput(
         -stick.x * flip,
         stick.y * flip,
-        { shotId, baseBtn, isDragUp, aimX: stick.x * flip, powerResult, rallyId, viewDelayMs, actorPos, actorRotY },
+        { shotId, baseBtn, isDragUp, aimX: stick.x * flip, powerResult, rallyId, viewDelayMs, actorPos, actorRotY, shuttlePos },
         null,
         posState
       );
@@ -6295,10 +6324,16 @@ class BadmintonGame {
           this._shuttleVisualOffset.multiplyScalar(sDecay);
           if (this._shuttleVisualOffset.lengthSq() < 0.0001) this._shuttleVisualOffset.set(0, 0, 0);
           const spd = this.shuttleVel.length();
-          if (spd > 0.4) {
-            this._tmpDir.copy(this.shuttleVel).divideScalar(spd);
-            this._tmpQ.setFromUnitVectors(this._shuttleNoseAxis, this._tmpDir);
-            this.shuttleObj.quaternion.slerp(this._tmpQ, Math.min(1, THREE.MathUtils.clamp(spd * 1.4, 4, 22) * dt));
+          if (spd > 0.05) {
+            this._vShuttleDir.copy(this.shuttleVel);
+            if (spd < 4.2 && this.shuttleVel.y < 1.6) {
+              this._vShuttleDir.y -= (1.0 - Math.min(1, spd / 4.2)) * 2.2;
+            }
+            this._vShuttleDir.normalize();
+            this._mShuttleTmp.lookAt(this._vShuttleDir, this._camOrigin || (this._camOrigin = new THREE.Vector3(0, 0, 0)), this._vShuttleUp);
+            this._qShuttleTmp.setFromRotationMatrix(this._mShuttleTmp);
+            const turnSpeed = THREE.MathUtils.clamp(spd * 1.5, 4.0, 20.0);
+            this.shuttleObj.quaternion.slerp(this._qShuttleTmp, Math.min(1, turnSpeed * dt));
           }
         } else {
           this._shuttleVisualOffset.set(0, 0, 0);

@@ -12,7 +12,7 @@
 //   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=42';
+import { t, getLang } from './i18n.js?v=46';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
@@ -40,8 +40,20 @@ const WSS_BROKERS = [
 const RTC_ICE = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' }
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  {
+    urls: [
+      'turn:global.relay.metered.ca:80',
+      'turn:global.relay.metered.ca:80?transport=tcp',
+      'turn:global.relay.metered.ca:443',
+      'turns:global.relay.metered.ca:443?transport=tcp'
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject'
+  }
 ];
+const RTC_CONFIG = { iceServers: RTC_ICE, iceCandidatePoolSize: 4 };
 
 function genCode(prefix) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -105,38 +117,56 @@ class CloudRelayClient {
   constructor(onMessage, onStatus) {
     this.onMessage = onMessage;
     this.onStatus = onStatus;
-    this.ws = null;
-    this.connected = false;
-    this.brokerIdx = 0;
     this.subs = new Set();
     this.outQueue = [];
     this.pktId = 1;
-    this.pingTimer = null;
-    this.reconnTimer = null;
     this.destroyed = false;
-    this._connect();
+    this.preferredBrokerIdx = 0;
+    this.conns = WSS_BROKERS.map((url, idx) => ({
+      idx,
+      url,
+      ws: null,
+      connected: false,
+      pingTimer: null,
+      reconnTimer: null
+    }));
+    this.conns.forEach(c => this._connectOne(c));
   }
 
-  _connect() {
+  get connected() {
+    return this.conns.some(c => c.connected);
+  }
+
+  get brokerIdx() {
+    const pref = this.conns[this.preferredBrokerIdx];
+    if (pref && pref.connected) return pref.idx;
+    const any = this.conns.find(c => c.connected);
+    return any ? any.idx : 0;
+  }
+
+  _updateGlobalStatus() {
+    this.onStatus(this.connected);
+  }
+
+  _connectOne(conn) {
     if (this.destroyed || typeof WebSocket === 'undefined') return;
-    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
-    const url = WSS_BROKERS[this.brokerIdx % WSS_BROKERS.length];
+    if (conn.ws) { try { conn.ws.close(); } catch {} conn.ws = null; }
     let settled = false;
     try {
-      const ws = new WebSocket(url, 'mqtt');
+      const ws = new WebSocket(conn.url, 'mqtt');
       ws.binaryType = 'arraybuffer';
-      this.ws = ws;
+      conn.ws = ws;
 
       const connTimeout = setTimeout(() => {
         if (!settled) {
           settled = true;
           try { ws.close(); } catch {}
-          this._scheduleReconnect(true);
+          this._scheduleReconnect(conn);
         }
-      }, 6500);
+      }, 9000);
 
       ws.onopen = () => {
-        const cid = 'bp3d_' + Math.random().toString(16).slice(2, 10) + '_' + (Date.now() % 9999);
+        const cid = 'bp3d_' + conn.idx + '_' + Math.random().toString(16).slice(2, 9) + '_' + (Date.now() % 9999);
         const vh = new Uint8Array([0, 4, 77, 81, 84, 84, 4, 2, 0, 50]);
         const pl = encodeStr(cid);
         const rem = encodeRemLen(vh.length + pl.length);
@@ -162,19 +192,19 @@ class CloudRelayClient {
           if (type === 2 && rem >= 2 && buf[pos + 1] === 0) {
             settled = true;
             clearTimeout(connTimeout);
-            this.connected = true;
-            this.onStatus(true);
-            this.subs.forEach(tp => this._sendSub(tp));
-            while (this.outQueue.length > 0) {
-              const q = this.outQueue.shift();
-              this._sendPub(q.topic, q.payload);
+            conn.connected = true;
+            this.subs.forEach(tp => this._sendSub(conn, tp));
+            if (this.outQueue.length > 0) {
+              const pending = this.outQueue.splice(0, this.outQueue.length);
+              pending.forEach(q => this._sendPub(conn, q.topic, q.payload, true));
             }
-            if (this.pingTimer) clearInterval(this.pingTimer);
-            this.pingTimer = setInterval(() => {
-              if (this.ws && this.ws.readyState === 1) {
-                try { this.ws.send(new Uint8Array([0xc0, 0x00])); } catch {}
+            if (conn.pingTimer) clearInterval(conn.pingTimer);
+            conn.pingTimer = setInterval(() => {
+              if (conn.ws && conn.ws.readyState === 1) {
+                try { conn.ws.send(new Uint8Array([0xc0, 0x00])); } catch {}
               }
             }, 25000);
+            this._updateGlobalStatus();
           } else if (type === 3) {
             const qos = (hdr >> 1) & 0x03;
             const tLen = (buf[pos] << 8) | buf[pos + 1];
@@ -183,7 +213,9 @@ class CloudRelayClient {
             if (qos > 0) pStart += 2;
             const raw = _dec.decode(buf.subarray(pStart, end));
             try {
-              this.onMessage(topic, JSON.parse(raw));
+              const parsed = JSON.parse(raw);
+              if (parsed && parsed.fromId) this.preferredBrokerIdx = conn.idx;
+              this.onMessage(topic, parsed, conn.idx);
             } catch {}
           }
           pos = end;
@@ -192,75 +224,83 @@ class CloudRelayClient {
 
       ws.onclose = () => {
         clearTimeout(connTimeout);
-        if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
-        if (this.connected) {
-          this.connected = false;
-          this.onStatus(false);
+        if (conn.pingTimer) { clearInterval(conn.pingTimer); conn.pingTimer = null; }
+        if (conn.connected) {
+          conn.connected = false;
+          this._updateGlobalStatus();
         }
-        this._scheduleReconnect(!settled);
+        this._scheduleReconnect(conn);
         settled = true;
       };
 
       ws.onerror = () => {};
     } catch {
-      this._scheduleReconnect(true);
+      this._scheduleReconnect(conn);
     }
   }
 
-  _scheduleReconnect(switchBroker) {
-    if (this.destroyed || this.reconnTimer) return;
-    if (switchBroker) this.brokerIdx = (this.brokerIdx + 1) % WSS_BROKERS.length;
-    this.reconnTimer = setTimeout(() => {
-      this.reconnTimer = null;
-      this._connect();
-    }, 2400);
+  _scheduleReconnect(conn) {
+    if (this.destroyed || conn.reconnTimer) return;
+    conn.reconnTimer = setTimeout(() => {
+      conn.reconnTimer = null;
+      this._connectOne(conn);
+    }, 3000);
   }
 
-  _sendSub(topic) {
-    if (!this.ws || this.ws.readyState !== 1) return;
+  _sendSub(conn, topic) {
+    if (!conn.ws || conn.ws.readyState !== 1) return;
     const pid = (this.pktId = (this.pktId % 65530) + 1);
     const body = concatBytes(new Uint8Array([(pid >> 8) & 0xff, pid & 0xff]), encodeStr(topic), new Uint8Array([0]));
     const pkt = concatBytes(new Uint8Array([0x82, ...encodeRemLen(body.length)]), body);
-    try { this.ws.send(pkt); } catch {}
+    try { conn.ws.send(pkt); } catch {}
   }
 
-  _sendUnsub(topic) {
-    if (!this.ws || this.ws.readyState !== 1) return;
+  _sendUnsub(conn, topic) {
+    if (!conn.ws || conn.ws.readyState !== 1) return;
     const pid = (this.pktId = (this.pktId % 65530) + 1);
     const body = concatBytes(new Uint8Array([(pid >> 8) & 0xff, pid & 0xff]), encodeStr(topic));
     const pkt = concatBytes(new Uint8Array([0xa2, ...encodeRemLen(body.length)]), body);
-    try { this.ws.send(pkt); } catch {}
+    try { conn.ws.send(pkt); } catch {}
   }
 
-  _sendPub(topic, payloadStr, critical = false) {
-    if (!this.ws || this.ws.readyState !== 1) return false;
+  _sendPub(conn, topic, payloadStr, critical = false) {
+    if (!conn.ws || conn.ws.readyState !== 1) return false;
     // Allow critical events through a larger buffer so shots and scores are not dropped
     const cap = critical ? WSS_MAX_CRIT_BUFFER : WSS_MAX_PUB_BUFFER;
-    if (this.ws.bufferedAmount > cap) return false;
+    if (conn.ws.bufferedAmount > cap) return false;
     const tBytes = encodeStr(topic);
     const pBytes = _enc.encode(payloadStr);
     const body = concatBytes(tBytes, pBytes);
     const pkt = concatBytes(new Uint8Array([0x30, ...encodeRemLen(body.length)]), body);
-    try { this.ws.send(pkt); return true; } catch { return false; }
+    try { conn.ws.send(pkt); return true; } catch { return false; }
   }
 
   subscribe(topic) {
     if (this.subs.has(topic)) return;
     this.subs.add(topic);
-    if (this.connected) this._sendSub(topic);
+    this.conns.forEach(c => { if (c.connected) this._sendSub(c, topic); });
   }
 
   unsubscribe(topic) {
     if (!this.subs.has(topic)) return;
     this.subs.delete(topic);
-    if (this.connected) this._sendUnsub(topic);
+    this.conns.forEach(c => { if (c.connected) this._sendUnsub(c, topic); });
   }
 
   publish(topic, obj, critical = true) {
     const payload = JSON.stringify(obj);
     if (this.connected) {
-      if (!critical && this.ws && this.ws.bufferedAmount > WSS_MAX_NONCRIT_BUFFER) return false;
-      return this._sendPub(topic, payload, critical);
+      if (critical) {
+        let sent = false;
+        this.conns.forEach(c => {
+          if (c.connected && this._sendPub(c, topic, payload, true)) sent = true;
+        });
+        return sent;
+      }
+      const pref = this.conns[this.preferredBrokerIdx];
+      const target = (pref && pref.connected) ? pref : this.conns.find(c => c.connected);
+      if (!target || !target.ws || target.ws.bufferedAmount > WSS_MAX_NONCRIT_BUFFER) return false;
+      return this._sendPub(target, topic, payload, false);
     }
     if (critical) {
       if (this.outQueue.length > 40) this.outQueue.shift();
@@ -327,10 +367,26 @@ export class SocialMultiManager {
     this._initBroadcastChannel();
     this._initCloudRelay();
 
-    // Periodic ping probe during live online match and pending friend reminder in lobby
+    this._lastRtcRetryMs = 0;
+
+    // Periodic ping probe + stuck-CLOUD P2P upgrade retry during live online match
     setInterval(() => {
       if (this.room && this.game && this.game.isOnlineMatch) {
         this._sendPingProbe();
+        if (this.room.isHost) {
+          const now = performance.now();
+          if (now - this._lastRtcRetryMs >= 5000) {
+            this._lastRtcRetryMs = now;
+            this._getRemoteRoomPeerIds().forEach(rid => {
+              if (this._hasOpenRTC(rid)) return;
+              const entry = this.rtcPeers.get(rid);
+              const st = entry && entry.pc ? (entry.pc.connectionState || entry.pc.iceConnectionState) : null;
+              if (!entry || !entry.pc || st === 'failed' || st === 'closed' || (now - (entry.createdAt || 0) > 9000)) {
+                this._initiateRTC(rid, true);
+              }
+            });
+          }
+        }
       }
     }, PING_PROBE_INTERVAL_MS);
 
@@ -563,6 +619,7 @@ export class SocialMultiManager {
       if (!this._hasOpenRTC()) this.transportMode = 'CLOUD';
       this._updatePingHUD();
     };
+    dc.onerror = () => {};
     dc.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -579,17 +636,46 @@ export class SocialMultiManager {
     }
   }
 
-  async _initiateRTC(remoteId) {
+  _wireRTCPeerState(remoteId, pc) {
+    const onState = () => {
+      const st = pc.connectionState || pc.iceConnectionState;
+      if (st === 'connected' || st === 'completed') {
+        if (this._hasOpenRTC()) {
+          this.transportMode = 'P2P';
+          this._sendPingProbe();
+        }
+        this._updatePingHUD();
+      } else if (st === 'failed' || st === 'closed' || st === 'disconnected') {
+        if (!this._hasOpenRTC()) this.transportMode = 'CLOUD';
+        this._updatePingHUD();
+      }
+    };
+    pc.onconnectionstatechange = onState;
+    pc.oniceconnectionstatechange = onState;
+  }
+
+  async _initiateRTC(remoteId, forceRestart = false) {
     if (typeof RTCPeerConnection === 'undefined' || !remoteId || remoteId === this.myId) return;
-    if (this.rtcPeers.has(remoteId)) return;
+    const existing = this.rtcPeers.get(remoteId);
+    if (existing && existing.pc && !forceRestart) {
+      const st = existing.pc.connectionState || existing.pc.iceConnectionState;
+      if (st !== 'failed' && st !== 'closed' && st !== 'disconnected') return;
+    }
+    const earlyIce = (existing && existing.pendingIce) ? existing.pendingIce.slice() : [];
+    if (existing && existing.pc) {
+      try { if (existing.stateDc) existing.stateDc.close(); } catch {}
+      try { if (existing.eventDc) existing.eventDc.close(); } catch {}
+      try { existing.pc.close(); } catch {}
+    }
     try {
-      const pc = new RTCPeerConnection({ iceServers: RTC_ICE });
+      const pc = new RTCPeerConnection(RTC_CONFIG);
       // Unreliable unordered channel for continuous state and input streams
       const stateDc = pc.createDataChannel(STATE_CHANNEL_LABEL, { ordered: false, maxRetransmits: 0 });
       // Reliable ordered channel for critical match events and backup shot commands
       const eventDc = pc.createDataChannel(EVENT_CHANNEL_LABEL, { ordered: true });
-      const entry = { pc, stateDc, eventDc, pendingIce: [] };
+      const entry = { pc, stateDc, eventDc, pendingIce: earlyIce, createdAt: performance.now() };
       this.rtcPeers.set(remoteId, entry);
+      this._wireRTCPeerState(remoteId, pc);
       this._wireRTCChannel(remoteId, stateDc, 'state');
       this._wireRTCChannel(remoteId, eventDc, 'events');
       pc.onicecandidate = (e) => {
@@ -606,10 +692,15 @@ export class SocialMultiManager {
     try {
       const prev = this.rtcPeers.get(fromId);
       const earlyIce = prev && prev.pendingIce ? prev.pendingIce.slice() : [];
-      if (prev && prev.pc) { try { prev.pc.close(); } catch {} }
-      const pc = new RTCPeerConnection({ iceServers: RTC_ICE });
-      const entry = { pc, stateDc: null, eventDc: null, pendingIce: earlyIce };
+      if (prev && prev.pc) {
+        try { if (prev.stateDc) prev.stateDc.close(); } catch {}
+        try { if (prev.eventDc) prev.eventDc.close(); } catch {}
+        try { prev.pc.close(); } catch {}
+      }
+      const pc = new RTCPeerConnection(RTC_CONFIG);
+      const entry = { pc, stateDc: null, eventDc: null, pendingIce: earlyIce, createdAt: performance.now() };
       this.rtcPeers.set(fromId, entry);
+      this._wireRTCPeerState(fromId, pc);
       pc.ondatachannel = (ev) => {
         const ch = ev.channel;
         if (ch.label === EVENT_CHANNEL_LABEL) {
@@ -644,10 +735,11 @@ export class SocialMultiManager {
     if (!cand) return;
     let entry = this.rtcPeers.get(fromId);
     if (!entry) {
-      entry = { pc: null, stateDc: null, eventDc: null, pendingIce: [cand] };
+      entry = { pc: null, stateDc: null, eventDc: null, pendingIce: [cand], createdAt: performance.now() };
       this.rtcPeers.set(fromId, entry);
       return;
     }
+    if (entry.pc && entry.pc.signalingState === 'closed') return;
     if (!entry.pc || !entry.pc.remoteDescription) {
       if (!entry.pendingIce) entry.pendingIce = [];
       if (entry.pendingIce.length < 40) entry.pendingIce.push(cand);
@@ -985,6 +1077,10 @@ export class SocialMultiManager {
   startNetMatch() {
     if (!this.room || !this.room.isHost) return false;
     this._resetMatchNetState();
+    this._lastRtcRetryMs = performance.now();
+    this._getRemoteRoomPeerIds().forEach(rid => {
+      if (!this._hasOpenRTC(rid)) this._initiateRTC(rid, true);
+    });
     this._sendToRoomControl(this.room.code, { type: 'MATCH_START', room: this.room });
     this.game.startOnlineMatch(this.room, this.mySlot, true);
     this._updatePingHUD();
