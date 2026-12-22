@@ -723,106 +723,127 @@ button, input, select, textarea {
 .he-verdict.out { color: #ff3b30; text-shadow: 0 0 22px rgba(255, 59, 48, 0.7); }
 .he-mm { font-size: 13px; font-weight: 800; color: #e2f1ff; letter-spacing: 0.6px; }
 
-/* SLEEK VERTICAL GLASS TEST-TUBE SHOT POWER GAUGE + COMPACT ACTION MINI-TAG BESIDE IT */
+/* SLIM VERTICAL GLASS TEST-TUBE SHOT POWER GAUGE + COMPACT ACTION MINI-TAG BESIDE IT */
 .power-gauge-wrap {
   position: fixed;
-  transform: translate(34px, -74%);
+  transform: translate(26px, -68%);
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
   z-index: 24;
-  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.78));
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
 }
 .pg-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 .shot-action-box {
-  padding: 4px 9px;
-  border-radius: 8px;
+  padding: 3px 7px;
+  border-radius: 6px;
   background: rgba(7, 15, 30, 0.90);
-  border: 1.5px solid rgba(53, 245, 198, 0.65);
+  border: 1px solid rgba(53, 245, 198, 0.65);
   color: #eef6ff;
-  font-size: 11px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   white-space: nowrap;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.52);
 }
 .power-gauge-wrap.flash-sweet {
-  filter: drop-shadow(0 0 18px rgba(46, 245, 157, 0.98));
-  transform: translate(34px, -74%) scale(1.08);
+  filter: drop-shadow(0 0 12px rgba(46, 245, 157, 0.95));
+  transform: translate(26px, -68%) scale(1.06);
 }
 .power-pct-lbl {
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 800;
   color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-  letter-spacing: 0.4px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.2px;
 }
 .power-tube {
   position: relative;
-  width: 22px;
-  height: 116px;
+  width: 10px;
+  height: 84px;
+  border-radius: 2px 2px 99px 99px;
+  background: rgba(10, 20, 34, 0.76);
+  border: 1.2px solid rgba(226, 242, 255, 0.58);
+  border-top-width: 1px;
+  overflow: visible;
+  box-shadow: inset 0 1px 5px rgba(0, 0, 0, 0.62), inset 1.5px 0 2px rgba(255, 255, 255, 0.18);
+}
+/* Flared glass test-tube lip rim at top (matches real lab test tube!) */
+.power-tube::before {
+  content: '';
+  position: absolute;
+  top: -2.5px;
+  left: -2.5px;
+  right: -2.5px;
+  height: 2.5px;
   border-radius: 99px;
-  background: rgba(8, 16, 30, 0.86);
-  border: 2px solid rgba(255, 255, 255, 0.34);
-  overflow: hidden;
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(90deg, rgba(255,255,255,0.45), rgba(255,255,255,0.92), rgba(255,255,255,0.45));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 .pg-band { position: absolute; left: 0; right: 0; pointer-events: none; }
-.pg-band-weak { bottom: 0; height: 35%; background: rgba(255, 214, 90, 0.16); border-top: 1px dashed rgba(255, 214, 90, 0.55); }
-.pg-band-sweet { bottom: 35%; height: 53%; background: rgba(46, 245, 157, 0.22); border-top: 1px dashed rgba(255, 59, 48, 0.65); }
-.pg-band-over { top: 0; height: 12%; background: rgba(255, 59, 48, 0.24); }
+.pg-band-weak { bottom: 0; height: 35%; background: rgba(255, 214, 90, 0.16); border-top: 1px dashed rgba(255, 214, 90, 0.6); border-radius: 0 0 99px 99px; }
+.pg-band-sweet { bottom: 35%; height: 53%; background: rgba(46, 245, 157, 0.24); border-top: 1px dashed rgba(255, 59, 48, 0.7); }
+.pg-band-over { top: 0; height: 12%; background: rgba(255, 59, 48, 0.26); }
 .pg-bar-fill {
   position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
   height: 0%;
-  border-radius: 99px;
+  border-radius: 1px 1px 99px 99px;
   background: linear-gradient(to top, #ffd65a, #2ef59d);
-  box-shadow: 0 0 12px rgba(46, 245, 157, 0.65);
+  box-shadow: 0 0 8px rgba(46, 245, 157, 0.6);
   transition: background 0.06s linear;
 }
 .pg-bar-needle {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: -1px;
+  right: -1px;
   bottom: 0%;
-  height: 3px;
+  height: 2px;
+  border-radius: 99px;
   background: #ffffff;
-  box-shadow: 0 0 8px #ffffff;
+  box-shadow: 0 0 6px #ffffff;
 }
 .pg-glass-shine {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: 3px;
-  width: 4px;
+  top: 4px;
+  bottom: 5px;
+  left: 1.5px;
+  width: 2px;
   border-radius: 99px;
-  background: linear-gradient(to bottom, rgba(255,255,255,0.48), rgba(255,255,255,0.08));
+  background: linear-gradient(to bottom, rgba(255,255,255,0.62), rgba(255,255,255,0.10));
   pointer-events: none;
 }
 .pg-ticks {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(to top, transparent 0, transparent 10px, rgba(255,255,255,0.16) 10px, rgba(255,255,255,0.16) 11px);
+  background: repeating-linear-gradient(to top, transparent 0, transparent 9px, rgba(255,255,255,0.20) 9px, rgba(255,255,255,0.20) 10px);
+  border-radius: 2px 2px 99px 99px;
   pointer-events: none;
 }
 .power-zone-lbl {
-  font-size: 10.5px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.3px;
-  padding: 2px 8px;
+  letter-spacing: 0.2px;
+  padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(8, 16, 30, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(8, 16, 30, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   color: #fff;
+}
+@media (max-width: 700px) {
+  .power-tube { width: 9px; height: 72px; }
+  .power-gauge-wrap { transform: translate(22px, -68%); }
+  .power-gauge-wrap.flash-sweet { transform: translate(22px, -68%) scale(1.06); }
 }
 
 .timing-ring {
