@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { SocialMultiManager } from './multiplayer.js?v=48';
-import { getLang, setLang, t } from './i18n.js?v=48';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=48';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=48';
+import { SocialMultiManager } from './multiplayer.js?v=49';
+import { getLang, setLang, t } from './i18n.js?v=49';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=49';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=49';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -877,9 +877,9 @@ class ShuttleTrailRenderer {
     // Pure realistic colorless white air-whoosh ONLY (no red/yellow/orange/cyan arcade outlines!)
     this.material.color.setHex(0xffffff);
     if (shotType === 'JumpSmash' || shotType === 'Smash') {
-      this.material.opacity = shotType === 'JumpSmash' ? 0.38 : 0.30;
-      this.baseWidth = shotType === 'JumpSmash' ? 0.036 : 0.030;
-      this.maxPoints = shotType === 'JumpSmash' ? 18 : 15;
+      this.material.opacity = shotType === 'JumpSmash' ? 0.44 : 0.34;
+      this.baseWidth = shotType === 'JumpSmash' ? 0.042 : 0.034;
+      this.maxPoints = shotType === 'JumpSmash' ? 20 : 16;
     } else if (shotType === 'Drive' || shotType === 'AttackClear') {
       this.material.opacity = 0.22;
       this.baseWidth = 0.024;
@@ -986,25 +986,24 @@ const NET_ONLINE_PLAYER_STATS = {
 // ============================================================================
 function stepShuttle(p, v, dt, dragC) {
   const spd = Math.hypot(v.x, v.y, v.z);
-  const ax = -dragC * spd * v.x;
-  const ay = -GRAVITY - dragC * spd * v.y;
-  const az = -dragC * spd * v.z;
-  p.x += v.x * dt + 0.5 * ax * dt * dt;
-  p.y += v.y * dt + 0.5 * ay * dt * dt;
-  p.z += v.z * dt + 0.5 * az * dt * dt;
-  v.x += ax * dt;
-  v.y += ay * dt;
-  v.z += az * dt;
+  // Semi-implicit drag integration: unconditionally stable even at real 500-565 km/h (155+ m/s) smashes!
+  const df = 1 / (1 + dragC * spd * dt);
+  v.x *= df;
+  v.y = (v.y - GRAVITY * dt) * df;
+  v.z *= df;
+  p.x += v.x * dt;
+  p.y += v.y * dt;
+  p.z += v.z * dt;
 }
 
 function simulateLanding(startPos, startVel, vt) {
   const p = { x: startPos.x, y: startPos.y, z: startPos.z };
   const v = { x: startVel.x, y: startVel.y, z: startVel.z };
-  const dt = 0.012;
+  const dt = 0.005;
   const dragC = GRAVITY / (vt * vt);
   let t = 0;
   let netClearY = -99;
-  for (let i = 0; i < 450; i++) {
+  for (let i = 0; i < 1100; i++) {
     const prevP = { ...p };
     stepShuttle(p, v, dt, dragC);
     t += dt;
@@ -1029,33 +1028,38 @@ function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult = 1.0) {
   const dirZ = dz / dist;
   const netH = COURT.getNetHeight((startPos.x + targetPos.x) * 0.5);
 
-  // 1. SMASH / JUMP_SMASH: Straight steep downward laser (NO rainbow sky-arc!)
+  // 1. SMASH / JUMP_SMASH: TRUE real-world high exit velocity (275-565 km/h = 76-157 m/s!) straight downward laser
   if (shotType === 'JumpSmash' || shotType === 'Smash') {
     const isJS = (shotType === 'JumpSmash');
-    const smashTime = (isJS ? 0.36 : 0.45) / THREE.MathUtils.clamp(Math.sqrt(powerMult), 0.85, 1.55);
-    // Estimate drag compensation cleanly with quadratic terminal velocity vt
-    const dragK = GRAVITY / (vt * vt);
-    let vx = (dx / smashTime) * (1 + dragK * dist * 1.15);
-    let vz = (dz / smashTime) * (1 + dragK * dist * 1.15);
-    let vy = (targetPos.y - startPos.y) / smashTime + 0.32 * GRAVITY * smashTime;
-    // Enforce negative downward vy when struck above net tape so shuttle visibly dives!
-    if (startPos.y > 1.75) {
-      vy = Math.min(vy, isJS ? -5.6 : -3.2);
+    const pNorm = THREE.MathUtils.clamp(powerMult, 0.78, 2.55);
+    // True exit speed directly matches BWF radar (1.0x real speed, NO fake 3.55x multiplier!)
+    const baseKmh = isJS ? 315 : 275;
+    const exitKmh = THREE.MathUtils.clamp(baseKmh + (pNorm - 0.85) * (isJS ? 190 : 165), 240, 565);
+    const speed = exitKmh / 3.6;
+    let lo = -0.62, hi = 0.24;
+    let bestVel = new THREE.Vector3();
+    let bestInfo = null;
+    for (let it = 0; it < 16; it++) {
+      const sl = (lo + hi) * 0.5;
+      const mag = Math.hypot(1, sl);
+      const vx = dirX * (speed / mag);
+      const vz = dirZ * (speed / mag);
+      const vy = (sl * speed) / mag;
+      bestVel.set(vx, vy, vz);
+      bestInfo = simulateLanding(startPos, bestVel, vt);
+      const achieved = (bestInfo.pos.x - startPos.x) * dirX + (bestInfo.pos.z - startPos.z) * dirZ;
+      if (achieved < dist) lo = sl; else hi = sl;
     }
-    // Refine horizontal speed slightly so real quadratic drag still hits target cleanly
-    let bestVel = new THREE.Vector3(vx, vy, vz);
-    let lo = 0.30, hi = 1.85;
-    for (let it = 0; it < 12; it++) {
-      const m = (lo + hi) * 0.5;
-      const sim = simulateLanding(startPos, { x: vx * m, y: vy, z: vz * m }, vt);
-      const achieved = (sim.pos.x - startPos.x) * dirX + (sim.pos.z - startPos.z) * dirZ;
-      bestVel.set(vx * m, vy, vz * m);
-      if (achieved < dist) lo = m; else hi = m;
-    }
-    // Guarantee clearance above net tape if struck close to tape height without ballooning into a Clear!
-    const chk = simulateLanding(startPos, bestVel, vt);
-    if (chk.netClearY > -10 && chk.netClearY < netH + 0.03) {
-      bestVel.y += (netH + 0.06 - chk.netClearY) * 3.8;
+    // Guarantee clean net-tape clearance at full laser speed without ballooning into a Clear!
+    if (bestInfo && bestInfo.netClearY > -10 && bestInfo.netClearY < netH + 0.05) {
+      let aLo = Math.atan2(bestVel.y, Math.hypot(bestVel.x, bestVel.z));
+      let aHi = 0.26;
+      for (let it = 0; it < 12; it++) {
+        const ang = (aLo + aHi) * 0.5;
+        bestVel.set(dirX * speed * Math.cos(ang), speed * Math.sin(ang), dirZ * speed * Math.cos(ang));
+        const chk = simulateLanding(startPos, bestVel, vt);
+        if (chk.netClearY < netH + 0.06) aLo = ang; else aHi = ang;
+      }
     }
     return bestVel;
   }
@@ -4966,7 +4970,7 @@ class BadmintonGame {
           const pCopy = startPos.clone(), vCopy = vel.clone();
           setTimeout(() => this.shockwaves.spawn(pCopy, vCopy, true, 2.3), 40);
         }
-        this.hitStopTimer = isJS ? 0.055 : 0.042;
+        this.hitStopTimer = isJS ? 0.036 : 0.028;
         this.hitStopScale = 0.03;
       } else if (shotType === 'Drive' || shotType === 'Clear' || shotType === 'AttackClear') {
         this.hitStopTimer = 0.024;
@@ -4980,10 +4984,9 @@ class BadmintonGame {
 
     this.sound.playHit(shotType, isBackhand, startPos.x, sweetSpot, this.isMenuDemo, startPos.z);
 
-    // Sleek BWF Broadcast Speed Box (Bottom-Right: "TỐC ĐỘ: 342 KM/H" / "SPEED: 342 KM/H") — NO giant center popup!
+    // Sleek BWF Broadcast Speed Box — TRUE honest exit velocity (no fake 3.55x smash multiplier!)
     if (!this.isMenuDemo) {
-      // BWF radar measures immediate off-string peak exit velocity before quadratic drag deceleration
-      const radarScale = shotType === 'JumpSmash' ? 3.55 : (shotType === 'Smash' ? 3.25 : (shotType === 'Drive' ? 2.65 : (shotType === 'Clear' || shotType === 'AttackClear' ? 2.35 : 1.95)));
+      const radarScale = (shotType === 'JumpSmash' || shotType === 'Smash') ? 1.0 : (shotType === 'Drive' ? 1.15 : 1.0);
       const kmh = Math.max(45, Math.min(565, Math.round(vel.length() * 3.6 * radarScale)));
       const spdVal = document.getElementById('bwf-speed-val');
       const spdBox = document.getElementById('bwf-speed-box');
@@ -5688,7 +5691,8 @@ class BadmintonGame {
 
   stepShuttlePhysics(dt) {
     if (!this.shuttleInFlight) return;
-    const sub = 4;
+    // Dynamic sub-stepping prevents high-speed 400-565 km/h smashes from tunneling through net or floor!
+    const sub = this.shuttleVel.length() > 45 ? 12 : 6;
     const sdt = dt / sub;
     const vt = this.effectiveVt;
     const dragC = GRAVITY / (vt * vt);
