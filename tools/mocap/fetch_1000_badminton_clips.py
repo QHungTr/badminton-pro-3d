@@ -1,9 +1,10 @@
 import json
 import os
+from pathlib import Path
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-ROOT = r"d:\Linh tinh\BadmintonPro3D"
+ROOT = Path(__file__).resolve().parents[2]
 
 QUERIES = [
     ("Footwork_6Corner",    "badminton 6 corner footwork drills tutorial", 50),
@@ -88,9 +89,10 @@ def main():
         if uniq:
             catalog[key] = uniq
 
-    json_path = os.path.join(ROOT, "mocap_data", "badminton_1000_clips.json")
-    md_path = os.path.join(ROOT, "badminton_1000_clips.md")
+    json_path = str(ROOT / "data" / "mocap" / "badminton_1000_clips.json")
+    md_path = str(ROOT / "data" / "clips" / "badminton_1000_clips.md")
     os.makedirs(os.path.dirname(json_path), exist_ok=True)
+    os.makedirs(os.path.dirname(md_path), exist_ok=True)
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump({"total": total, "skills": catalog}, f, ensure_ascii=False, indent=2)
 

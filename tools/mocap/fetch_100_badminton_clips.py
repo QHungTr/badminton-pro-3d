@@ -1,8 +1,9 @@
 import json
 import subprocess
 import os
+from pathlib import Path
 
-ROOT = r"d:\Linh tinh\BadmintonPro3D"
+ROOT = Path(__file__).resolve().parents[2]
 SKILLS = [
     ("JumpSmash",     "badminton jump smash slow motion full body form", 10),
     ("Smash",         "badminton forehand standing smash tutorial slow motion", 10),
@@ -57,9 +58,10 @@ for key, query, count in SKILLS:
         ch = f" — *{it['channel']}*" if it.get("channel") else ""
         md_lines.append(f"{i}. [{it['title']}]({it['url']}) `{dur}`{ch}")
 
-json_path = os.path.join(ROOT, "mocap_data", "badminton_100_clips.json")
-md_path = os.path.join(ROOT, "badminton_100_clips.md")
+json_path = str(ROOT / "data" / "mocap" / "badminton_100_clips.json")
+md_path = str(ROOT / "data" / "clips" / "badminton_100_clips.md")
 os.makedirs(os.path.dirname(json_path), exist_ok=True)
+os.makedirs(os.path.dirname(md_path), exist_ok=True)
 with open(json_path, "w", encoding="utf-8") as f:
     json.dump({"total": total, "skills": catalog}, f, ensure_ascii=False, indent=2)
 with open(md_path, "w", encoding="utf-8") as f:

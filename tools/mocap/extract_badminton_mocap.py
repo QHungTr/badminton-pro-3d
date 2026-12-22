@@ -1,15 +1,16 @@
 import json
 import math
 import os
+from pathlib import Path
 import cv2
 import numpy as np
 import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
 
-ROOT = r"d:\Linh tinh\BadmintonPro3D"
-VID_DIR = os.path.join(ROOT, "mocap_videos")
-OUT_DIR = os.path.join(ROOT, "mocap_data")
+ROOT = Path(__file__).resolve().parents[2]
+VID_DIR = str(ROOT / "mocap_videos")
+OUT_DIR = str(ROOT / "data" / "mocap")
 MODEL_PATH = os.path.join(VID_DIR, "pose_landmarker_full.task")
 os.makedirs(OUT_DIR, exist_ok=True)
 

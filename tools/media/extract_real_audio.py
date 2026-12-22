@@ -4,15 +4,16 @@ from verified YouTube clips (no music, no commentary, no synthetic beeps).
 Verifies spectral flatness, SNR, decay, and cork/string balance for every cut.
 """
 import os
+from pathlib import Path
 import wave
 import subprocess
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 import imageio_ffmpeg
 
-ROOT = r"d:\Linh tinh\BadmintonPro3D"
-TMP = os.path.join(ROOT, "mocap_videos", "raw_audio_v32")
-OUT = os.path.join(ROOT, "docs", "assets", "audio")
+ROOT = Path(__file__).resolve().parents[2]
+TMP = str(ROOT / "mocap_videos" / "raw_audio_v32")
+OUT = str(ROOT / "docs" / "assets" / "audio")
 os.makedirs(TMP, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
 FF = imageio_ffmpeg.get_ffmpeg_exe()

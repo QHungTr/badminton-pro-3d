@@ -1,11 +1,14 @@
 import math
 import os
+from pathlib import Path
 import bpy
 from mathutils import Vector, Matrix, Quaternion
 
-EXT_DIR = r"d:\Linh tinh\BadmintonPro3D\ExternalAssets"
-MODELS_DIR = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Models"
-OUT_ANIMS = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Animations"
+ROOT = Path(__file__).resolve().parents[2]
+UNITY_ASSETS = ROOT / "BadmintonPro3D_Unity" / "Assets"
+EXT_DIR = str(ROOT / "ExternalAssets")
+MODELS_DIR = str(UNITY_ASSETS / "Models")
+OUT_ANIMS = str(UNITY_ASSETS / "Animations")
 os.makedirs(OUT_ANIMS, exist_ok=True)
 
 FPS = 30

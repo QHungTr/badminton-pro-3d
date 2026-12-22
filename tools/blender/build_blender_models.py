@@ -1,13 +1,16 @@
 import math
 import os
+from pathlib import Path
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Vector
 
-OUT_MODELS = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Models"
-TEX_DIR = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Textures"
-EXT_DIR = r"d:\Linh tinh\BadmintonPro3D\ExternalAssets"
+ROOT = Path(__file__).resolve().parents[2]
+UNITY_ASSETS = ROOT / "BadmintonPro3D_Unity" / "Assets"
+OUT_MODELS = str(UNITY_ASSETS / "Models")
+TEX_DIR = str(UNITY_ASSETS / "Textures")
+EXT_DIR = str(ROOT / "ExternalAssets")
 os.makedirs(OUT_MODELS, exist_ok=True)
 
 def clear_scene():

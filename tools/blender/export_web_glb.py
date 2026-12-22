@@ -1,17 +1,21 @@
 import json
 import os
+from pathlib import Path
 import sys
 import bpy
 from mathutils import Vector
 
-ROOT = r"d:\Linh tinh\BadmintonPro3D"
-sys.path.append(ROOT)
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parents[1]
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.append(str(SCRIPT_DIR))
 import build_badminton_anims as bba
 
-UNITY_MODELS = os.path.join(ROOT, "UnityAssets", "Models")
-UNITY_ANIMS = os.path.join(ROOT, "UnityAssets", "Animations")
-MOCAP_DIR = os.path.join(ROOT, "mocap_data")
-OUT_WEB = os.path.join(ROOT, "docs", "assets")
+UNITY_ASSETS = ROOT / "BadmintonPro3D_Unity" / "Assets"
+UNITY_MODELS = str(UNITY_ASSETS / "Models")
+UNITY_ANIMS = str(UNITY_ASSETS / "Animations")
+MOCAP_DIR = str(ROOT / "data" / "mocap")
+OUT_WEB = str(ROOT / "docs" / "assets")
 os.makedirs(OUT_WEB, exist_ok=True)
 
 

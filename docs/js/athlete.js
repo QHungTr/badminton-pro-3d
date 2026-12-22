@@ -1,0 +1,934 @@
+import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=53';
+import { stepShuttle } from './physics.js?v=53';
+import { createSoftBlobShadow } from './vfx.js?v=53';
+
+// ============================================================================
+// ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
+// ============================================================================
+export class AthleteActor {
+  constructor(gltfAsset, racketTemplate, teamSide, isHuman, attrs) {
+    this.teamSide = teamSide;
+    this.isHuman = isHuman;
+    this.attrs = attrs;
+    this.stamina = attrs.maxStamina;
+    this.isDoublesPartner = false;
+
+    this.root = SkeletonUtils.clone(gltfAsset.scene);
+    this.morphMeshes = [];
+    this.root.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        if (o.material) {
+          o.material.metalness = 0.0;
+          o.material.roughness = Math.max(0.70, o.material.roughness ?? 0.72);
+        }
+        if (o.morphTargetDictionary && o.morphTargetInfluences) {
+          this.morphMeshes.push(o);
+        }
+      }
+    });
+
+    this.blobShadow = createSoftBlobShadow(0.46);
+    this.root.add(this.blobShadow);
+
+    let rightHand = null;
+    let headBone = null;
+    this.headBone = null;
+    this.rightArmBone = null;
+    this.rightForeArmBone = null;
+    this.rightHandBone = null;
+    this.leftHandBone = null;
+    this.spine1Bone = null;
+    this.fingerBones = [];
+    this.thumbBones = [];
+    this.leftFingerBones = [];
+    this.leftThumbBones = [];
+    this.leftPinchNode = null;
+    this.isHoldingServeShuttle = false;
+    const FINGER_RE = /^RightHand(Index|Middle|Ring|Pinky)[1234]$/;
+    const LFINGER_RE = /^LeftHand(Index|Middle|Ring|Pinky)[1234]$/;
+    const THUMB_RE = /^RightHandThumb[123]$/;
+    const LTHUMB_RE = /^LeftHandThumb[123]$/;
+    const CURL = {
+      Index:  [30, 42, 26, 16],
+      Middle: [55, 70, 45, 26],
+      Ring:   [62, 75, 48, 28],
+      Pinky:  [68, 80, 50, 30]
+    };
+    const curlQ = (deg) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(deg));
+    this.root.traverse(b => {
+      if (!b.isBone) return;
+      if (b.name === 'RightArm') this.rightArmBone = b;
+      else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
+      else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
+      else if (b.name === 'LeftHand') {
+        this.leftHandBone = b;
+        this.leftPinchNode = new THREE.Object3D();
+        this.leftPinchNode.name = 'LeftServePinchNode';
+        this.leftPinchNode.position.set(-2.6, 13.0, 3.8);
+        b.add(this.leftPinchNode);
+      }
+      else if (b.name === 'RightLeg') this.rightLegBone = b;
+      else if (b.name === 'Spine1') this.spine1Bone = b;
+      else if (b.name === 'Head') {
+        headBone = b;
+        this.headBone = b;
+        this.headRestQ = b.quaternion.clone();
+        this.headYaw = 0;
+        this.headPitch = 0;
+        this._qHead = new THREE.Quaternion();
+        this._eHead = new THREE.Euler(0, 0, 0, 'YXZ');
+      }
+      else if (FINGER_RE.test(b.name)) {
+        const m = b.name.match(FINGER_RE);
+        const seg = +b.name.slice(-1) - 1;
+        b.userData.restQ = b.quaternion.clone();
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ(CURL[m[1]][seg]));
+        this.fingerBones.push(b);
+      } else if (THUMB_RE.test(b.name)) {
+        const seg = +b.name.slice(-1);
+        b.userData.restQ = b.quaternion.clone();
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ(seg === 1 ? 36 : (seg === 2 ? 48 : 32)));
+        this.thumbBones.push(b);
+      } else if (LFINGER_RE.test(b.name)) {
+        const seg = +b.name.slice(-1) - 1;
+        b.userData.gripQ = b.quaternion.clone().multiply(curlQ([22, 32, 22, 12][seg]));
+        b.userData.pinchQ = b.name.includes('Index')
+          ? b.quaternion.clone().multiply(curlQ([46, 58, 40, 22][seg]))
+          : b.quaternion.clone().multiply(curlQ([18, 26, 16, 10][seg]));
+        this.leftFingerBones.push(b);
+      } else if (LTHUMB_RE.test(b.name)) {
+        const seg = +b.name.slice(-1);
+        b.userData.restQ = b.quaternion.clone();
+        b.userData.pinchQ = b.quaternion.clone().multiply(curlQ(seg === 1 ? 36 : (seg === 2 ? 44 : 28)));
+        this.leftThumbBones.push(b);
+      }
+    });
+
+    this.headbandGroup = null;
+    this.headbandMat = null;
+    this.glassesGroup = null;
+    this.wristbandMeshes = [];
+    this.armSleeveMesh = null;
+    this.kneeBraceMesh = null;
+    if (headBone) {
+      const hbGrp = new THREE.Group();
+      const bandColor = teamSide < 0 ? 0xd92626 : 0x0ea5e9;
+      const bandGeo = new THREE.TorusGeometry(9.6, 1.55, 8, 22);
+      const bandMat = new THREE.MeshStandardMaterial({ color: bandColor, roughness: 0.85, metalness: 0.0 });
+      const headband = new THREE.Mesh(bandGeo, bandMat);
+      headband.name = 'ProHeadband';
+      headband.position.set(0, 11.2, 0.8);
+      headband.rotation.x = Math.PI / 2 - 0.14;
+      headband.scale.set(0.96, 1.08, 1.25);
+      hbGrp.add(headband);
+      const crest = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 1.6, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0xffd65a, roughness: 0.4, metalness: 0.25 })
+      );
+      crest.position.set(0, 11.4, 10.6);
+      hbGrp.add(crest);
+      headBone.add(hbGrp);
+      this.headbandGroup = hbGrp;
+      this.headbandMat = bandMat;
+
+      const glGrp = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3, metalness: 0.4 });
+      const lensMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.65, transparent: true, opacity: 0.82 });
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(14.5, 3.6, 2.2), lensMat);
+      visor.position.set(0, 6.2, 9.6);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.0, 1.5), frameMat);
+      bridge.position.set(0, 7.6, 9.8);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 10.5), frameMat);
+      armL.position.set(7.4, 6.8, 4.8);
+      const armR = armL.clone(); armR.position.x = -7.4;
+      glGrp.add(visor, bridge, armL, armR);
+      glGrp.visible = false;
+      headBone.add(glGrp);
+      this.glassesGroup = glGrp;
+    }
+    const accMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85, metalness: 0.0 });
+    [this.leftHandBone, this.rightHandBone].forEach(hb => {
+      if (!hb) return;
+      const wb = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5.2, 12), accMat);
+      wb.position.set(0, -1.5, 0);
+      wb.visible = false;
+      hb.add(wb);
+      this.wristbandMeshes.push(wb);
+    });
+    if (this.rightForeArmBone) {
+      const sl = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.1, 3.3, 21.0, 12),
+        new THREE.MeshStandardMaterial({ color: 0x182032, roughness: 0.88, metalness: 0.0 })
+      );
+      sl.position.set(0, 11.5, 0);
+      sl.visible = false;
+      this.rightForeArmBone.add(sl);
+      this.armSleeveMesh = sl;
+    }
+    if (this.rightLegBone) {
+      const kb = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.3, 5.9, 12.5, 14),
+        new THREE.MeshStandardMaterial({ color: 0x161d2e, roughness: 0.85, metalness: 0.0 })
+      );
+      kb.position.set(0, 3.0, 0);
+      kb.visible = false;
+      this.rightLegBone.add(kb);
+      this.kneeBraceMesh = kb;
+    }
+
+    this.blinkCooldown = 1.5 + Math.random() * 2.5;
+    this.blinkPhase = 0;
+    this.wristSnapTimer = 0;
+    this.wristSnapDeg = 0;
+    this.wristSnapBackhand = false;
+    this._vArm = new THREE.Vector3();
+    this._vHand = new THREE.Vector3();
+    this._vCur = new THREE.Vector3();
+    this._vDes = new THREE.Vector3();
+    this._qDelta = new THREE.Quaternion();
+    this._qId = new THREE.Quaternion();
+    this._qSlerp = new THREE.Quaternion();
+    this._qParent = new THREE.Quaternion();
+    this._qArm = new THREE.Quaternion();
+    this._qWrist = new THREE.Quaternion();
+    this._eWrist = new THREE.Euler();
+    this.racketSocket = null;
+    this.racketHolder = null;
+    this.racketMesh = null;
+    this.sweetSpotNode = null;
+    this.gripQuats = {
+      ready:    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, THREE.MathUtils.degToRad(-6))),
+      forehand: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-3), 0, THREE.MathUtils.degToRad(-10))),
+      backhand: new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(6), 0, THREE.MathUtils.degToRad(55))),
+      serve:    new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(12), 0, THREE.MathUtils.degToRad(45)))
+    };
+    this.targetGripQuat = this.gripQuats.ready.clone();
+    if (rightHand && racketTemplate) {
+      this.racketSocket = new THREE.Group();
+      this.racketSocket.name = 'RacketSocket';
+      const shaftDir = new THREE.Vector3(0.73, 0.68, 0.08).normalize();
+      const faceN = new THREE.Vector3(0, 0, 1);
+      faceN.addScaledVector(shaftDir, -faceN.dot(shaftDir)).normalize();
+      const buttDir = shaftDir.clone().negate();
+      const sideX = new THREE.Vector3().crossVectors(faceN, buttDir);
+      this.racketSocket.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(sideX, faceN, buttDir));
+      this.racketSocket.position.set(-4.5, 2.5, 1.8).addScaledVector(shaftDir, 9.0);
+      rightHand.add(this.racketSocket);
+
+      this.racketHolder = new THREE.Group();
+      this.racketHolder.name = 'RacketHolder';
+      this.racketHolder.quaternion.copy(this.gripQuats.ready);
+      this.racketSocket.add(this.racketHolder);
+
+      const racket = racketTemplate.clone();
+      racket.scale.set(100, 100, 100);
+      racket.position.set(0, 0, 0);
+      racket.rotation.set(0, 0, 0);
+      this.racketHolder.add(racket);
+      this.racketMesh = racket;
+      this.stringBedMat = null;
+      this.shaftFlexTimer = 0;
+      this.shaftFlexAmp = 0;
+      this.leanX = 0;
+      this.leanZ = 0;
+      this.stridePhase = 0;
+      racket.traverse(o => {
+        if (o.isMesh && o.material && (o.material.name || '').toLowerCase().includes('stringbed')) {
+          o.material = o.material.clone();
+          o.material.emissive = new THREE.Color(0x35f5c6);
+          o.material.emissiveIntensity = 0.0;
+          this.stringBedMat = o.material;
+        }
+      });
+
+      this.sweetSpotNode = new THREE.Object3D();
+      this.sweetSpotNode.name = 'RacketSweetSpot';
+      this.sweetSpotNode.position.set(0, 0, -0.473);
+      racket.add(this.sweetSpotNode);
+    }
+
+    this.baseRotY = teamSide < 0 ? 0 : Math.PI;
+    this.targetBodyRotY = this.baseRotY;
+    this.targetSpineTwistY = 0;
+    this.swingAssistActive = false;
+    this.swingAssistStart = new THREE.Vector3();
+    this.swingAssistTarget = new THREE.Vector3();
+    this.swingAssistElapsed = 0;
+    this.swingAssistDur = 0.16;
+    this.activeSwingAction = null;
+    this.activeSwingFollowSpeed = 1.25;
+    this.activeSwingImpactLeft = 0;
+    this._vSweet = new THREE.Vector3();
+    this._vLocalBall = new THREE.Vector3();
+
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.actions = {};
+    this.upperActions = {};
+    const IN_PLACE_CLIPS = new Set(['RunForward', 'RunBackward', 'StrafeLeft', 'StrafeRight', 'Celebrate']);
+    const UPPER_STROKE_CLIPS = new Set([
+      'ReadyIdle', 'ForehandOverhead', 'BackhandClear', 'ForehandDrive', 'BackhandDrive',
+      'ForehandNetDrop', 'BackhandNetDrop', 'UnderhandLift', 'ServeShort', 'ServeHigh'
+    ]);
+    const UPPER_BONE_RE = /^(Spine|Spine1|Spine2|Neck|Head|LeftShoulder|LeftArm|LeftForeArm|LeftHand|RightShoulder|RightArm|RightForeArm|RightHand)/;
+
+    for (const rawClip of gltfAsset.animations) {
+      let clip = rawClip;
+      if (IN_PLACE_CLIPS.has(rawClip.name)) {
+        clip = rawClip.clone();
+        for (const tr of clip.tracks) {
+          if (tr.name === 'Hips.position' || tr.name.endsWith('Hips.position')) {
+            const vals = tr.values;
+            let sumZ = 0;
+            const n = vals.length / 3;
+            for (let i = 0; i < vals.length; i += 3) sumZ += vals[i + 2];
+            const avgZ = n > 0 ? sumZ / n : -95.5;
+            for (let i = 0; i < vals.length; i += 3) {
+              vals[i] = 0.0;
+              vals[i + 1] = 0.8;
+              vals[i + 2] = -95.5 + (vals[i + 2] - avgZ);
+            }
+          }
+        }
+      }
+      const act = this.mixer.clipAction(clip);
+      const isLoop = clip.name === 'ReadyIdle' || clip.name.startsWith('Run') || clip.name.startsWith('Strafe');
+      act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce);
+      act.clampWhenFinished = !isLoop;
+      this.actions[clip.name] = act;
+
+      if (UPPER_STROKE_CLIPS.has(rawClip.name)) {
+        const ubTracks = rawClip.tracks.filter(tr => {
+          const boneName = tr.name.split('.')[0].split('/').pop();
+          return UPPER_BONE_RE.test(boneName);
+        }).map(tr => tr.clone());
+        if (ubTracks.length > 0) {
+          const ubClip = new THREE.AnimationClip(rawClip.name + '_Upper', rawClip.duration, ubTracks);
+          const ubAct = this.mixer.clipAction(ubClip);
+          const ubLoop = rawClip.name === 'ReadyIdle';
+          ubAct.setLoop(ubLoop ? THREE.LoopRepeat : THREE.LoopOnce);
+          ubAct.clampWhenFinished = !ubLoop;
+          this.upperActions[rawClip.name] = ubAct;
+        }
+      }
+    }
+
+    this.currentAction = null;
+    this.currentActionName = 'ReadyIdle';
+    this.currentUpperAction = null;
+    this.currentUpperActionName = 'ReadyIdle';
+    this.isFullBodyAnim = false;
+    this.fullBodyTimer = 0;
+    this.ikTimer = 0;
+    this.ikTargetWorld = new THREE.Vector3();
+    this.playAnim('ReadyIdle', 0.05);
+    this.playUpperAnim('ReadyIdle', 0.05, 1.0);
+
+    this.vel = new THREE.Vector3();
+    this.moveInput = new THREE.Vector3();
+    this.prevDir = new THREE.Vector3();
+    this.verticalY = 0;
+    this.verticalVel = 0;
+    this.isJumping = false;
+    this.isSwinging = false;
+    this.swingCooldown = 0;
+    this.swingTimer = 0;
+    this.lungeVel = new THREE.Vector3();
+    this.lungeTimer = 0;
+    this.aiReactionTimer = 0;
+    this.aiReacted = false;
+    this.aiLastHitter = 0;
+    this.aiLockedTarget = new THREE.Vector3();
+    this.aiShotHitRadius = 0.85;
+    this.gripFactor = isHuman ? 14.0 : (attrs.gripFactor || 6.5);
+    this.isFrontDoubles = false;
+    this.partner = null;
+    this.primaryOpp = null;
+    this.netTargetPos = null;
+    this.netTargetRotY = null;
+    this.netInterpBuf = [];
+    this._physX = 0;
+    this._physZ = 0;
+  }
+
+  applyRacketVisual(spec) {
+    if (!this.racketMesh || !spec) return;
+    this.racketMesh.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      o.material = o.material.clone();
+      const mn = (o.material.name || '').toLowerCase();
+      if (mn.includes('stringbed')) {
+        o.material.color.setHex(spec.stringHex || 0xffffff);
+        o.material.emissive = new THREE.Color(0x35f5c6);
+        o.material.emissiveIntensity = 0.0;
+        this.stringBedMat = o.material;
+      } else if (mn.includes('grip')) {
+        o.material.color.setHex(spec.gripHex || 0x111318);
+      } else if (mn.includes('gold')) {
+        o.material.color.setHex(spec.accentHex || 0xffd65a);
+      } else if (mn.includes('crimson')) {
+        o.material.color.setHex(spec.secHex || 0xdc2626);
+      } else {
+        o.material.color.setHex(spec.frameHex || 0x151923);
+      }
+      o.material.needsUpdate = true;
+    });
+  }
+
+  applyCustomAppearance(custom) {
+    if (!custom) return;
+    const hScale = THREE.MathUtils.clamp((custom.heightCm || 178) / 178, 0.90, 1.12);
+    const bScale = THREE.MathUtils.clamp(custom.build || 1.0, 0.88, 1.14) * hScale;
+    this.root.scale.set(bScale, hScale, bScale);
+
+    if (this.headbandGroup) this.headbandGroup.visible = custom.headband !== false;
+    if (this.headbandMat && custom.headbandHex) this.headbandMat.color.set(custom.headbandHex);
+    if (this.glassesGroup) this.glassesGroup.visible = !!custom.glasses;
+    this.wristbandMeshes.forEach(w => { w.visible = !!custom.wristbands; });
+    if (this.armSleeveMesh) this.armSleeveMesh.visible = !!custom.armSleeve;
+    if (this.kneeBraceMesh) this.kneeBraceMesh.visible = !!custom.kneeBrace;
+
+    const wantJersey = !!custom.jerseyHex;
+    const skinPreset = CUSTOM_SKINS[custom.skinIdx || 0] || CUSTOM_SKINS[0];
+    const wantSkin = (custom.skinIdx || 0) !== 0;
+    if (!wantJersey && !wantSkin) return;
+    const jCol = wantJersey ? new THREE.Color(custom.jerseyHex) : null;
+
+    this.root.traverse(o => {
+      if (!o.isMesh || !o.material || !o.material.map || !o.material.map.image) return;
+      const img = o.material.map.image;
+      if (!img || !img.width || !img.height) return;
+      try {
+        const w = Math.min(512, img.width), h = Math.min(512, img.height);
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const idata = ctx.getImageData(0, 0, w, h);
+        const d = idata.data;
+        const jr = jCol ? jCol.r : 1, jg = jCol ? jCol.g : 1, jb = jCol ? jCol.b : 1;
+        const [sr, sg, sb] = skinPreset.mul;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const diff = mx - mn;
+          const sat = mx > 0.001 ? diff / mx : 0;
+          let hue = 0;
+          if (diff > 0.001) {
+            if (mx === r) hue = ((g - b) / diff + (g < b ? 6 : 0)) * 60;
+            else if (mx === g) hue = ((b - r) / diff + 2) * 60;
+            else hue = ((r - g) / diff + 4) * 60;
+          }
+          const isSkinTone = (hue >= 10 && hue <= 38 && sat >= 0.14 && sat <= 0.48 && mx >= 0.42);
+          const isJersey = !isSkinTone && sat > 0.36 && mx > 0.22;
+          if (wantJersey && isJersey) {
+            const lum = Math.min(1.25, 0.28 + mx * 0.85);
+            d[i]     = Math.min(255, Math.round(jr * lum * 255));
+            d[i + 1] = Math.min(255, Math.round(jg * lum * 255));
+            d[i + 2] = Math.min(255, Math.round(jb * lum * 255));
+          } else if (wantSkin && isSkinTone) {
+            d[i]     = Math.min(255, Math.round(d[i] * sr));
+            d[i + 1] = Math.min(255, Math.round(d[i + 1] * sg));
+            d[i + 2] = Math.min(255, Math.round(d[i + 2] * sb));
+          }
+        }
+        ctx.putImageData(idata, 0, 0);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = o.material.map.flipY;
+        tex.needsUpdate = true;
+        o.material = o.material.clone();
+        o.material.map = tex;
+        o.material.needsUpdate = true;
+      } catch {}
+    });
+  }
+
+  playAnim(name, fade = 0.1, timeScale = 1.2) {
+    const next = this.actions[name] || this.actions['ReadyIdle'];
+    if (!next) return;
+    if (next === this.currentAction && (name === 'ReadyIdle' || name.startsWith('Run') || name.startsWith('Strafe'))) return;
+    next.reset();
+    next.setEffectiveTimeScale(timeScale);
+    next.setEffectiveWeight(1);
+    next.play();
+    if (this.currentAction && this.currentAction !== next) {
+      this.currentAction.crossFadeTo(next, fade, false);
+    }
+    this.currentAction = next;
+    this.currentActionName = name;
+  }
+
+  playUpperAnim(name, fade = 0.06, timeScale = 1.35) {
+    const next = this.upperActions[name] || this.upperActions['ReadyIdle'];
+    if (!next) return;
+    if (next === this.currentUpperAction && name === 'ReadyIdle') return;
+    next.reset();
+    next.setEffectiveTimeScale(timeScale);
+    next.setEffectiveWeight(1);
+    next.play();
+    if (this.currentUpperAction && this.currentUpperAction !== next) {
+      this.currentUpperAction.crossFadeTo(next, fade, false);
+    }
+    this.currentUpperAction = next;
+    this.currentUpperActionName = name;
+  }
+
+  setGrip(mode = 'ready') {
+    const q = this.gripQuats[mode] || this.gripQuats.ready;
+    this.targetGripQuat.copy(q);
+  }
+
+  playStrokeAnim(name, fullBody = false, timeScale = 1.38, gripMode = 'forehand', shotKey = null) {
+    this.setGrip(gripMode);
+    let act = null;
+    let impactDelay = 0.14;
+    const prof = shotKey ? SWING_TIMING[shotKey] : null;
+    if (fullBody) {
+      this.isFullBodyAnim = true;
+      this.fullBodyTimer = 0.54;
+      if (this.currentUpperAction) this.currentUpperAction.setEffectiveWeight(0);
+      act = this.actions[name] || this.actions['ReadyIdle'];
+      if (act && prof) {
+        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.25, 2.35);
+        timeScale = dynTs;
+        impactDelay = prof.desiredImpactTime;
+      }
+      this.playAnim(name, 0.05, timeScale);
+    } else {
+      this.isFullBodyAnim = false;
+      act = this.upperActions[name] || this.upperActions['ReadyIdle'];
+      if (act && prof) {
+        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.25, 2.35);
+        timeScale = dynTs;
+        impactDelay = prof.desiredImpactTime;
+      }
+      this.playUpperAnim(name, 0.05, timeScale);
+    }
+    this.activeSwingAction = act;
+    this.activeSwingFollowSpeed = prof ? prof.followThrough : 1.2;
+    this.activeSwingImpactLeft = impactDelay;
+    return impactDelay;
+  }
+
+  closeRightHandFingers() {
+    for (let i = 0; i < this.fingerBones.length; i++) this.fingerBones[i].quaternion.copy(this.fingerBones[i].userData.gripQ);
+    for (let i = 0; i < this.thumbBones.length; i++) this.thumbBones[i].quaternion.copy(this.thumbBones[i].userData.gripQ);
+    if (this.isHoldingServeShuttle) {
+      for (let i = 0; i < this.leftFingerBones.length; i++) this.leftFingerBones[i].quaternion.copy(this.leftFingerBones[i].userData.pinchQ);
+      for (let i = 0; i < this.leftThumbBones.length; i++) this.leftThumbBones[i].quaternion.copy(this.leftThumbBones[i].userData.pinchQ);
+    } else {
+      for (let i = 0; i < this.leftFingerBones.length; i++) this.leftFingerBones[i].quaternion.copy(this.leftFingerBones[i].userData.gripQ);
+      for (let i = 0; i < this.leftThumbBones.length; i++) this.leftThumbBones[i].quaternion.copy(this.leftThumbBones[i].userData.restQ);
+    }
+  }
+
+  updatePreSwingGrip(shuttleWorldPos) {
+    if (this.isSwinging || !shuttleWorldPos) return;
+    this._vLocalBall.copy(shuttleWorldPos);
+    this.root.worldToLocal(this._vLocalBall);
+    const isHigh = shuttleWorldPos.y > 1.65;
+    const useBackhand = this._vLocalBall.x > (isHigh ? 0.14 : 0.06);
+    this.setGrip(useBackhand ? 'backhand' : 'forehand');
+  }
+
+  faceShotDirection(targetLandingPos, isBackhand) {
+    const dx = targetLandingPos.x - this.root.position.x;
+    const dz = targetLandingPos.z - this.root.position.z;
+    const raw = Math.atan2(dx, dz);
+    let diff = raw - this.baseRotY;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const maxTurn = THREE.MathUtils.degToRad(35);
+    const clamped = THREE.MathUtils.clamp(diff, -maxTurn, maxTurn);
+    const bhBias = isBackhand ? THREE.MathUtils.degToRad(-46) : THREE.MathUtils.degToRad(10);
+    this.targetBodyRotY = this.baseRotY + clamped + bhBias;
+    this.targetSpineTwistY = isBackhand ? THREE.MathUtils.degToRad(-20) : clamped * 0.5;
+  }
+
+  resetBodyOrientation(shuttlePos) {
+    if (shuttlePos) {
+      const dx = shuttlePos.x - this.root.position.x;
+      const dz = shuttlePos.z - this.root.position.z;
+      let diff = Math.atan2(dx, dz) - this.baseRotY;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const maxSubtle = THREE.MathUtils.degToRad(14);
+      this.targetBodyRotY = this.baseRotY + THREE.MathUtils.clamp(diff, -maxSubtle, maxSubtle);
+    } else {
+      this.targetBodyRotY = this.baseRotY;
+    }
+    this.targetSpineTwistY = 0;
+  }
+
+  startSwingAssist(shuttlePos, shuttleVel, vt, impactDelay, assistLevel = 0.0) {
+    const p = { x: shuttlePos.x, y: shuttlePos.y, z: shuttlePos.z };
+    const v = { x: shuttleVel.x, y: shuttleVel.y, z: shuttleVel.z };
+    const dragC = GRAVITY / (vt * vt);
+    let t = 0;
+    while (t < impactDelay) {
+      const step = Math.min(0.01, impactDelay - t);
+      stepShuttle(p, v, step, dragC);
+      if (p.y < 0.05) { p.y = 0.05; break; }
+      t += step;
+    }
+    const maxAssist = THREE.MathUtils.lerp(0.55, 1.65, assistLevel);
+    const reachR = 0.72;
+    const cx = this.root.position.x, cz = this.root.position.z;
+    const dx = p.x - cx, dz = p.z - cz;
+    const dist = Math.hypot(dx, dz);
+    if (dist > maxAssist + reachR || dist <= reachR) {
+      this.swingAssistActive = false;
+      return;
+    }
+    const moveDist = dist - reachR;
+    let tx = cx + (dx / dist) * moveDist;
+    let tz = cz + (dz / dist) * moveDist;
+    tx = THREE.MathUtils.clamp(tx, -3.9, 3.9);
+    tz = this.teamSide < 0 ? Math.min(tz, -0.45) : Math.max(tz, 0.45);
+    this.swingAssistStart.set(cx, 0, cz);
+    this.swingAssistTarget.set(tx, 0, tz);
+    this.swingAssistElapsed = 0;
+    this.swingAssistDur = Math.max(0.08, impactDelay);
+    this.swingAssistActive = true;
+  }
+
+  applyRightArmIK() {
+    if (this.ikTimer <= 0 || !this.rightArmBone || !this.rightHandBone) return;
+    this.root.updateMatrixWorld(true);
+    this.rightArmBone.getWorldPosition(this._vArm);
+    this.rightHandBone.getWorldPosition(this._vHand);
+    this._vCur.subVectors(this._vHand, this._vArm).normalize();
+    this._vDes.subVectors(this.ikTargetWorld, this._vArm).normalize();
+    if (this._vCur.lengthSq() < 0.01 || this._vDes.lengthSq() < 0.01) return;
+
+    const blend = Math.min(1, this.ikTimer / 0.14) * 0.46;
+    this._qDelta.setFromUnitVectors(this._vCur, this._vDes);
+    this._qSlerp.slerpQuaternions(this._qId, this._qDelta, blend);
+
+    this.rightArmBone.parent.getWorldQuaternion(this._qParent);
+    this.rightArmBone.getWorldQuaternion(this._qArm);
+    this._qSlerp.multiply(this._qArm);
+    this.rightArmBone.quaternion.copy(this._qParent.invert().multiply(this._qSlerp));
+  }
+
+  triggerShaftFlex(shotType = 'Smash') {
+    this.shaftFlexTimer = 0.28;
+    if (shotType === 'JumpSmash') this.shaftFlexAmp = 18;
+    else if (shotType === 'Smash') this.shaftFlexAmp = 13;
+    else if (shotType === 'Drive' || shotType === 'Clear' || shotType === 'AttackClear') this.shaftFlexAmp = 8;
+    else this.shaftFlexAmp = 3.5;
+    if (this.stringBedMat) {
+      this.stringBedMat.emissive.setHex(shotType === 'JumpSmash' ? 0xff7b29 : (shotType === 'Smash' ? 0xffd65a : 0x35f5c6));
+      this.stringBedMat.emissiveIntensity = 2.6;
+    }
+  }
+
+  triggerWristSnap(deg = 30, isBackhand = false) {
+    this.wristSnapTimer = 0.15;
+    this.wristSnapDeg = deg;
+    this.wristSnapBackhand = isBackhand;
+  }
+
+  applyWristSnap(dt) {
+    if (this.wristSnapTimer <= 0 || !this.rightHandBone) return;
+    this.wristSnapTimer = Math.max(0, this.wristSnapTimer - dt);
+    const t = this.wristSnapTimer / 0.15;
+    const snapEnvelope = Math.sin(t * Math.PI);
+    const rad = THREE.MathUtils.degToRad(this.wristSnapDeg * snapEnvelope);
+    const sign = this.wristSnapBackhand ? -1 : 1;
+    this._eWrist.set(rad * sign, rad * 0.35 * sign, rad * 0.25 * sign);
+    this._qWrist.setFromEuler(this._eWrist);
+    this.rightHandBone.quaternion.multiply(this._qWrist);
+  }
+
+  updateFacialExpressions(dt, speedRatio) {
+    if (this.morphMeshes.length === 0) return;
+    this.blinkCooldown -= dt;
+    if (this.blinkCooldown <= 0) {
+      this.blinkPhase += dt / 0.13;
+      if (this.blinkPhase >= 1) {
+        this.blinkPhase = 0;
+        this.blinkCooldown = 3.0 + Math.random() * 1.4;
+      }
+    }
+    const blinkVal = this.blinkPhase > 0 ? Math.sin(this.blinkPhase * Math.PI) : 0;
+    const focusVal = this.isSwinging ? 0.55 : 0.25;
+    const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
+    const breathVal = (this.isSwinging || stamRatio < 0.35 || speedRatio > 0.65)
+      ? Math.min(0.45, 0.18 + Math.abs(Math.sin(performance.now() * 0.008)) * 0.22) : 0.04;
+
+    for (const m of this.morphMeshes) {
+      const dict = m.morphTargetDictionary;
+      const inf = m.morphTargetInfluences;
+      for (const k in dict) {
+        const kl = k.toLowerCase();
+        if (kl.includes('blink')) inf[dict[k]] = blinkVal;
+        else if (kl.includes('angry') || kl.includes('focus') || kl.includes('browdown')) inf[dict[k]] = focusVal;
+        else if (kl.includes('mouthopen') || kl.includes('jawopen')) inf[dict[k]] = breathVal;
+      }
+    }
+  }
+
+  getRacketHeadWorldPos(fallback) {
+    if (this.sweetSpotNode) {
+      this.root.updateMatrixWorld(true);
+      this.sweetSpotNode.getWorldPosition(this._vSweet);
+      if (this._vSweet.distanceTo(fallback) < 0.65) return this._vSweet.clone();
+      if (this._vSweet.distanceTo(fallback) < 1.05) return fallback.clone().lerp(this._vSweet, 0.55);
+    }
+    return fallback.clone();
+  }
+
+  resetPos(x, z) {
+    this.root.position.set(x, 0, z);
+    this._physX = x;
+    this._physZ = z;
+    this.netInterpBuf = [];
+    this.root.rotation.y = this.baseRotY;
+    this.targetBodyRotY = this.baseRotY;
+    this.targetSpineTwistY = 0;
+    this.swingAssistActive = false;
+    this.vel.set(0, 0, 0);
+    this.moveInput.set(0, 0, 0);
+    this.verticalY = 0;
+    this.verticalVel = 0;
+    this.isJumping = false;
+    this.isSwinging = false;
+    this.isFullBodyAnim = false;
+    this.fullBodyTimer = 0;
+    this.ikTimer = 0;
+    this.swingCooldown = 0;
+    this.lungeTimer = 0;
+    this.setGrip('ready');
+    if (this.racketHolder) this.racketHolder.quaternion.copy(this.gripQuats.ready);
+    this.playAnim('ReadyIdle', 0.08);
+    this.playUpperAnim('ReadyIdle', 0.08, 1.0);
+  }
+
+  canReach(sPos, bonus = 0) {
+    const fwdSign = this.teamSide < 0 ? 1 : -1;
+    const localDx = sPos.x - this.root.position.x;
+    const localDz = (sPos.z - this.root.position.z) * fwdSign;
+    const rx = 1.85 + bonus;
+    const rz = (localDz >= 0 ? 2.10 : 1.40) + bonus;
+    const normDist = Math.hypot(localDx / rx, localDz / rz);
+    return normDist <= 1.0 && sPos.y <= 3.45 && sPos.y >= 0.05;
+  }
+
+  canReachRadius(sPos, maxRadius = 0.85) {
+    const dx = sPos.x - this.root.position.x;
+    const dz = sPos.z - this.root.position.z;
+    const dist2D = Math.hypot(dx, dz);
+    return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.05;
+  }
+
+  checkPreciseHitboxAt(actorPos, actorRotY, shuttleWorldPos, requestedShot, reachScale = 1.0) {
+    const dx = shuttleWorldPos.x - actorPos.x;
+    const dz = shuttleWorldPos.z - actorPos.z;
+    const cosY = Math.cos(actorRotY);
+    const sinY = Math.sin(actorRotY);
+    const lx = dx * cosY - dz * sinY;
+    const lz = dx * sinY + dz * cosY;
+    const ly = shuttleWorldPos.y - actorPos.y;
+    const localOffset = new THREE.Vector3(lx, ly, lz);
+    const maxSideX = 1.22 * reachScale;
+    const maxFrontZ = 1.12 * reachScale;
+    const maxBackZ = -0.38 * reachScale;
+    const withinXZ = Math.abs(lx) <= maxSideX && lz <= maxFrontZ && lz >= maxBackZ;
+    if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > 3.25) {
+      return { canHit: false, resolvedShot: requestedShot, localOffset };
+    }
+    let finalShot = requestedShot;
+    if (requestedShot === 'Smash' || requestedShot === 'JumpSmash') {
+      const isLeftBH = lx > 0.14;
+      const minSmashY = isLeftBH ? 1.45 : 1.62;
+      if (shuttleWorldPos.y < minSmashY) {
+        finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
+      }
+    }
+    return { canHit: true, resolvedShot: finalShot, localOffset };
+  }
+
+  checkPreciseHitbox(shuttleWorldPos, requestedShot, reachScale = 1.0) {
+    return this.checkPreciseHitboxAt(this.root.position, this.root.rotation.y, shuttleWorldPos, requestedShot, reachScale);
+  }
+
+  updateHeadTracking(shuttleWorldPos) {
+    if (!this.headBone || !this.headRestQ || !shuttleWorldPos) return;
+    const lp = this.root.worldToLocal(shuttleWorldPos.clone());
+    const horiz = Math.max(0.45, Math.hypot(lp.x, lp.z));
+    const targetYaw = THREE.MathUtils.clamp(Math.atan2(lp.x, Math.max(0.35, lp.z)), -0.44, 0.44);
+    const targetPitch = THREE.MathUtils.clamp(-Math.atan2(lp.y - 1.55, horiz), -0.35, 0.20);
+    this.headYaw = THREE.MathUtils.lerp(this.headYaw || 0, targetYaw, 0.14);
+    this.headPitch = THREE.MathUtils.lerp(this.headPitch || 0, targetPitch, 0.14);
+    this._eHead.set(this.headPitch, this.headYaw, 0, 'YXZ');
+    this._qHead.setFromEuler(this._eHead);
+    this.headBone.quaternion.copy(this.headRestQ).multiply(this._qHead);
+  }
+
+  stepKinematics(mx, mz, dt, soundBank = null, isMenuDemo = false) {
+    this.moveInput.set(mx, 0, mz);
+    const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
+    const stamFactor = stamRatio < 0.28 ? THREE.MathUtils.lerp(0.68, 1.0, stamRatio / 0.28) : 1.0;
+    const isStrafing = Math.abs(mx) > Math.abs(mz) * 1.15;
+    const strafeFactor = isStrafing ? 0.85 : 1.0;
+    const maxSpd = this.attrs.moveSpeed * stamFactor * strafeFactor;
+
+    let targetVx = mx * maxSpd;
+    let targetVz = mz * maxSpd;
+    if (this.lungeTimer > 0) {
+      this.lungeTimer -= dt;
+      targetVx = this.lungeVel.x;
+      targetVz = this.lungeVel.z;
+    }
+
+    const inputLenSq = mx * mx + mz * mz;
+    const isPlayerControlled = this.isHuman || this.isRemoteHuman;
+    const accel = inputLenSq > 0.01
+      ? (isPlayerControlled ? 8.8 : this.gripFactor)
+      : (isPlayerControlled ? 13.2 : Math.max(5.5, this.gripFactor * 1.35));
+    const blend = Math.min(1, accel * dt);
+    this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, blend);
+    this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, blend);
+
+    if (soundBank && inputLenSq > 0.3 && this.prevDir.lengthSq() > 0.3) {
+      const dot = mx * this.prevDir.x + mz * this.prevDir.z;
+      if (dot < -0.35 && this.vel.length() > 2.8) {
+        soundBank.playSqueak(this.root.position.x, isMenuDemo);
+      }
+    }
+    if (inputLenSq > 0.2) this.prevDir.set(mx, 0, mz).normalize();
+
+    let nx = this.root.position.x + this.vel.x * dt;
+    let nz = this.root.position.z + this.vel.z * dt;
+    if (this.swingAssistActive) {
+      this.swingAssistElapsed += dt;
+      const tA = Math.min(1, this.swingAssistElapsed / this.swingAssistDur);
+      const easeOut = 1 - Math.pow(1 - tA, 3);
+      nx = THREE.MathUtils.lerp(this.swingAssistStart.x, this.swingAssistTarget.x, easeOut);
+      nz = THREE.MathUtils.lerp(this.swingAssistStart.z, this.swingAssistTarget.z, easeOut);
+      if (tA >= 1) this.swingAssistActive = false;
+    }
+    nx = THREE.MathUtils.clamp(nx, -3.95, 3.95);
+    nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
+
+    if (this.isJumping) {
+      this.verticalVel -= 20.5 * dt;
+      this.verticalY += this.verticalVel * dt;
+      if (this.verticalY <= 0) {
+        this.verticalY = 0;
+        this.verticalVel = 0;
+        this.isJumping = false;
+      }
+    }
+    const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
+    let strideBob = 0;
+    if (!this.isJumping && speedRatio >= 0.08) {
+      this.stridePhase += dt * (7.5 + speedRatio * 5.0);
+      strideBob = Math.abs(Math.sin(this.stridePhase)) * 0.032 * Math.min(1, speedRatio);
+    } else {
+      this.stridePhase = 0;
+    }
+    this._physX = nx;
+    this._physZ = nz;
+    this.root.position.set(nx, this.verticalY + strideBob, nz);
+
+    const recMul = this.attrs.staminaRecovery || 1.0;
+    if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 5.2 * dt);
+    else this.stamina = Math.min(this.attrs.maxStamina, this.stamina + 13.8 * recMul * dt);
+    return speedRatio;
+  }
+
+  update(dt, soundBank, isMenuDemo = false, skipKinematics = false) {
+    if (this.swingCooldown > 0) this.swingCooldown -= dt;
+    if (this.ikTimer > 0) this.ikTimer -= dt;
+    if (this.fullBodyTimer > 0) {
+      this.fullBodyTimer -= dt;
+      if (this.fullBodyTimer <= 0) {
+        this.isFullBodyAnim = false;
+        this.playUpperAnim('ReadyIdle', 0.12, 1.0);
+      }
+    }
+    if (this.swingTimer > 0) {
+      this.swingTimer -= dt;
+      if (this.activeSwingImpactLeft > 0) {
+        this.activeSwingImpactLeft -= dt;
+        if (this.activeSwingImpactLeft <= 0 && this.activeSwingAction) {
+          this.activeSwingAction.setEffectiveTimeScale(this.activeSwingFollowSpeed);
+        }
+      }
+      if (this.swingTimer <= 0) {
+        this.isSwinging = false;
+        this.activeSwingAction = null;
+        this.setGrip('ready');
+        this.resetBodyOrientation();
+        if (!this.isFullBodyAnim) this.playUpperAnim('ReadyIdle', 0.14, 1.0);
+      }
+    }
+    if (this.racketHolder) {
+      this.racketHolder.quaternion.slerp(this.targetGripQuat, Math.min(1, 16 * dt));
+    }
+    if (this.shaftFlexTimer > 0 && this.racketMesh) {
+      this.shaftFlexTimer = Math.max(0, this.shaftFlexTimer - dt);
+      const elapsed = 0.28 - this.shaftFlexTimer;
+      const whip = Math.sin(elapsed * 52) * Math.exp(-elapsed * 13) * THREE.MathUtils.degToRad(this.shaftFlexAmp);
+      this.racketMesh.rotation.x = whip;
+      if (this.shaftFlexTimer === 0) this.racketMesh.rotation.x = 0;
+    }
+    if (this.stringBedMat && this.stringBedMat.emissiveIntensity > 0.01) {
+      this.stringBedMat.emissiveIntensity = Math.max(0, this.stringBedMat.emissiveIntensity - dt * 18);
+    }
+
+    const speedRatio = skipKinematics
+      ? (this.vel.length() / Math.max(0.1, this.attrs.moveSpeed))
+      : this.stepKinematics(this.moveInput.x, this.moveInput.z, dt, soundBank, isMenuDemo);
+
+    if (this.blobShadow) {
+      this.blobShadow.position.y = -this.root.position.y + 0.008;
+      const shS = THREE.MathUtils.lerp(1.0, 0.62, Math.min(1, this.verticalY / 1.4));
+      this.blobShadow.scale.setScalar(shS);
+    }
+
+    if (!this.isFullBodyAnim && !this.isJumping) {
+      if (speedRatio < 0.08) {
+        this.playAnim('ReadyIdle', 0.12, 1.0);
+      } else {
+        const fwd = this.teamSide < 0 ? this.vel.z : -this.vel.z;
+        const leftDir = this.teamSide < 0 ? this.vel.x : -this.vel.x;
+        const legSpd = 0.85 + Math.min(1.2, speedRatio) * 0.55;
+        if (Math.abs(fwd) >= Math.abs(leftDir)) {
+          this.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.09, legSpd);
+        } else {
+          this.playAnim(leftDir > 0 ? 'StrafeLeft' : 'StrafeRight', 0.09, legSpd);
+        }
+      }
+    }
+
+    const useUpperMask = !this.isFullBodyAnim;
+    if (this.currentUpperAction) {
+      const targetW = useUpperMask ? 1.0 : 0.0;
+      const curW = this.currentUpperAction.getEffectiveWeight();
+      this.currentUpperAction.setEffectiveWeight(THREE.MathUtils.lerp(curW, targetW, Math.min(1, 16 * dt)));
+    }
+    this.mixer.update(dt);
+    this.root.rotation.y = THREE.MathUtils.lerp(this.root.rotation.y, this.targetBodyRotY, Math.min(1, 14 * dt));
+    const fwdSignL = this.teamSide < 0 ? 1 : -1;
+    const tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.13, -0.14, 0.14);
+    const tgtLeanZ = THREE.MathUtils.clamp(-(this.vel.x * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);
+    this.leanX = THREE.MathUtils.lerp(this.leanX || 0, tgtLeanX, Math.min(1, 9 * dt));
+    this.leanZ = THREE.MathUtils.lerp(this.leanZ || 0, tgtLeanZ, Math.min(1, 9 * dt));
+    this.root.rotation.x = this.leanX;
+    this.root.rotation.z = this.leanZ;
+    if (this.spine1Bone && Math.abs(this.targetSpineTwistY) > 0.005) {
+      this.spine1Bone.rotation.y += this.targetSpineTwistY;
+    }
+    this.closeRightHandFingers();
+    this.applyRightArmIK();
+    this.applyWristSnap(dt);
+    this.updateFacialExpressions(dt, speedRatio);
+  }
+}

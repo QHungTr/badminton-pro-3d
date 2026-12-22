@@ -9,6 +9,8 @@
 //   MYTHIC  (18000..28000) : ultimate featherweight speed + infinite stamina
 // ============================================================================
 
+import { ASSET_VERSION } from './constants.js?v=53';
+
 export const SHOE_TIER_ORDER = ['BASIC', 'TOUR', 'PRO', 'LIMITED', 'LEGEND', 'MYTHIC'];
 
 export const SHOE_TIER_META = {
@@ -162,7 +164,7 @@ const MYTHIC_SHOE_PHOTOS = {
 };
 const _shPhotoCache = new Map();
 
-export function getShoePreviewSrc(sh, ver = 'v=48') {
+export function getShoePreviewSrc(sh, ver = ASSET_VERSION) {
   if (sh.img) return `${sh.img}?${ver}`;
   if (_shPhotoCache.has(sh.id)) return _shPhotoCache.get(sh.id);
   let fn = MYTHIC_SHOE_PHOTOS[sh.id];

@@ -1,12 +1,14 @@
 import math
 import os
+from pathlib import Path
 import random
 import shutil
 import struct
 import wave
 
-OUT_UNITY = r"d:\Linh tinh\BadmintonPro3D\BadmintonPro3D_Unity\Assets\Audio"
-OUT_WEB = r"d:\Linh tinh\BadmintonPro3D\docs\assets\audio"
+ROOT = Path(__file__).resolve().parents[2]
+OUT_UNITY = str(ROOT / "BadmintonPro3D_Unity" / "Assets" / "Audio")
+OUT_WEB = str(ROOT / "docs" / "assets" / "audio")
 os.makedirs(OUT_UNITY, exist_ok=True)
 os.makedirs(OUT_WEB, exist_ok=True)
 SR = 44100

@@ -1,17 +1,21 @@
 import math
 import os
+from pathlib import Path
 import sys
 import bpy
 import bmesh
 import mathutils
 from mathutils import Vector, Matrix, Quaternion
 
-ROOT = r"d:\Linh tinh\BadmintonPro3D"
-sys.path.append(ROOT)
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parents[1]
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.append(str(SCRIPT_DIR))
 import build_badminton_anims as bba
 
-UNITY_MODELS = os.path.join(ROOT, "UnityAssets", "Models")
-OUT_WEB = os.path.join(ROOT, "docs", "assets")
+UNITY_MODELS = str(ROOT / "BadmintonPro3D_Unity" / "Assets" / "Models")
+OUT_WEB = str(ROOT / "docs" / "assets")
+os.makedirs(UNITY_MODELS, exist_ok=True)
 os.makedirs(OUT_WEB, exist_ok=True)
 
 

@@ -9,6 +9,8 @@
 //   MYTHIC  (God-Tier)    : EXTREME (+85%..+105% Power, +2.0 Speed, +220 Stam)
 // ============================================================================
 
+import { ASSET_VERSION } from './constants.js?v=53';
+
 export const RACKET_TIER_ORDER = ['GAME', 'TOUR', 'PRO', 'LIMITED', 'LEGEND', 'MYTHIC'];
 
 export const RACKET_TIER_META = {
@@ -211,7 +213,7 @@ const _colorDist = (a, b) => {
 
 const _rkPhotoCache = new Map();
 
-export function getRacketPreviewSrc(rk, ver = 'v=48') {
+export function getRacketPreviewSrc(rk, ver = ASSET_VERSION) {
   if (rk.img) return `${rk.img}?${ver}`;
   if (_rkPhotoCache.has(rk.id)) return _rkPhotoCache.get(rk.id);
 

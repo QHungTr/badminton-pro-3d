@@ -1,9 +1,11 @@
 import os
 import math
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
-OUT_TEX = r"d:\Linh tinh\BadmintonPro3D\UnityAssets\Textures"
+ROOT = Path(__file__).resolve().parents[2]
+OUT_TEX = str(ROOT / "BadmintonPro3D_Unity" / "Assets" / "Textures")
 os.makedirs(OUT_TEX, exist_ok=True)
 
 def make_court_texture():
