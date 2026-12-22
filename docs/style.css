@@ -437,6 +437,19 @@ button, input, select, textarea {
 .shop-pane { display: none; }
 .shop-pane.active { display: block; }
 
+/* Mobile Web GPU optimization: disable expensive full-screen backdrop blur over 60 FPS WebGL canvas! */
+@media (hover: none), (pointer: coarse), (max-width: 900px) {
+  .modal-backdrop, .glass-card, .topbar-right, .stat-pill, .icon-pill, .bwf-scoreboard,
+  .bwf-speed-box, .shot-action-box, .util-btn, .circle-btn, .power-gauge-wrap, .hud-pill,
+  #toast-msg, .menu-dock {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .modal-backdrop { background: rgba(6, 11, 22, 0.86); }
+  .glass-card { background: rgba(11, 19, 34, 0.94); }
+  .circle-btn { background: rgba(12, 24, 42, 0.88); }
+}
+
 .rackets-toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .rkt-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .rkt-chip {
