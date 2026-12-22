@@ -28,7 +28,7 @@
 ## 3. Web Multiplayer & Cache-Busting
 - `docs/js/multiplayer.js` uses a 3-layer transport: BroadcastChannel (same-browser) → WebRTC Dual DataChannel (`state` unordered / `events` ordered) → WSS MQTT relay (`bp3d/v4/r/{CODE}`).
 - Keep host-authoritative snapshot/input intervals and shot deduplication intact when editing netcode in `docs/js/main.js` (`_buildOnlineSnapshot`, `applyOnlineSnapshot`, `handleRemoteShotCommand`).
-- **Cache-busting**: All ES module imports, script/style tags, and `ASSET_VERSION` use `?v=<N>` (currently `?v=53`). Whenever editing JS/CSS in `docs/`, run `python tools/bump_version.py <N>` to bump `?v=` consistently across `docs/index.html` and `docs/js/*.js`.
+- **Cache-busting**: All ES module imports, script/style tags, and `ASSET_VERSION` use `?v=<N>` (currently `?v=54`). Whenever editing JS/CSS in `docs/`, run `python tools/bump_version.py <N>` to bump `?v=` consistently across `docs/index.html` and `docs/js/*.js`.
 
 ## 4. Files to Ignore by Default (Context & Safety)
 - Do not read or bulk-scan `data/clips/badminton_1000_clips.md`, `data/mocap/*.json`, `UnityAssets/`, `*.fbx`, `*.glb`, `*.wav`, or `*.meta` unless the task specifically involves mocap or asset generation.
