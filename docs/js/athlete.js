@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=60';
-import { stepShuttle } from './physics.js?v=60';
-import { createSoftBlobShadow } from './vfx.js?v=60';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=61';
+import { stepShuttle } from './physics.js?v=61';
+import { createSoftBlobShadow } from './vfx.js?v=61';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -12,6 +12,7 @@ export class AthleteActor {
     this.teamSide = teamSide;
     this.isHuman = isHuman;
     this.attrs = attrs;
+    this.dominantHand = 'R'; // 'R' (Right-handed) or 'L' (Left-handed)
     this.stamina = attrs.maxStamina;
     this.isDoublesPartner = false;
 
@@ -406,9 +407,12 @@ export class AthleteActor {
 
   applyCustomAppearance(custom) {
     if (!custom) return;
+    this.dominantHand = custom.dominantHand === 'L' ? 'L' : 'R';
+    const handMirror = this.dominantHand === 'L' ? -1 : 1;
     const hScale = THREE.MathUtils.clamp((custom.heightCm || 178) / 178, 0.90, 1.12);
     const bScale = THREE.MathUtils.clamp(custom.build || 1.0, 0.88, 1.14) * hScale;
-    this.root.scale.set(bScale, hScale, bScale);
+    // True geometric mirror for Left-Handed pro athletes (racket in real Left hand, mirrored FH/BH pivots & serve hand!)
+    this.root.scale.set(bScale * handMirror, hScale, bScale);
 
     if (this.headbandGroup) this.headbandGroup.visible = custom.headband !== false;
     if (this.headbandMat && custom.headbandHex) this.headbandMat.color.set(custom.headbandHex);
@@ -631,28 +635,51 @@ export class AthleteActor {
     }
   }
 
+  // UNIFIED BWF DOMINANT-HAND BACKHAND RULE:
+  // A shot is BACKHAND ONLY when the shuttle is pressured onto the non-dominant side of the athlete:
+  //   • Right-handed ('R'): dominant = RIGHT (-X for player), non-dominant = LEFT (+X for player).
+  //   • Left-handed  ('L'): dominant = LEFT  (+X for player), non-dominant = RIGHT (-X for player).
+  // Key rules:
+  //   1. Shuttle pushed to the NON-DOMINANT half of the court (> +0.28m):
+  //        ALWAYS Backhand (auto back-to-net pivot regardless of left/right target aim!),
+  //        UNLESS the player specifically ran ALL the way around behind it first (shuttle >= 0.28m on dominant side!).
+  //   2. Shuttle on the DOMINANT half of the court (< -0.28m):
+  //        ALWAYS Forehand (even if aiming cross-court or slightly overshooting!).
+  //   3. Narrow center corridor (-0.28..+0.28m):
+  //        Forehand preference unless shuttle sits clearly (> 0.22m) on the non-dominant side.
+  isShuttleBackhand(shuttleWorldPos) {
+    if (!shuttleWorldPos) return false;
+    const fwdSign = this.teamSide < 0 ? 1 : -1;
+    const handSign = this.dominantHand === 'L' ? -1 : 1;
+    const nonDomCourtX = shuttleWorldPos.x * fwdSign * handSign;
+    const nonDomRelX = (shuttleWorldPos.x - this.root.position.x) * fwdSign * handSign;
+    if (nonDomCourtX > 0.28) return nonDomRelX > -0.28;
+    if (nonDomCourtX < -0.28) return nonDomRelX > 0.65;
+    return nonDomRelX > 0.22;
+  }
+
   updatePreSwingGrip(shuttleWorldPos) {
     if (this.isSwinging || !shuttleWorldPos) return;
-    this._vLocalBall.copy(shuttleWorldPos);
-    this.root.worldToLocal(this._vLocalBall);
-    const isHigh = shuttleWorldPos.y > 1.65;
-    const useBackhand = this._vLocalBall.x > (isHigh ? 0.14 : 0.06);
-    this.setGrip(useBackhand ? 'backhand' : 'forehand');
+    this.setGrip(this.isShuttleBackhand(shuttleWorldPos) ? 'backhand' : 'forehand');
   }
 
   faceShotDirection(targetLandingPos, isBackhand) {
+    if (isBackhand) {
+      // Backhand auto-turns full body back-to-net symmetrically regardless of aiming left or right!
+      this.targetBodyRotY = this.baseRotY;
+      this.targetSpineTwistY = 0;
+      return;
+    }
     const dx = targetLandingPos.x - this.root.position.x;
     const dz = targetLandingPos.z - this.root.position.z;
     const raw = Math.atan2(dx, dz);
     let diff = raw - this.baseRotY;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    // Blender v59 clips natively encode authentic -84° sideways Forehand & +146°/+152° Taufik Back-to-Net Backhand hips!
-    // Keep root yaw subtle (±24°) toward shot line so we never over-rotate or fight the authentic footwork turn.
     const maxTurn = THREE.MathUtils.degToRad(24);
     const clamped = THREE.MathUtils.clamp(diff, -maxTurn, maxTurn);
     this.targetBodyRotY = this.baseRotY + clamped;
-    this.targetSpineTwistY = isBackhand ? clamped * 0.25 : clamped * 0.40;
+    this.targetSpineTwistY = clamped * 0.40;
   }
 
   resetBodyOrientation(shuttlePos) {
@@ -972,7 +999,6 @@ export class AthleteActor {
     nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
 
     if (this.isJumping) {
-      // Athletic apex hang-time (~0.55s airtime) at realistic 0.78-0.85m BWF leap height (combining root lift + Blender tuck!)
       const gEff = Math.abs(this.verticalVel) < 1.55 ? 9.8 : 15.8;
       this.verticalVel -= gEff * dt;
       this.verticalY += this.verticalVel * dt;

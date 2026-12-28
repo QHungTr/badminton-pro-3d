@@ -12,17 +12,17 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=60';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=60';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=60';
-import { SoundBank } from './audio.js?v=60';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=60';
-import { AthleteActor } from './athlete.js?v=60';
-import { SocialMultiManager } from './multiplayer.js?v=60';
-import { getLang, setLang, t } from './i18n.js?v=60';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=60';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=60';
-import { TutorialManager } from './tutorial.js?v=60';
+} from './constants.js?v=61';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=61';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=61';
+import { SoundBank } from './audio.js?v=61';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=61';
+import { AthleteActor } from './athlete.js?v=61';
+import { SocialMultiManager } from './multiplayer.js?v=61';
+import { getLang, setLang, t } from './i18n.js?v=61';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=61';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=61';
+import { TutorialManager } from './tutorial.js?v=61';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -50,7 +50,7 @@ const Save = {
   },
   get customAthlete() {
     const def = {
-      name: '', flag: '🇻🇳', baseIdx: this.athleteIdx, heightCm: 178, build: 1.0,
+      name: '', flag: '🇻🇳', baseIdx: this.athleteIdx, dominantHand: 'R', heightCm: 178, build: 1.0,
       jerseyHex: null, skinIdx: 0, headband: true, headbandHex: '#d92626',
       glasses: false, wristbands: false, armSleeve: false, kneeBrace: false
     };
@@ -189,6 +189,8 @@ class BadmintonGame {
     const isCoarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     this.isTouchDevice = isCoarsePointer || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     this.uiKindMode = localStorage.getItem('bp_ui_kind') || 'auto';
+    // Graphics sharpness mode: 'native' (default = crisp full devicePixelRatio up to 3.0x!), 'balanced' (2.0x), 'eco' (1.25x)
+    this.gfxQuality = localStorage.getItem('bp_gfx') || 'native';
     // Mobile touch defaults to Easy Touch Mode (forgiving timing & wider hitbox) + Medium Move Assist (only when dragging stick!)
     const savedCtrlEasy = localStorage.getItem('bp_ctrl_easy');
     this.easyTouchMode = savedCtrlEasy !== null ? savedCtrlEasy === '1' : this.isTouchDevice;
@@ -255,15 +257,45 @@ class BadmintonGame {
     return { w, h };
   }
 
+  getDprBounds() {
+    const nativeDpr = Math.max(1, window.devicePixelRatio || 1);
+    if (this.gfxQuality === 'eco') {
+      return { base: Math.min(nativeDpr, 1.25), min: 1.0, max: Math.min(nativeDpr, 1.35) };
+    }
+    if (this.gfxQuality === 'balanced') {
+      return { base: Math.min(nativeDpr, 2.0), min: Math.min(nativeDpr, 1.35), max: Math.min(nativeDpr, 2.0) };
+    }
+    // Default 'native': FIT FULL NATIVE RESOLUTION (razor-sharp lines, crowd & athletes on high-DPR phones & Retina!)
+    const cap = Math.min(nativeDpr, 3.0);
+    return { base: cap, min: Math.min(nativeDpr, 2.0), max: cap };
+  }
+
+  toggleGfxQuality() {
+    const order = ['native', 'balanced', 'eco'];
+    const idx = order.indexOf(this.gfxQuality);
+    this.gfxQuality = order[(idx + 1) % order.length];
+    localStorage.setItem('bp_gfx', this.gfxQuality);
+    this.curDpr = null;
+    this.updateViewportAndCamera();
+    this.refreshSettingsUI();
+    const en = this.lang === 'en';
+    const lbl = this.gfxQuality === 'native'
+      ? (en ? 'Native HD (Crisp)' : 'Native HD (Sắc nét)')
+      : (this.gfxQuality === 'balanced' ? (en ? 'Balanced (2x)' : 'Cân bằng (2x)') : (en ? 'Battery Saver' : 'Tiết kiệm pin'));
+    this.showToast((en ? 'Graphics: ' : 'Đồ họa: ') + lbl);
+  }
+
   updateViewportAndCamera() {
     const { w, h } = this.getViewportSize();
     this.viewAspect = w / h;
     this.isMobile = this.isTouchDevice || Math.min(w, h) < 560;
     if (this.applyControlUIMode) this.applyControlUIMode();
-    const baseDpr = this.isMobile ? Math.min(window.devicePixelRatio || 1, 1.0) : Math.min(window.devicePixelRatio || 1, 1.5);
-    if (!this.curDpr) this.curDpr = baseDpr;
-    this.minDpr = this.isMobile ? 0.75 : 1.0;
-    this.maxDpr = this.isMobile ? Math.min(window.devicePixelRatio || 1, 1.15) : Math.min(window.devicePixelRatio || 1, 1.75);
+    const dprB = this.getDprBounds();
+    this.minDpr = dprB.min;
+    this.maxDpr = dprB.max;
+    if (!this.curDpr || this.curDpr < this.minDpr || this.curDpr > this.maxDpr) {
+      this.curDpr = dprB.base;
+    }
     this.renderer.setPixelRatio(this.curDpr);
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = w + 'px';
@@ -288,8 +320,8 @@ class BadmintonGame {
     const { w, h } = this.getViewportSize();
     const isMobile = Math.min(w, h) < 760 || /Mobi|Android/i.test(navigator.userAgent);
     this.isMobile = isMobile;
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !isMobile, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false });
-    // On mobile phones, soft Blob Shadows give locked 60 FPS even in 2v2 without heavy shadow-map pass!
+    // Enable crisp antialiasing + full native DPR on phones & desktop (keep heavy shadowMap off on mobile for smooth FPS!)
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false });
     this.renderer.shadowMap.enabled = !isMobile;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1533,6 +1565,7 @@ class BadmintonGame {
     if ($('btn-toggle-ctrlmode')) $('btn-toggle-ctrlmode').onclick = () => { this.sound.play('click'); this.toggleControlMode(); };
     if ($('btn-toggle-swaphands')) $('btn-toggle-swaphands').onclick = () => { this.sound.play('click'); this.toggleSwapHands(); };
     if ($('btn-toggle-uikind')) $('btn-toggle-uikind').onclick = () => { this.sound.play('click'); this.toggleControlUIMode(); };
+    if ($('btn-toggle-gfx')) $('btn-toggle-gfx').onclick = () => { this.sound.play('click'); this.toggleGfxQuality(); };
     document.body.classList.toggle('swap-hands', this.swapHands);
     this.applyControlUIMode();
 
@@ -2246,6 +2279,8 @@ class BadmintonGame {
     if (bSwap) bSwap.textContent = this.swapHands ? t('swapHandsOn', l) : t('swapHandsOff', l);
     const bUiK = document.getElementById('btn-toggle-uikind');
     if (bUiK) bUiK.textContent = this.uiKindMode === 'pc' ? t('uiKindPc', l) : (this.uiKindMode === 'touch' ? t('uiKindTouch', l) : t('uiKindAuto', l));
+    const bGfx = document.getElementById('btn-toggle-gfx');
+    if (bGfx) bGfx.textContent = this.gfxQuality === 'eco' ? t('gfxEco', l) : (this.gfxQuality === 'balanced' ? t('gfxBalanced', l) : t('gfxNative', l));
     const pcMv = document.getElementById('pc-move-lbl');
     if (pcMv) pcMv.textContent = t('pcMoveLbl', l);
     const pSwap = document.getElementById('btn-pause-swaphands');
@@ -2884,6 +2919,11 @@ class BadmintonGame {
           <div class="chip-row" id="ca-bases">
             ${ATHLETE_NAMES.map((nm, i) => `<button class="chip-btn ${(c.baseIdx ?? 0) === i ? 'active' : ''}" data-base="${i}">${nm}</button>`).join('')}
           </div>
+          <div class="ca-lbl" style="margin-top:6px;">${t('domHandLbl', this.lang)}</div>
+          <div class="chip-row" id="ca-hands">
+            <button class="chip-btn ${(c.dominantHand || 'R') === 'R' ? 'active' : ''}" data-hand="R">👉 ${t('handRight', this.lang)}</button>
+            <button class="chip-btn ${c.dominantHand === 'L' ? 'active' : ''}" data-hand="L">👈 ${t('handLeft', this.lang)}</button>
+          </div>
         </div>
 
         <div class="ca-section">
@@ -2935,6 +2975,7 @@ class BadmintonGame {
       };
       cForm.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => updateCustom({ flag: b.dataset.flag }, false));
       cForm.querySelectorAll('[data-base]').forEach(b => b.onclick = () => updateCustom({ baseIdx: +b.dataset.base }, true));
+      cForm.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => updateCustom({ dominantHand: b.dataset.hand }, true));
       cForm.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => updateCustom({ skinIdx: +b.dataset.skin }, true));
       cForm.querySelectorAll('[data-jidx]').forEach(b => b.onclick = () => updateCustom({ jerseyHex: CUSTOM_JERSEYS[+b.dataset.jidx].hex }, true));
       cForm.querySelectorAll('[data-bhex]').forEach(b => b.onclick = () => updateCustom({ headbandHex: b.dataset.bhex, headband: true }, true));
@@ -4025,8 +4066,7 @@ class BadmintonGame {
 
       // Local instant swing visual feedback and optimistic hit prediction at 0 ms delay
       if (myAct) {
-        const leftOff = (myAct.teamSide < 0 ? 1 : -1) * (this.shuttlePos.x - myAct.root.position.x);
-        const isBH = leftOff > (this.shuttlePos.y > 1.65 ? 0.14 : 0.06);
+        const isBH = myAct.isShuttleBackhand(this.shuttlePos);
         if (!myAct.isSwinging) {
           const anim = (baseBtn === 'Smash' && isDragUp) ? 'JumpSmash'
             : (baseBtn === 'Drop' ? (isBH ? 'BackhandNetDrop' : 'ForehandNetDrop')
@@ -4114,7 +4154,8 @@ class BadmintonGame {
         this.callRefereeFault(1, 'LỖI GIAO CẦU QUÁ THẮT LƯNG (ABOVE 1.15m)!');
         return;
       }
-      const serveContact = new THREE.Vector3(px + 0.14, serveH, pz + 0.30);
+      const hs = this.human.dominantHand === 'L' ? -1 : 1;
+      const serveContact = new THREE.Vector3(px + 0.14 * hs, serveH, pz + 0.30);
       this.launchShuttle(serveContact, new THREE.Vector3(tx, 0, tz), -1, srvType, this.human, false, 1.0);
       this.human.isSwinging = true; this.human.swingTimer = 0.34;
       this.human.playStrokeAnim(srvType === 'ServeHigh' ? 'ServeHigh' : 'ServeShort', false, 1.25, 'serve');
@@ -4220,8 +4261,7 @@ class BadmintonGame {
     act.isAirborneCoiling = true;
     act.airJumpStartTime = performance.now();
     act.airStrokeFired = false;
-    const leftOff = (act.teamSide < 0 ? 1 : -1) * (this.shuttlePos.x - act.root.position.x);
-    const preBH = this.shuttleInFlight && leftOff > 0.22;
+    const preBH = this.shuttleInFlight && act.isShuttleBackhand(this.shuttlePos);
     act.playStrokeAnim('JumpPrepCoil', true, 1.15, preBH ? 'backhand' : 'forehand');
     this.sound.playSqueak(act.root.position.x, false);
     this.vibrate(14);
@@ -4303,16 +4343,16 @@ class BadmintonGame {
     if (actor.swingCooldown > 0) return;
     const sPos = overrideShuttlePos ? overrideShuttlePos.clone() : this.shuttlePos.clone();
 
-    // AUTHENTIC RESPONSIVE BADMINTON BACKHAND LOGIC (Works cleanly for Clear, Smash, Drop, Net, Drive, Lift!):
-    // In Three.js (-X = Right/Forehand, +X = Left/Backhand for player):
-    //   • High / Overhead shots (y > 1.65m): Backhand triggers cleanly when shuttle is > 0.14m on left side!
-    //   • Mid / Low shots (y <= 1.65m): Backhand triggers cleanly when shuttle is > 0.06m on left side!
-    const leftOffset = (actor.teamSide < 0 ? 1 : -1) * (sPos.x - actor.root.position.x);
+    // UNIFIED BWF DOMINANT-HAND BACKHAND RULE (uses athlete's configured dominantHand 'R' | 'L'!):
+    //   • Shuttle pressured to non-dominant side of court -> ALWAYS Backhand (auto back-to-net pivot regardless of target aim!),
+    //     UNLESS the player specifically ran around behind the shuttle to take it on their dominant forehand side!
+    //   • Shuttle on dominant side of court -> ALWAYS Forehand (never triggers Backhand just for aiming cross-court!).
+    const handSign = actor.dominantHand === 'L' ? -1 : 1;
+    const leftOffset = (actor.teamSide < 0 ? 1 : -1) * handSign * (sPos.x - actor.root.position.x);
     const isHigh = sPos.y > 1.65;
     const isLow = sPos.y < 0.85;
     const nearNet = Math.abs(sPos.z) < 2.35;
-    const bhThreshold = isHigh ? 0.14 : 0.06;
-    const isBackhand = leftOffset > bhThreshold;
+    const isBackhand = actor.isShuttleBackhand(sPos);
 
     // Pure Badminton Sweet-Spot Timing & Balance Quality (0..1)
     const dist = Math.hypot(sPos.x - actor.root.position.x, sPos.z - actor.root.position.z);
@@ -5338,8 +5378,14 @@ class BadmintonGame {
         this._fpsFrames = 0;
         this._fpsAccum = 0;
         let nextDpr = this.curDpr;
-        if (avgFps < 40 && this.curDpr > this.minDpr) nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.15).toFixed(2));
-        else if (!this.isMobile && avgFps >= 58 && this.curDpr < this.maxDpr) nextDpr = Math.min(this.maxDpr, +(this.curDpr + 0.10).toFixed(2));
+        // Stay crisp at Native HD unless FPS genuinely drops below 32 FPS for sustained 3.5s (never blur phones unnecessarily!)
+        if (this.gfxQuality !== 'native' && avgFps < 34 && this.curDpr > this.minDpr) {
+          nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.15).toFixed(2));
+        } else if (this.gfxQuality === 'native' && avgFps < 26 && this.curDpr > this.minDpr) {
+          nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.25).toFixed(2));
+        } else if (avgFps >= 54 && this.curDpr < this.maxDpr) {
+          nextDpr = Math.min(this.maxDpr, +(this.curDpr + 0.15).toFixed(2));
+        }
         if (Math.abs(nextDpr - this.curDpr) >= 0.05) {
           this.curDpr = nextDpr;
           this.renderer.setPixelRatio(this.curDpr);
@@ -5646,7 +5692,8 @@ class BadmintonGame {
       // Landing-spot stand-still lock: once athlete arrives at shuttle landing zone, stop drifting & use WASD/Joystick to aim!
       let isAimLocked = false;
       if (this.isRallyActive && !this.waitingPlayerServe && !this.waitingPartnerServe && showLanding && predSim && localAct) {
-        const idealX = predSim.pos.x + 0.14 * localFlip;
+        const hs = localAct.dominantHand === 'L' ? -1 : 1;
+        const idealX = predSim.pos.x + 0.14 * localFlip * hs;
         const idealZ = localTeam < 0
           ? THREE.MathUtils.clamp(predSim.pos.z - 0.24, -7.8, -0.55)
           : THREE.MathUtils.clamp(predSim.pos.z + 0.24, 0.55, 7.8);
@@ -5688,7 +5735,8 @@ class BadmintonGame {
 
       // Optional Move Assist nudges steering only while player is running to landing spot
       if (!isAimLocked && this.footworkAssist > 0.05 && this.isRallyActive && !this.waitingPlayerServe && stick.lengthSq() > 0.02 && showLanding && predSim && localAct) {
-        const idealX = predSim.pos.x + 0.14 * localFlip;
+        const hs = localAct.dominantHand === 'L' ? -1 : 1;
+        const idealX = predSim.pos.x + 0.14 * localFlip * hs;
         const idealZ = localTeam < 0
           ? THREE.MathUtils.clamp(predSim.pos.z - 0.24, -7.8, -0.65)
           : THREE.MathUtils.clamp(predSim.pos.z + 0.24, 0.65, 7.8);
@@ -5961,8 +6009,9 @@ class BadmintonGame {
         if (this.human.leftPinchNode) {
           this.human.root.updateMatrixWorld(true);
           this.human.leftPinchNode.getWorldPosition(this.shuttlePos);
-          // Offset shuttle center forward/down from feather-rim pinch so cork hangs cleanly toward racket face!
-          this.shuttlePos.x -= 0.042;
+          // Offset shuttle center forward/down from non-racket hand pinch so cork hangs cleanly toward racket face!
+          const hs = this.human.dominantHand === 'L' ? -1 : 1;
+          this.shuttlePos.x -= 0.042 * hs;
           this.shuttlePos.y = Math.min(this.shuttlePos.y - 0.068, 1.04);
           this.shuttlePos.z += 0.036;
         } else {
@@ -6025,7 +6074,7 @@ class BadmintonGame {
       this.updateActionPadState(canHit, isHighLobReady);
       const incomingBH = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== -1 &&
                          this.shuttlePos.z < 1.2 &&
-                         (this.shuttlePos.x - this.human.root.position.x) > (this.shuttlePos.y > 1.65 ? 0.14 : 0.06);
+                         this.human.isShuttleBackhand(this.shuttlePos);
       if (bhInd) bhInd.style.display = incomingBH ? 'block' : 'none';
       ring.style.display = canHit ? 'block' : 'none';
       if (canHit) {

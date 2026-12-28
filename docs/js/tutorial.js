@@ -286,8 +286,9 @@ export class TutorialManager {
       fTgt.set(-0.45, 0, -3.20);
       fShot = 'Clear';
     } else if (step.id === 'backhand') {
-      // +X is player's LEFT (Backhand) side!
-      fTgt.set(1.25, 0, -3.55);
+      // Feed to athlete's NON-DOMINANT side (+X LEFT for Right-hander, -X RIGHT for Left-hander!)
+      const nonDomSign = (g.human && g.human.dominantHand === 'L') ? -1 : 1;
+      fTgt.set(1.35 * nonDomSign, 0, -3.55);
       fShot = 'Clear';
     }
     g.opp1.resetPos(fStart.x, fStart.z);
