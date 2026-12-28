@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=70" />
+  <link rel="stylesheet" href="style.css?v=71" />
   <script type="importmap">
     {
       "imports": {
@@ -630,10 +630,28 @@
   </div>
 
   <!-- MATCH END OVERLAY -->
+  <!-- SET BREAK INTERMISSION SCREEN (Score + Quick Set Analysis + Continue to Next Set) -->
+  <div id="set-break-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box center-box stats-modal-card">
+      <div class="sb-kicker" id="set-break-kicker">KẾT THÚC SET 1</div>
+      <div class="sb-scoreline" id="set-break-score">21 - 15</div>
+      <div class="sb-set-pill" id="set-break-sets">TỈ SỐ SET: 1 - 0</div>
+      <div id="set-break-stats" class="match-stats-grid"></div>
+      <p id="set-break-insight" class="stats-insight"></p>
+      <div class="end-actions">
+        <button class="btn primary" id="btn-next-set">▶ TIẾP TỤC SET 2</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- END SCREEN (Full Match Score + Complete Match Analytics) -->
   <div id="end-screen" class="overlay modal-backdrop">
-    <div class="glass-card modal-box center-box">
+    <div class="glass-card modal-box center-box stats-modal-card">
       <h1 id="end-title" class="brand-title">CHIẾN THẮNG!</h1>
       <p id="end-detail" class="subtitle"></p>
+      <div id="end-sets-strip" class="end-sets-strip"></div>
+      <div id="end-stats-grid" class="match-stats-grid"></div>
+      <p id="end-insight" class="stats-insight"></p>
       <div class="end-actions">
         <button class="btn primary" id="btn-replay">CHƠI LẠI</button>
         <button class="btn gold-btn" id="btn-next-ko" style="display:none;">VÒNG TIẾP THEO</button>
@@ -643,6 +661,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=70"></script>
+  <script type="module" src="js/main.js?v=71"></script>
 </body>
 </html>

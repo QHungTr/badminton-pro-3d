@@ -1823,6 +1823,90 @@ body.is-pc .bh-indicator {
 .end-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .end-actions .btn { min-width: 136px; }
 
+/* SET BREAK & FULL MATCH ANALYTICS MODAL */
+.stats-modal-card {
+  width: min(560px, 94vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  gap: 8px;
+  padding: 16px 18px;
+  touch-action: pan-y;
+}
+.sb-kicker {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  color: #ffd65a;
+}
+.sb-scoreline {
+  font-size: clamp(32px, 6vw, 46px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #ffffff;
+  line-height: 1.05;
+  text-shadow: 0 0 24px rgba(53, 245, 198, 0.35);
+}
+.sb-set-pill {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #35f5c6;
+  background: rgba(53, 245, 198, 0.12);
+  border: 1px solid rgba(53, 245, 198, 0.38);
+}
+.end-sets-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+.set-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.16);
+  color: #dce9f8;
+}
+.set-chip.win { border-color: #2ef59d; color: #2ef59d; background: rgba(46,245,157,0.10); }
+.set-chip.loss { border-color: #ff6b6b; color: #ff8c8c; background: rgba(255,92,77,0.10); }
+.match-stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  background: rgba(8, 16, 32, 0.72);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.ms-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.ms-val { font-weight: 900; font-size: 13px; color: #e2eeff; }
+.ms-val.p { text-align: left; color: #35f5c6; }
+.ms-val.o { text-align: right; color: #ffd65a; }
+.ms-mid { display: flex; flex-direction: column; gap: 3px; }
+.ms-lbl { font-size: 10.5px; font-weight: 700; color: #a9c2de; text-align: center; letter-spacing: 0.3px; }
+.ms-bar { display: flex; height: 5px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,0.08); }
+.ms-bar-p { background: linear-gradient(90deg, #10b981, #35f5c6); height: 100%; }
+.ms-bar-o { background: linear-gradient(90deg, #f59e0b, #ffd65a); height: 100%; }
+.stats-insight {
+  margin: 2px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #cfe6ff;
+  line-height: 1.4;
+}
+
 /* Mobile GPU Fast-Path: kill expensive full-screen backdrop-filter blur passes that cause frame drops & softness! */
 @media (max-height: 520px), (pointer: coarse) {
   .bwf-board,
