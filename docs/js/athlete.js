@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=65';
-import { stepShuttle } from './physics.js?v=65';
-import { createSoftBlobShadow } from './vfx.js?v=65';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=66';
+import { stepShuttle } from './physics.js?v=66';
+import { createSoftBlobShadow } from './vfx.js?v=66';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -72,7 +72,13 @@ export class AthleteActor {
         this.leftPinchNode.position.set(-2.6, 13.0, 3.8);
         b.add(this.leftPinchNode);
       }
+      else if (b.name === 'Hips') this.hipsBone = b;
+      else if (b.name === 'LeftUpLeg') this.leftUpLegBone = b;
+      else if (b.name === 'LeftLeg') this.leftLegBone = b;
+      else if (b.name === 'LeftFoot') this.leftFootBone = b;
+      else if (b.name === 'RightUpLeg') this.rightUpLegBone = b;
       else if (b.name === 'RightLeg') this.rightLegBone = b;
+      else if (b.name === 'RightFoot') this.rightFootBone = b;
       else if (b.name === 'Spine1') this.spine1Bone = b;
       else if (b.name === 'Head') {
         headBone = b;
@@ -197,6 +203,9 @@ export class AthleteActor {
     this._qArm = new THREE.Quaternion();
     this._qWrist = new THREE.Quaternion();
     this._eWrist = new THREE.Euler();
+    this._xAxis = new THREE.Vector3(1, 0, 0);
+    this._qLegTmp = new THREE.Quaternion();
+    this._procCoilW = 0;
     this.racketSocket = null;
     this.racketHolder = null;
     this.racketMesh = null;
@@ -361,6 +370,7 @@ export class AthleteActor {
     this.isJumping = false;
     this.isHoldJump = false;
     this.holdHangTime = 0;
+    this._procCoilW = 0;
     this.isAirborneCoiling = false;
     this.airJumpStartTime = 0;
     this.airStrokeFired = false;
@@ -866,6 +876,85 @@ export class AthleteActor {
     this.rightHandBone.quaternion.multiply(this._qWrist);
   }
 
+  // BIOMECHANICAL BENT-KNEE JUMP COIL & DYNAMIC RUNNING STRIDE (Fixes stiff/straight-legged GLB clips!)
+  applyProceduralLegMotion(dt) {
+    if (!this.leftLegBone || !this.rightLegBone) return;
+    const deg = THREE.MathUtils.degToRad;
+
+    const addLocalX = (bone, rad) => {
+      if (!bone || Math.abs(rad) < 0.002) return;
+      this._qLegTmp.setFromAxisAngle(this._xAxis, rad);
+      bone.quaternion.multiply(this._qLegTmp);
+    };
+
+    const fwdSign = this.teamSide < 0 ? 1 : -1;
+    const maxS = Math.max(0.1, this.attrs.moveSpeed);
+    const localFwd = THREE.MathUtils.clamp((this.vel.z * fwdSign) / maxS, -1.2, 1.2);
+    const localLeft = THREE.MathUtils.clamp((this.vel.x * fwdSign) / maxS, -1.2, 1.2);
+    const moveMag = Math.min(1, Math.hypot(localFwd, localLeft));
+
+    // Smooth airborne coil factor (1.0 when coiled rising/hanging, relaxes to 0.42 after mid-air strike!)
+    const tgtCoil = this.isJumping ? (this.airStrokeFired ? 0.42 : 1.0) : 0.0;
+    this._procCoilW = THREE.MathUtils.damp(this._procCoilW || 0, tgtCoil, 16, dt);
+
+    if (this._procCoilW > 0.02) {
+      const cw = this._procCoilW;
+      // Ensure BOTH knees flex sharply back in mid-air (never leave right leg straight 0°!)
+      // Mixamo local X < 0 = backward knee bend; force athletic double-knee tuck!
+      const ensureMinKneeBend = (kneeBone, minRad) => {
+        const curBend = -2 * Math.atan2(kneeBone.quaternion.x, kneeBone.quaternion.w);
+        const deficit = Math.max(0, minRad - curBend);
+        if (deficit > 0.01) addLocalX(kneeBone, -deficit * cw);
+      };
+      // Symmetric pro jump coil: left knee ~78° bent, right knee ~86° bent!
+      ensureMinKneeBend(this.leftLegBone, deg(78));
+      ensureMinKneeBend(this.rightLegBone, deg(86));
+      // Slight athletic thigh forward tuck so BOTH knees lift compactly under hips
+      addLocalX(this.leftUpLegBone, -deg(22) * cw);
+      addLocalX(this.rightUpLegBone, -deg(26) * cw);
+      // Graceful badminton toe-point in mid-air
+      addLocalX(this.leftFootBone, deg(22) * cw);
+      addLocalX(this.rightFootBone, deg(24) * cw);
+      return;
+    }
+
+    if (this.isFullBodyAnim) return;
+
+    // Grounded dynamic knee flexion & alternating athletic stride synced directly to locoCycleTime!
+    const moveCycleDur = (this.actions['RunForward'] && this.actions['RunForward'].getClip().duration) || 0.80;
+    const phase = ((this.locoCycleTime || 0) / Math.max(0.2, moveCycleDur)) * Math.PI * 2;
+    const runEnv = THREE.MathUtils.smoothstep(moveMag, 0.05, 0.25);
+
+    const ensureMinKnee = (kneeBone, minRad) => {
+      const curBend = -2 * Math.atan2(kneeBone.quaternion.x, kneeBone.quaternion.w);
+      if (curBend < minRad) addLocalX(kneeBone, -(minRad - curBend));
+    };
+
+    if (runEnv > 0.02) {
+      // Dynamic alternating knee lift (always 22°..74° bent during stride — ZERO stiff straight-leg skating!)
+      const lLift = Math.max(0, Math.sin(phase));
+      const rLift = Math.max(0, Math.sin(phase + Math.PI));
+      const baseBend = deg(22 * runEnv + 16 * (1 - runEnv));
+      ensureMinKnee(this.leftLegBone, baseBend + deg(50 * lLift * runEnv));
+      ensureMinKnee(this.rightLegBone, baseBend + deg(50 * rLift * runEnv));
+
+      // Subtle alternating thigh drive synced to run direction (forward/back)
+      const fwdDrive = THREE.MathUtils.clamp(localFwd, -1, 1);
+      const swingAmp = deg(18 * runEnv * (0.45 + 0.55 * Math.abs(fwdDrive)));
+      const dirSgn = fwdDrive < -0.15 ? -1 : 1;
+      addLocalX(this.leftUpLegBone, -swingAmp * Math.sin(phase) * dirSgn);
+      addLocalX(this.rightUpLegBone, -swingAmp * Math.sin(phase + Math.PI) * dirSgn);
+
+      // Dynamic ankle flex during push-off vs lift
+      addLocalX(this.leftFootBone, deg(14 * lLift * runEnv));
+      addLocalX(this.rightFootBone, deg(14 * rLift * runEnv));
+    } else {
+      // Ready stance: soft spring-loaded athletic knees (~18° minimum bend)
+      ensureMinKnee(this.leftLegBone, deg(18));
+      ensureMinKnee(this.rightLegBone, deg(18));
+    }
+  }
+
   updateFacialExpressions(dt, speedRatio) {
     if (this.morphMeshes.length === 0) return;
     this.blinkCooldown -= dt;
@@ -925,6 +1014,7 @@ export class AthleteActor {
     this.isJumping = false;
     this.isHoldJump = false;
     this.holdHangTime = 0;
+    this._procCoilW = 0;
     this.isAirborneCoiling = false;
     this.airJumpStartTime = 0;
     this.airStrokeFired = false;
@@ -1064,9 +1154,9 @@ export class AthleteActor {
 
     if (this.isJumping) {
       let gEff = Math.abs(this.verticalVel) < 1.55 ? 9.8 : 15.8;
-      // Hold-Jump airborne hang-time assist: float coiled near apex while thumb slides onto ĐẬP / PHÔNG / BỎ NHỎ!
-      if (this.isHoldJump && this.verticalVel < 0.35 && this.verticalY > 0.36 && (this.holdHangTime || 0) < 0.65) {
-        gEff = 3.2;
+      // Hold-Jump airborne hang-time assist: float coiled near apex while thumb slides onto skill & charges power gauge!
+      if (this.isHoldJump && this.verticalVel < 0.35 && this.verticalY > 0.38 && (this.holdHangTime || 0) < 0.95) {
+        gEff = 2.6;
         this.holdHangTime = (this.holdHangTime || 0) + dt;
       }
       this.verticalVel -= gEff * dt;
@@ -1161,6 +1251,7 @@ export class AthleteActor {
       this.currentUpperAction.setEffectiveWeight(THREE.MathUtils.damp(curW, targetW, useUpperMask ? 14 : 36, dt));
     }
     this.mixer.update(dt);
+    this.applyProceduralLegMotion(dt);
     this.root.rotation.y = this._dampAngle(this.root.rotation.y, this.targetBodyRotY, 14, dt);
     const fwdSignL = this.teamSide < 0 ? 1 : -1;
     const tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);

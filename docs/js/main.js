@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=65';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=65';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=65';
-import { SoundBank } from './audio.js?v=65';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=65';
-import { AthleteActor } from './athlete.js?v=65';
-import { SocialMultiManager } from './multiplayer.js?v=65';
-import { getLang, setLang, t } from './i18n.js?v=65';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=65';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=65';
+} from './constants.js?v=66';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=66';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=66';
+import { SoundBank } from './audio.js?v=66';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=66';
+import { AthleteActor } from './athlete.js?v=66';
+import { SocialMultiManager } from './multiplayer.js?v=66';
+import { getLang, setLang, t } from './i18n.js?v=66';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=66';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=66';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=65';
-import { TutorialManager } from './tutorial.js?v=65';
+} from './gacha.js?v=66';
+import { TutorialManager } from './tutorial.js?v=66';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1789,6 +1789,10 @@ class BadmintonGame {
             return;
           }
           // HOLD-TO-JUMP FIRST: launch athlete UP into coiled JumpPrepCoil immediately while holding NHẢY!
+          // Power gauge does NOT charge yet — it only starts charging when thumb drags into ĐẬP / PHÔNG / BỎ NHỎ!
+          this.powerGauge.cancel();
+          this.touchChargeBtn = null;
+          this.touchChargeDrag = false;
           this.triggerPlayerJump(true);
           if (dragSvg && dragLine && dragDot) {
             dragLine.setAttribute('x1', jCx); dragLine.setAttribute('y1', jCy);
@@ -1809,6 +1813,7 @@ class BadmintonGame {
           if (next !== hoveredBtn) {
             skillBtns.forEach(sb => sb.classList.remove('jump-hover-target'));
             hoveredBtn = next;
+            const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
             if (hoveredBtn) {
               hoveredBtn.classList.add('jump-hover-target');
               this.vibrate(16);
@@ -1816,8 +1821,21 @@ class BadmintonGame {
                 dragHint.textContent = `⬆ ${hoveredBtn.dataset.jumpLabel || 'NHẢY ĐÁNH!'}`;
                 dragHint.style.display = 'block';
               }
-            } else if (dragHint) {
-              dragHint.style.display = 'none';
+              // START charging the live Power Gauge right when thumb drags INTO the airborne skill button!
+              const hShot = hoveredBtn.dataset.shot;
+              this.touchChargeBtn = hShot;
+              this.touchChargeDrag = true;
+              this.lastPreviewShot = this._resolveShotType(hShot, false, true);
+              if (localA && this.isRallyActive) {
+                // Start filling power bar IMMEDIATELY when thumb enters airborne skill button!
+                this.powerGauge.startCharge(hShot, localA.stamina, this.easyTouchMode, true);
+              }
+            } else {
+              if (dragHint) dragHint.style.display = 'none';
+              // Dragged back out of skill button -> cancel charge cleanly!
+              this.powerGauge.cancel();
+              this.touchChargeBtn = null;
+              this.touchChargeDrag = false;
             }
           }
         });
@@ -1829,54 +1847,52 @@ class BadmintonGame {
           clearHover();
           const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
           if (localA) localA.isHoldJump = false;
+          this.touchChargeBtn = null;
+          this.touchChargeDrag = false;
           if (chosen) {
-            // Dragged while airborne into ĐẬP / PHÔNG / BỎ NHỎ -> fire JUMP + SKILL immediately!
+            // Release over ĐẬP / PHÔNG / BỎ NHỎ -> fire JUMP + SKILL using the LIVE drag-charged power!
             const shot = chosen.dataset.shot;
             if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump(false);
             this.vibrate(22);
-            const airP = { powerRatio: 0.78, speedMultiplier: 1.08, errorMargin: 0.02, zone: 'SWEET_SPOT' };
-            this.onPlayerCircularShot(shot, false, airP, true);
+            const liveP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100);
+            this.onPlayerCircularShot(shot, false, liveP, true);
+          } else {
+            // Released without dragging onto a skill -> cancel charge & land smoothly with zero wasted shot!
+            this.powerGauge.cancel();
           }
-          // If released without dragging onto a skill, athlete lands smoothly with zero wasted shot!
         };
         btn.addEventListener('pointerup', relJump);
         btn.addEventListener('pointercancel', relJump);
         return;
       }
-      let pid = null, sx = 0, sy = 0, servedOnDown = false, firedInAir = false;
+      let pid = null, sx = 0, sy = 0, servedOnDown = false, chargeWasAirborne = false;
       btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
         pid = e.pointerId;
         sx = e.clientX; sy = e.clientY;
         servedOnDown = false;
-        firedInAir = false;
         try { btn.setPointerCapture(e.pointerId); } catch {}
         btn.classList.add('charging');
         this.dragAimBias.set(0, 0);
+        const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+        chargeWasAirborne = !!(localA && (localA.isJumping || localA.verticalY > 0.14));
         this.touchChargeBtn = btn.dataset.shot;
-        this.touchChargeDrag = false;
-        this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, false);
+        this.touchChargeDrag = chargeWasAirborne;
+        this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, false, chargeWasAirborne);
         if (this.waitingPlayerServe && !this.umpireToss) {
           servedOnDown = true;
           this.vibrate(14);
           this.onPlayerCircularShot(btn.dataset.shot, false, null);
           return;
         }
-        const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
-        if (localA && (localA.isJumping || localA.verticalY > 0.14)) {
-          firedInAir = true;
-          this.vibrate(18);
-          const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
-          this.onPlayerCircularShot(btn.dataset.shot, false, airP, true);
-          return;
-        }
-        if (this.human && this.isRallyActive) {
-          this.powerGauge.startCharge(btn.dataset.shot, this.human.stamina, this.easyTouchMode);
+        // Always charge the live Power Gauge (immediately when airborne, tap-friendly threshold when standing!)
+        if (localA && this.isRallyActive) {
+          this.powerGauge.startCharge(btn.dataset.shot, localA.stamina, this.easyTouchMode, chargeWasAirborne);
         }
       });
       btn.addEventListener('pointermove', e => {
-        if (pid !== e.pointerId || servedOnDown || firedInAir) return;
+        if (pid !== e.pointerId || servedOnDown) return;
         e.preventDefault();
         e.stopPropagation();
         const dx = e.clientX - sx;
@@ -1893,16 +1909,18 @@ class BadmintonGame {
         btn.classList.remove('charging');
         this.touchChargeBtn = null;
         this.touchChargeDrag = false;
-        if (servedOnDown || firedInAir) {
+        if (servedOnDown) {
           servedOnDown = false;
-          firedInAir = false;
           this.dragAimBias.set(0, 0);
           return;
         }
-        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
-        this.vibrate(12);
-        this.onPlayerCircularShot(btn.dataset.shot, false, pRes);
+        const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+        const stillAir = chargeWasAirborne || !!(localA && (localA.isJumping || localA.verticalY > 0.14));
+        const pRes = this.powerGauge.releaseCharge(localA ? localA.stamina : 100);
+        this.vibrate(stillAir ? 18 : 12);
+        this.onPlayerCircularShot(btn.dataset.shot, false, pRes, stillAir);
         this.dragAimBias.set(0, 0);
+        chargeWasAirborne = false;
       };
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
@@ -6281,7 +6299,7 @@ class BadmintonGame {
       if (this.shotActionTimer > 0) this.shotActionTimer = Math.max(0, this.shotActionTimer - rawDt);
       const pgWrap = document.getElementById('power-gauge-wrap');
       const actBox = document.getElementById('shot-action-box');
-      const showGauge = (this.powerGauge.isCharging && this.powerGauge.holdTime >= 0.04) || this.powerGauge.flashTimer > 0 || this.shotActionTimer > 0;
+      const showGauge = (this.powerGauge.isCharging && this.powerGauge.holdTime >= 0.02) || this.powerGauge.flashTimer > 0 || this.shotActionTimer > 0;
       if (actBox) actBox.style.display = this.shotActionTimer > 0 ? 'block' : 'none';
       if (pgWrap) {
         pgWrap.style.display = showGauge ? 'flex' : 'none';

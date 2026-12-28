@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COURT, SHUTTLE_RADIUS } from './constants.js?v=65';
-import { getLang } from './i18n.js?v=65';
+import { COURT, SHUTTLE_RADIUS } from './constants.js?v=66';
+import { getLang } from './i18n.js?v=66';
 
 // ============================================================================
 // OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER
@@ -104,12 +104,12 @@ export class ShotPowerGauge {
     this.flashTimer = 0;
     this.isTouchEasy = false;
   }
-  startCharge(shotType, stamina, isTouchEasy = false) {
+  startCharge(shotType, stamina, isTouchEasy = false, immediate = false) {
     this.isCharging = true;
-    this.holdTime = 0;
+    this.holdTime = immediate ? 0.18 : 0;
     this.isTouchEasy = !!isTouchEasy;
-    this.tapThreshold = isTouchEasy ? 0.17 : 0.12;
-    this.currentPower = isTouchEasy ? 0.42 : 0.25;
+    this.tapThreshold = immediate ? 0.0 : (isTouchEasy ? 0.17 : 0.12);
+    this.currentPower = immediate ? 0.30 : (isTouchEasy ? 0.42 : 0.25);
     this.activeShot = shotType;
     // Controllable human-paced fill (~0.45s across sweet spot instead of instant 0.2s rocket!)
     this.chargeSpeed = isTouchEasy ? (stamina < 30 ? 1.55 : 1.35) : (stamina < 30 ? 2.15 : 1.75);
