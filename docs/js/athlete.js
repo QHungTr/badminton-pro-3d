@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=61';
-import { stepShuttle } from './physics.js?v=61';
-import { createSoftBlobShadow } from './vfx.js?v=61';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=62';
+import { stepShuttle } from './physics.js?v=62';
+import { createSoftBlobShadow } from './vfx.js?v=62';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -421,15 +421,34 @@ export class AthleteActor {
     if (this.armSleeveMesh) this.armSleeveMesh.visible = !!custom.armSleeve;
     if (this.kneeBraceMesh) this.kneeBraceMesh.visible = !!custom.kneeBrace;
 
+    this.root.traverse(o => {
+      if (!o.isMesh || !o.material || !o.material.map || !o.material.map.image) return;
+      if (!o.userData.origMap) {
+        o.userData.origMap = o.material.map;
+        o.userData.origMat = o.material;
+      }
+    });
+
     const wantJersey = !!custom.jerseyHex;
     const skinPreset = CUSTOM_SKINS[custom.skinIdx || 0] || CUSTOM_SKINS[0];
     const wantSkin = (custom.skinIdx || 0) !== 0;
-    if (!wantJersey && !wantSkin) return;
+    if (!wantJersey && !wantSkin) {
+      // Restore original unmodified texture when resetting back to default jersey & skin!
+      this.root.traverse(o => {
+        if (!o.isMesh || !o.userData.origMat) return;
+        if (o.material !== o.userData.origMat) {
+          o.material = o.userData.origMat;
+          o.material.needsUpdate = true;
+        }
+      });
+      return;
+    }
     const jCol = wantJersey ? new THREE.Color(custom.jerseyHex) : null;
 
     this.root.traverse(o => {
-      if (!o.isMesh || !o.material || !o.material.map || !o.material.map.image) return;
-      const img = o.material.map.image;
+      if (!o.isMesh || !o.userData.origMap || !o.userData.origMap.image) return;
+      const origMap = o.userData.origMap;
+      const img = origMap.image;
       if (!img || !img.width || !img.height) return;
       try {
         const w = Math.min(512, img.width), h = Math.min(512, img.height);
@@ -452,14 +471,21 @@ export class AthleteActor {
             else if (mx === g) hue = ((b - r) / diff + 2) * 60;
             else hue = ((r - g) / diff + 4) * 60;
           }
-          const isSkinTone = (hue >= 10 && hue <= 38 && sat >= 0.14 && sat <= 0.48 && mx >= 0.42);
-          const isJersey = !isSkinTone && sat > 0.36 && mx > 0.22;
+          const isSkinTone = (
+            ((hue >= 0 && hue <= 44) || hue >= 342) &&
+            r >= g * 0.96 && g >= b * 0.92 &&
+            sat >= 0.08 && sat <= 0.68 &&
+            mx >= 0.14 && mx <= 0.96
+          );
+          // Exclude bright yellow gold jersey on Female_Gold (high saturation + vivid yellow-gold) while protecting shadowed brown skin!
+          const isVividGold = (hue >= 36 && hue <= 60 && sat > 0.56 && mx > 0.52 && b < 0.30);
+          const isJersey = (!isSkinTone || isVividGold) && sat > 0.38 && mx > 0.24;
           if (wantJersey && isJersey) {
             const lum = Math.min(1.25, 0.28 + mx * 0.85);
             d[i]     = Math.min(255, Math.round(jr * lum * 255));
             d[i + 1] = Math.min(255, Math.round(jg * lum * 255));
             d[i + 2] = Math.min(255, Math.round(jb * lum * 255));
-          } else if (wantSkin && isSkinTone) {
+          } else if (wantSkin && isSkinTone && !isVividGold) {
             d[i]     = Math.min(255, Math.round(d[i] * sr));
             d[i + 1] = Math.min(255, Math.round(d[i + 1] * sg));
             d[i + 2] = Math.min(255, Math.round(d[i + 2] * sb));
@@ -468,9 +494,13 @@ export class AthleteActor {
         ctx.putImageData(idata, 0, 0);
         const tex = new THREE.CanvasTexture(cv);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.flipY = o.material.map.flipY;
+        tex.flipY = origMap.flipY;
         tex.needsUpdate = true;
-        o.material = o.material.clone();
+        if (o.material === o.userData.origMat) {
+          o.material = o.userData.origMat.clone();
+        } else if (o.material && o.material.map && o.material.map !== origMap) {
+          o.material.map.dispose();
+        }
         o.material.map = tex;
         o.material.needsUpdate = true;
       } catch {}

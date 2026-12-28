@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=61" />
+  <link rel="stylesheet" href="style.css?v=62" />
   <script type="importmap">
     {
       "imports": {
@@ -226,25 +226,31 @@
     </div>
   </div>
 
-  <!-- PRO SHOP: 3 TABS (STATS 1-99 / REAL RACKETS / CUSTOM ATHLETE CREATOR) -->
+  <!-- PRO SHOP: 5 TABS (STATS 1-99 / 108 RACKETS / 104 SHOES / GACHA CRATES / 3D ATHLETE STUDIO) -->
   <div id="shop-screen" class="overlay modal-backdrop">
-    <div class="glass-card modal-box wide shop-modal-card">
-      <div class="modal-head">
-        <h2>CỬA HÀNG TRANG BỊ & TẠO VĐV</h2>
-        <span class="stat-pill gold" id="shop-coins">XU: 500</span>
-        <button class="btn-sm" data-back="menu">✕ Đóng</button>
+    <div class="glass-card modal-box wide shop-modal-card luxury-shop">
+      <div class="modal-head shop-head-bar">
+        <div class="shop-title-wrap">
+          <div class="shop-kicker">BWF OFFICIAL PRO STORE</div>
+          <h2>CỬA HÀNG BWF PRO & TẠO VĐV</h2>
+        </div>
+        <div class="shop-head-right">
+          <span class="stat-pill gold shop-coin-pill" id="shop-coins">XU: 500</span>
+          <button class="btn-sm shop-close-btn" data-back="menu">✕ Đóng</button>
+        </div>
       </div>
-      <div class="shop-tabs four-tabs">
-        <button class="shop-tab active" data-shop-tab="stats" id="tab-shop-stats">📊 CHỈ SỐ (1–99)</button>
+      <div class="shop-tabs five-tabs">
+        <button class="shop-tab active" data-shop-tab="stats" id="tab-shop-stats">📊 CHỈ SỐ</button>
         <button class="shop-tab" data-shop-tab="rackets" id="tab-shop-rackets">🏸 VỢT (108)</button>
         <button class="shop-tab" data-shop-tab="shoes" id="tab-shop-shoes">👟 GIÀY (104)</button>
+        <button class="shop-tab gacha-tab" data-shop-tab="gacha" id="tab-shop-gacha">🎲 QUAY HÒM</button>
         <button class="shop-tab" data-shop-tab="custom" id="tab-shop-custom">🎨 TẠO VĐV</button>
       </div>
 
       <!-- TAB 1: STATS 1-99 & COMBINED GEAR SUMMARY -->
       <div id="shop-pane-stats" class="shop-pane active">
         <div id="shop-equipped-summary"></div>
-        <div id="shop-stats" class="list-grid"></div>
+        <div id="shop-stats" class="list-grid shop-stats-grid"></div>
       </div>
 
       <!-- TAB 2: 108 PRO RACKETS (All real studio JPG photos!) -->
@@ -259,9 +265,28 @@
         <div id="shoes-grid" class="rackets-grid"></div>
       </div>
 
-      <!-- TAB 3: FULL CUSTOM ATHLETE CREATOR -->
+      <!-- TAB 4: GACHA CRATES (ULTRA-LOW DROP RATES FOR LEGEND & MYTHIC) -->
+      <div id="shop-pane-gacha" class="shop-pane">
+        <div id="gacha-arena" class="gacha-arena"></div>
+      </div>
+
+      <!-- TAB 5: FULL CUSTOM ATHLETE STUDIO (LIVE 3D PREVIEW LEFT + CONTROLS RIGHT) -->
       <div id="shop-pane-custom" class="shop-pane">
-        <div id="custom-athlete-form" class="custom-ath-grid"></div>
+        <div class="custom-ath-layout">
+          <div class="ca-preview-panel">
+            <div class="ca-preview-stage">
+              <canvas id="custom-preview-canvas"></canvas>
+              <div class="ca-preview-hud-top">
+                <span class="ca-preview-name" id="ca-preview-name">🇻🇳 BẠN</span>
+                <span class="ca-preview-hand" id="ca-preview-hand">👉 R</span>
+              </div>
+              <div class="ca-preview-hint" id="ca-preview-hint">↔ Kéo xoay 360°</div>
+              <button class="ca-preview-spin-btn" id="ca-preview-reset" title="Reset view">⟳</button>
+            </div>
+            <div class="ca-preview-specs" id="ca-preview-specs"></div>
+          </div>
+          <div id="custom-athlete-form" class="custom-ath-grid"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -570,6 +595,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=61"></script>
+  <script type="module" src="js/main.js?v=62"></script>
 </body>
 </html>

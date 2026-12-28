@@ -12,7 +12,7 @@
 //   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=61';
+import { t, getLang } from './i18n.js?v=62';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
@@ -975,8 +975,11 @@ export class SocialMultiManager {
     this._closeAllRTC();
     const code = genCode('RM-');
     const maxSlots = mode === '1v1' ? 2 : 4;
+    const myCustom = (this.game && typeof this.game.getLocalCustomMeta === 'function')
+      ? this.game.getLocalCustomMeta()
+      : null;
     const slots = [
-      { slot: 0, id: this.myId, name: this.myName, team: -1, isAI: false, ready: true },
+      { slot: 0, id: this.myId, name: this.myName, team: -1, isAI: false, ready: true, custom: myCustom },
       mode === '1v1'
         ? { slot: 2, id: null, name: en ? 'Waiting for player (or AI)' : 'Đang chờ bạn bè (hoặc AI)', team: 1, isAI: true, ready: false }
         : { slot: 1, id: null, name: en ? 'Co-op Partner (or AI)' : 'Đồng đội Co-op (hoặc AI)', team: -1, isAI: true, ready: false }
@@ -1028,10 +1031,13 @@ export class SocialMultiManager {
     this.incomingInvites = this.incomingInvites.filter(iv => iv.roomCode !== code);
     this._subscribeRoomRole(code, 'GUEST');
 
-    const sendJoin = () => {
+      const sendJoin = () => {
       if (this.room && this.room.code === code) return;
-      this._sendToRoomControl(code, { type: 'ROOM_JOIN', roomCode: code });
-      if (hostId) this._sendToUser(hostId, { type: 'ROOM_JOIN', roomCode: code });
+      const myCustom = (this.game && typeof this.game.getLocalCustomMeta === 'function')
+        ? this.game.getLocalCustomMeta()
+        : null;
+      this._sendToRoomControl(code, { type: 'ROOM_JOIN', roomCode: code, custom: myCustom });
+      if (hostId) this._sendToUser(hostId, { type: 'ROOM_JOIN', roomCode: code, custom: myCustom });
     };
     this._joinRetryTimers.push(setTimeout(sendJoin, 160));
     this._joinRetryTimers.push(setTimeout(sendJoin, 1100));
@@ -1386,6 +1392,7 @@ export class SocialMultiManager {
       assigned.name = fromName || ('VĐV-' + fromId.slice(3));
       assigned.isAI = false;
       assigned.ready = true;
+      if (msg.custom && typeof msg.custom === 'object') assigned.custom = msg.custom;
       this.renderUI();
       this._sendToRoomControl(this.room.code, { type: 'ROOM_SYNC', room: this.room });
       this._sendToUser(fromId, { type: 'ROOM_SYNC', room: this.room });

@@ -12,17 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=61';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=61';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=61';
-import { SoundBank } from './audio.js?v=61';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=61';
-import { AthleteActor } from './athlete.js?v=61';
-import { SocialMultiManager } from './multiplayer.js?v=61';
-import { getLang, setLang, t } from './i18n.js?v=61';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=61';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=61';
-import { TutorialManager } from './tutorial.js?v=61';
+} from './constants.js?v=62';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=62';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=62';
+import { SoundBank } from './audio.js?v=62';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=62';
+import { AthleteActor } from './athlete.js?v=62';
+import { SocialMultiManager } from './multiplayer.js?v=62';
+import { getLang, setLang, t } from './i18n.js?v=62';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=62';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=62';
+import {
+  GACHA_RATE_TABLE, GACHA_CRATES, tierRank,
+  rollCrateItem, loadGachaStats, recordGachaPulls
+} from './gacha.js?v=62';
+import { TutorialManager } from './tutorial.js?v=62';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1450,7 +1454,12 @@ class BadmintonGame {
       this.sound.play('click');
       this.tutorial.stop(true);
     };
-    $('btn-shop').onclick = () => { this.sound.play('click'); this.renderShop(); showOnly('shop-screen'); };
+    $('btn-shop').onclick = () => {
+      this.sound.play('click');
+      this.renderShop();
+      showOnly('shop-screen');
+      if (this.activeShopTab === 'custom') this.syncCustomPreview();
+    };
     $('btn-settings').onclick = () => { this.sound.play('click'); this.refreshSettingsUI(); showOnly('settings-screen'); };
     if ($('btn-menu-lang')) $('btn-menu-lang').onclick = (e) => { e.stopPropagation(); this.sound.play('click'); this.toggleLanguage(); };
     if ($('btn-toggle-lang')) $('btn-toggle-lang').onclick = () => { this.sound.play('click'); this.toggleLanguage(); };
@@ -1519,7 +1528,7 @@ class BadmintonGame {
     $('btn-next-ko').onclick = () => { this.renderKnockout(); showOnly('knockout-screen'); };
     $('btn-end-menu').onclick = () => this.showMenu();
 
-    // Pro Shop 3-tab switcher (Stats 1-99 / Real Rackets / Custom Athlete Creator)
+    // Pro Shop 5-tab switcher (Stats 1-99 / 108 Rackets / 104 Shoes / Gacha Crates / 3D Athlete Studio)
     document.querySelectorAll('[data-shop-tab]').forEach(tabBtn => {
       tabBtn.onclick = () => {
         this.sound.play('click');
@@ -1527,8 +1536,16 @@ class BadmintonGame {
         document.querySelectorAll('[data-shop-tab]').forEach(b => b.classList.toggle('active', b === tabBtn));
         document.querySelectorAll('.shop-pane').forEach(p => p.classList.remove('active'));
         const pane = document.getElementById('shop-pane-' + this.activeShopTab);
-        if (pane) pane.classList.add('active');
+        if (pane) {
+          pane.classList.add('active');
+          pane.scrollTop = 0;
+        }
         this.renderShop();
+        if (this.activeShopTab === 'custom') {
+          requestAnimationFrame(() => this.syncCustomPreview());
+        } else {
+          this.stopCustomPreview();
+        }
       };
     });
     if ($('btn-upgrade-shoes')) $('btn-upgrade-shoes').onclick = () => {
@@ -2175,6 +2192,7 @@ class BadmintonGame {
     setT('#tab-shop-stats', 'shopTabStats');
     setT('#tab-shop-rackets', 'shopTabRackets');
     setT('#tab-shop-shoes', 'shopTabShoes');
+    setT('#tab-shop-gacha', 'shopTabGacha');
     setT('#tab-shop-custom', 'shopTabCustom');
 
     // Multiplayer / Friends modal
@@ -2203,7 +2221,13 @@ class BadmintonGame {
     setH('.controls-help', 'controlsHelp');
 
     // HUD & Action Pad & BWF Speed Box
-    setT('.bwf-team.p1 .team-code', 'you');
+    const custForHud = Save.customAthlete;
+    const p1CodeEl = document.querySelector('.bwf-team.p1 .team-code');
+    if (p1CodeEl && !this.isOnlineMatch) {
+      p1CodeEl.textContent = custForHud.name
+        ? `${custForHud.flag || ''} ${custForHud.name.toUpperCase()}`.trim()
+        : `${custForHud.flag || ''} ${t('you', l)}`.trim();
+    }
     const oppLbl = document.getElementById('label-opp');
     if (oppLbl && (oppLbl.textContent === 'ĐỐI THỦ' || oppLbl.textContent === 'OPP')) oppLbl.textContent = t('opp', l);
     const shLbl = document.querySelectorAll('.micro-meter span')[1];
@@ -2443,6 +2467,7 @@ class BadmintonGame {
   showMenu() {
     this.isPaused = false;
     this.isOnlineMatch = false;
+    this.stopCustomPreview();
     if (this.tutorial && this.tutorial.active) this.tutorial.stop(false);
     this.pendingImpacts = [];
     const pb = document.getElementById('hud-ping-badge');
@@ -2691,9 +2716,14 @@ class BadmintonGame {
       items.forEach(([k, label, cls]) => {
         const lvl = Save.getStat(k);
         const cost = Save.upgradeCost(lvl);
+        const pct = Math.max(4, Math.round((lvl / 99) * 100));
         const b = document.createElement('button');
         b.className = 'btn ' + cls;
-        b.innerHTML = `${label} (${lvl}/99)<small>${lvl >= 99 ? 'MAX (99/99)' : `${en ? 'Upgrade' : 'Nâng cấp'}: ${cost} ${cUnit}`}</small>`;
+        b.innerHTML = `
+          <div class="shop-stat-top"><span>${label}</span><span>LV ${lvl}/99</span></div>
+          <div class="shop-stat-bar"><div class="shop-stat-fill" style="width:${pct}%"></div></div>
+          <div class="shop-stat-sub"><span>${lvl >= 99 ? (en ? 'MAXIMUM POWER' : 'ĐÃ ĐẠT TỐI ĐA') : (en ? 'Tap to upgrade' : 'Chạm để nâng cấp')}</span><b>${lvl >= 99 ? 'MAX' : `${cost} ${cUnit}`}</b></div>
+        `;
         b.onclick = () => {
           if (lvl >= 99) return;
           if (Save.coins >= cost) {
@@ -2764,68 +2794,6 @@ class BadmintonGame {
           this._rktQuery = qInp.value;
           const pos = qInp.selectionStart;
           this.renderShopRacketGrid(owned, eqIdx, en, cUnit);
-
-    // TAB 3: 104 PRO BADMINTON SHOES WITH REAL STUDIO PHOTOS & PRICE-SCALED SPEED + STAMINA
-    if (!this._shoeFilter) this._shoeFilter = 'ALL';
-    if (!this._shoeBrand) this._shoeBrand = 'ALL';
-    if (!this._shoeSort) this._shoeSort = 'TIER';
-    if (this._shoeQuery == null) this._shoeQuery = '';
-
-    const sToolbar = document.getElementById('shoes-toolbar');
-    const ownedSh = new Set(Save.ownedShoes);
-    const eqShIdx = Save.shoeTier;
-    if (sToolbar) {
-      const counts = { ALL: SHOE_TIERS.length, OWNED: ownedSh.size };
-      SHOE_TIER_ORDER.forEach(tr => { counts[tr] = 0; });
-      SHOE_TIERS.forEach(sk => { counts[sk.tier] = (counts[sk.tier] || 0) + 1; });
-      const brands = ['ALL', ...new Set(SHOE_TIERS.map(r => r.brand))];
-      sToolbar.innerHTML = `
-        <div class="rkt-filter-row">
-          <button class="rkt-chip ${this._shoeFilter === 'ALL' ? 'active' : ''}" data-shoe-tier="ALL">${en ? 'ALL' : 'TẤT CẢ'} (${counts.ALL})</button>
-          <button class="rkt-chip ${this._shoeFilter === 'OWNED' ? 'active' : ''}" data-shoe-tier="OWNED">${en ? 'OWNED' : 'ĐÃ CÓ'} (${counts.OWNED})</button>
-          ${SHOE_TIER_ORDER.map(tr => {
-            const mt = SHOE_TIER_META[tr];
-            const act = this._shoeFilter === tr ? 'active' : '';
-            return `<button class="rkt-chip ${act}" data-shoe-tier="${tr}" style="--tc:${mt.color};">${en ? mt.label : mt.labelVi} (${counts[tr]})</button>`;
-          }).join('')}
-        </div>
-        <div class="rkt-search-row">
-          <input type="text" id="shoe-search-inp" class="mp-input" value="${this._shoeQuery.replace(/"/g, '&quot;')}" placeholder="${en ? 'Search shoe (65Z, Aerus, Blade, Claw...)' : 'Tìm tên giày (65Z, Aerus, Blade, Claw...)'}" />
-          <select id="shoe-brand-sel" class="mp-input short">
-            ${brands.map(br => `<option value="${br}" ${this._shoeBrand === br ? 'selected' : ''}>${br === 'ALL' ? (en ? 'All Brands' : 'Tất cả hãng') : br}</option>`).join('')}
-          </select>
-          <select id="shoe-sort-sel" class="mp-input short">
-            <option value="TIER" ${this._shoeSort === 'TIER' ? 'selected' : ''}>${en ? 'Sort: Tier' : 'Xếp: Hạng'}</option>
-            <option value="SPD_DESC" ${this._shoeSort === 'SPD_DESC' ? 'selected' : ''}>${en ? 'Speed ↓' : 'Tốc độ ↓'}</option>
-            <option value="STAM_DESC" ${this._shoeSort === 'STAM_DESC' ? 'selected' : ''}>${en ? 'Stamina ↓' : 'Thể lực ↓'}</option>
-            <option value="PRICE_ASC" ${this._shoeSort === 'PRICE_ASC' ? 'selected' : ''}>${en ? 'Price ↑' : 'Giá ↑'}</option>
-            <option value="PRICE_DESC" ${this._shoeSort === 'PRICE_DESC' ? 'selected' : ''}>${en ? 'Price ↓' : 'Giá ↓'}</option>
-          </select>
-        </div>
-      `;
-      sToolbar.querySelectorAll('[data-shoe-tier]').forEach(btn => {
-        btn.onclick = () => {
-          this._shoeFilter = btn.dataset.shoeTier;
-          this.sound.play('click');
-          this.renderShop();
-        };
-      });
-      const bSel = document.getElementById('shoe-brand-sel');
-      if (bSel) bSel.onchange = () => { this._shoeBrand = bSel.value; this.renderShop(); };
-      const sSel = document.getElementById('shoe-sort-sel');
-      if (sSel) sSel.onchange = () => { this._shoeSort = sSel.value; this.renderShop(); };
-      const qInp = document.getElementById('shoe-search-inp');
-      if (qInp) {
-        qInp.oninput = () => {
-          this._shoeQuery = qInp.value;
-          const pos = qInp.selectionStart;
-          this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
-          const cur = document.getElementById('shoe-search-inp');
-          if (cur) { cur.focus(); try { cur.setSelectionRange(pos, pos); } catch {} }
-        };
-      }
-    }
-    this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
           const cur = document.getElementById('rkt-search-inp');
           if (cur) { cur.focus(); try { cur.setSelectionRange(pos, pos); } catch {} }
         };
@@ -2895,13 +2863,17 @@ class BadmintonGame {
     }
     this.renderShopShoeGrid(ownedSh, eqShIdx, en, cUnit);
 
-    // TAB 3: FULL CUSTOM ATHLETE CREATOR (Name, Flag, Base, Height, Build, Jersey, Skin, Headband, 5 3D Accessories!)
+    // TAB 4: GACHA CRATE SPIN ARENA
+    this.renderGachaArena(en, cUnit);
+
+    // TAB 5: FULL CUSTOM ATHLETE STUDIO (LIVE 3D PREVIEW LEFT + CONTROLS RIGHT!)
     const cForm = document.getElementById('custom-athlete-form');
     if (cForm) {
       const c = Save.customAthlete;
       const updateCustom = (patch, rebuildDemo = true) => {
         Save.setCustomAthlete(patch);
         this.sound.play('click');
+        this.syncCustomPreview();
         if (rebuildDemo && this.isMenuDemo) this.startMenuExhibition();
         this.renderShop();
       };
@@ -2985,22 +2957,447 @@ class BadmintonGame {
         updateCustom({ [key]: !cur }, true);
       });
       const hSl = cForm.querySelector('#ca-height'), hVl = cForm.querySelector('#ca-height-val');
-      hSl.oninput = () => { hVl.textContent = `${hSl.value}cm`; };
+      hSl.oninput = () => {
+        hVl.textContent = `${hSl.value}cm`;
+        Save.setCustomAthlete({ heightCm: +hSl.value });
+        this.syncCustomPreview();
+      };
       hSl.onchange = () => updateCustom({ heightCm: +hSl.value }, true);
       const bSl = cForm.querySelector('#ca-build'), bVl = cForm.querySelector('#ca-build-val');
-      bSl.oninput = () => { bVl.textContent = `${bSl.value}%`; };
+      bSl.oninput = () => {
+        bVl.textContent = `${bSl.value}%`;
+        Save.setCustomAthlete({ build: (+bSl.value) / 100 });
+        this.syncCustomPreview();
+      };
       bSl.onchange = () => updateCustom({ build: (+bSl.value) / 100 }, true);
       cForm.querySelector('#ca-apply-btn').onclick = () => {
         const val = cForm.querySelector('#ca-name-inp').value.trim().slice(0, 14);
         Save.setCustomAthlete({ name: val });
+        this.syncCustomPreview();
         this.sound.play('win');
         if (this.isMenuDemo) this.startMenuExhibition();
-        this.showToast(en ? '✓ Custom Athlete applied to 3D court!' : '✓ Đã áp dụng nhân vật tùy chỉnh lên sân 3D!');
+        this.showToast(en ? '✓ Custom Athlete applied to ALL modes!' : '✓ Đã áp dụng VĐV tùy chỉnh cho TẤT CẢ chế độ!');
       };
+    }
+    if (this.activeShopTab === 'custom') this.syncCustomPreview();
+  }
+
+  getLocalCustomMeta() {
+    const c = Save.customAthlete;
+    return {
+      name: (c.name || '').slice(0, 14),
+      flag: c.flag || '🇻🇳',
+      baseIdx: (c.baseIdx ?? Save.athleteIdx) % 4,
+      dominantHand: c.dominantHand === 'L' ? 'L' : 'R',
+      heightCm: c.heightCm || 178,
+      build: c.build || 1.0,
+      jerseyHex: c.jerseyHex || null,
+      skinIdx: c.skinIdx || 0,
+      headband: c.headband !== false,
+      headbandHex: c.headbandHex || '#d92626',
+      glasses: !!c.glasses,
+      wristbands: !!c.wristbands,
+      armSleeve: !!c.armSleeve,
+      kneeBrace: !!c.kneeBrace,
+      racketTier: Save.racketTier
+    };
+  }
+
+  renderGachaArena(en, cUnit) {
+    const el = document.getElementById('gacha-arena');
+    if (!el) return;
+    if (this._gachaSpinning) return; // Don't clobber active roulette animation!
+    const stats = loadGachaStats();
+    const lastHtml = stats.lastResults.slice(0, 8).map(r =>
+      `<span class="gacha-hist-chip" style="--rc:${r.color};">${r.kind === 'shoe' ? '👟' : '🏸'} ${r.name.split(' ').slice(-2).join(' ')}</span>`
+    ).join('');
+
+    el.innerHTML = `
+      <div class="gacha-hero-strip">
+        <div style="text-align:left;">
+          <b style="color:#ffd65a;font-size:13px;letter-spacing:0.4px;">🎲 ${en ? 'BWF MYSTERY CRATES • ULTRA-RARE DROPS' : 'QUAY HÒM BWF • TỈ LỆ RƠI ĐỒ HIẾM CỰC THẤP'}</b>
+          <div style="font-size:10.5px;color:#b8d0e8;margin-top:2px;">${en ? 'Duplicates automatically convert to Coins! Legend 0.80% • Mythic 0.10% (1/1,000).' : 'Trùng món tự hoàn Xu theo độ hiếm! Huyền thoại 0.80% • Tối thượng 0.10% (1/1.000).'}</div>
+        </div>
+        <div class="gacha-hero-stats">
+          <span>${en ? 'Pulls' : 'Đã quay'}: <b>${stats.totalPulls}</b></span>
+          <span>Limited: <b style="color:#c084fc;">${stats.limitedPulled}</b></span>
+          <span>Legend: <b>${stats.legendPulled}</b></span>
+          <span class="myth">Mythic: <b>${stats.mythicPulled}</b></span>
+        </div>
+      </div>
+
+      <div class="gacha-crate-grid">
+        ${GACHA_CRATES.map(cr => `
+          <div class="gacha-crate-card" style="background:${cr.gradient};--crate-accent:${cr.accent};">
+            <div class="gacha-crate-icon">${cr.icon}</div>
+            <div class="gacha-crate-name">${en ? cr.nameEn : cr.nameVi}</div>
+            <div class="gacha-crate-desc">${en ? cr.descEn : cr.descVi}</div>
+            <div class="gacha-btn-row">
+              <button class="gacha-spin-btn" data-gacha-crate="${cr.id}" data-gacha-cnt="1">
+                <span>${en ? 'SPIN 1x' : 'QUAY 1x'}</span>
+                <small>${cr.cost1.toLocaleString()} ${cUnit}</small>
+              </button>
+              <button class="gacha-spin-btn ten" data-gacha-crate="${cr.id}" data-gacha-cnt="10">
+                <span>${en ? 'SPIN 10x (-10%)' : 'QUAY 10x (-10%)'}</span>
+                <small>${cr.cost10.toLocaleString()} ${cUnit}</small>
+              </button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div id="gacha-stage-box" class="gacha-stage-box" style="display:${this._lastGachaMarkup ? 'block' : 'none'};">${this._lastGachaMarkup || ''}</div>
+
+      <div class="gacha-rate-box">
+        <div class="gacha-rate-title">📊 ${en ? 'TRANSPARENT DROP RATES (TOTAL 100.00%)' : 'BẢNG TỈ LỆ RƠI CÔNG KHAI (TỔNG 100.00%)'}</div>
+        <div class="gacha-rate-bar">
+          ${GACHA_RATE_TABLE.map(r => `<div style="width:${r.pct}%;background:${r.color};min-width:${r.pct < 1 ? '3px' : '0'};" title="${r.label}: ${r.pct}%"></div>`).join('')}
+        </div>
+        <div class="gacha-rate-grid">
+          ${GACHA_RATE_TABLE.map(r => `
+            <div class="gacha-rate-pill" style="--rc:${r.color};">
+              <b>${r.pct.toFixed(r.pct < 1 ? 2 : 1)}%</b>
+              <span>${en ? r.label : r.labelVi}</span>
+            </div>
+          `).join('')}
+        </div>
+        ${lastHtml ? `<div class="gacha-history-row">${lastHtml}</div>` : ''}
+      </div>
+    `;
+
+    el.querySelectorAll('[data-gacha-crate]').forEach(btn => {
+      btn.onclick = () => this.openGachaCrate(btn.dataset.gachaCrate, +btn.dataset.gachaCnt);
+    });
+    this._bindGachaResultButtons();
+  }
+
+  _bindGachaResultButtons() {
+    const el = document.getElementById('gacha-stage-box');
+    if (!el) return;
+    el.querySelectorAll('[data-gacha-equip-kind]').forEach(btn => {
+      btn.onclick = () => {
+        const kind = btn.dataset.gachaEquipKind;
+        const idx = +btn.dataset.gachaEquipIdx;
+        if (kind === 'shoe') {
+          Save.addOwnedShoe(idx);
+          Save.shoeTier = idx;
+          this.showToast(this.lang === 'en' ? `Equipped ${SHOE_TIERS[idx].name}!` : `✓ Đã mang giày ${SHOE_TIERS[idx].name}!`);
+        } else {
+          Save.addOwnedRacket(idx);
+          Save.racketTier = idx;
+          this.syncCustomPreview();
+          if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(RACKET_TIERS[idx]);
+          this.showToast(this.lang === 'en' ? `Equipped ${RACKET_TIERS[idx].name}!` : `✓ Đã trang bị vợt ${RACKET_TIERS[idx].name}!`);
+        }
+        this.sound.play('win');
+        btn.textContent = this.lang === 'en' ? '✓ EQUIPPED' : '✓ ĐÃ TRANG BỊ';
+        btn.disabled = true;
+      };
+    });
+  }
+
+  openGachaCrate(crateId, count = 1) {
+    if (this._gachaSpinning) return;
+    const en = this.lang === 'en';
+    const cUnit = en ? 'Coins' : 'Xu';
+    const crate = GACHA_CRATES.find(c => c.id === crateId) || GACHA_CRATES[0];
+    const cost = count >= 10 ? crate.cost10 : crate.cost1;
+    if (Save.coins < cost) {
+      this.sound.play('click');
+      this.showToast(en
+        ? `Need ${cost.toLocaleString()} Coins (you have ${Save.coins.toLocaleString()})`
+        : `Cần ${cost.toLocaleString()} Xu (bạn đang có ${Save.coins.toLocaleString()} Xu)`);
+      return;
+    }
+
+    Save.coins -= cost;
+    const ownedRkts = new Set(Save.ownedRackets);
+    const ownedShs = new Set(Save.ownedShoes);
+    const pulls = [];
+    let totalRefund = 0;
+    for (let i = 0; i < count; i++) {
+      const p = rollCrateItem(crateId);
+      const isDup = p.kind === 'shoe' ? ownedShs.has(p.idx) : ownedRkts.has(p.idx);
+      p.isDup = isDup;
+      if (isDup) {
+        totalRefund += p.refund;
+      } else {
+        if (p.kind === 'shoe') { ownedShs.add(p.idx); Save.addOwnedShoe(p.idx); }
+        else { ownedRkts.add(p.idx); Save.addOwnedRacket(p.idx); }
+      }
+      pulls.push(p);
+    }
+    if (totalRefund > 0) Save.coins += totalRefund;
+    recordGachaPulls(pulls);
+
+    const coinEl = document.getElementById('shop-coins');
+    if (coinEl) coinEl.textContent = `${en ? 'COINS' : 'XU'}: ${Save.coins.toLocaleString()}`;
+
+    const stage = document.getElementById('gacha-stage-box');
+    if (!stage) return;
+    stage.style.display = 'block';
+
+    if (count === 1) {
+      const win = pulls[0];
+      const decoys = [];
+      for (let i = 0; i < 34; i++) decoys.push(i === 28 ? win : rollCrateItem(crateId));
+      this._gachaSpinning = true;
+      stage.innerHTML = `
+        <div class="gacha-reel-viewport">
+          <div class="gacha-reel-needle"></div>
+          <div class="gacha-reel-strip" id="gacha-reel-strip">
+            ${decoys.map(d => `
+              <div class="gacha-reel-item" style="--rc:${d.color};">
+                <img src="${d.imgSrc}" alt="" decoding="async" />
+                <span>${d.item.name}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div id="gacha-win-slot"></div>
+      `;
+      const strip = document.getElementById('gacha-reel-strip');
+      const vp = stage.querySelector('.gacha-reel-viewport');
+      const cardStep = 114; // 106px width + 8px gap
+      const vpW = (vp && vp.clientWidth) ? vp.clientWidth : 520;
+      const targetX = -(28 * cardStep + 53 + 10 - vpW / 2 + (Math.random() - 0.5) * 44);
+      const startTime = performance.now();
+      const dur = 1800;
+      let lastTickIdx = -1;
+      let finished = false;
+      const finishSpin = () => {
+        if (finished) return;
+        finished = true;
+        if (strip) strip.style.transform = `translate3d(${targetX}px, 0, 0)`;
+        this._gachaSpinning = false;
+        if (tierRank(win.tier) >= 3) this.sound.play('win');
+        const dupLine = win.isDup
+          ? (en ? `Duplicate → Refunded +${win.refund.toLocaleString()} Coins` : `Trùng món → Hoàn +${win.refund.toLocaleString()} Xu`)
+          : (en ? '✨ NEW ITEM ADDED TO LOCKER!' : '✨ MÓN MỚI! ĐÃ THÊM VÀO TỦ ĐỒ');
+        const resultHtml = `
+          <div class="gacha-result-banner" style="--rc:${win.color};--rg:${win.color}44;">
+            <div class="gacha-res-left">
+              <img src="${win.imgSrc}" alt="${win.item.name}" />
+              <div class="gacha-res-info">
+                <span class="tier-tag">${win.kind === 'shoe' ? '👟' : '🏸'} ${en ? win.label : win.labelVi}</span>
+                <h4>${win.item.name}</h4>
+                <p>${dupLine}</p>
+              </div>
+            </div>
+            <button class="btn primary small-btn" data-gacha-equip-kind="${win.kind}" data-gacha-equip-idx="${win.idx}">
+              ${en ? 'EQUIP NOW' : 'TRANG BỊ NGAY'}
+            </button>
+          </div>
+        `;
+        const vpEl = stage.querySelector('.gacha-reel-viewport');
+        this._lastGachaMarkup = (vpEl ? vpEl.outerHTML : '') + resultHtml;
+        this.renderGachaArena(en, cUnit);
+      };
+      const animTick = (now) => {
+        if (finished) return;
+        const u = Math.min(1, (now - startTime) / dur);
+        const ease = 1 - Math.pow(1 - u, 4);
+        const curX = targetX * ease;
+        if (strip) strip.style.transform = `translate3d(${curX}px, 0, 0)`;
+        const centerIdx = Math.floor((-curX + vpW / 2) / cardStep);
+        if (centerIdx !== lastTickIdx && u < 0.99) {
+          lastTickIdx = centerIdx;
+          this.sound.play('click');
+        }
+        if (u < 1) requestAnimationFrame(animTick);
+        else finishSpin();
+      };
+      requestAnimationFrame(animTick);
+      setTimeout(finishSpin, dur + 250);
+    } else {
+      // 10x Multi-Pull staggered reveal grid!
+      let best = pulls[0];
+      pulls.forEach(p => { if (tierRank(p.tier) > tierRank(best.tier)) best = p; });
+      if (tierRank(best.tier) >= 2) this.sound.play('win');
+      else this.sound.play('click');
+      const newCount = pulls.filter(p => !p.isDup).length;
+      const sumHtml = `
+        <div class="gacha-result-banner" style="--rc:${best.color};--rg:${best.color}44;margin-top:0;">
+          <div class="gacha-res-left">
+            <img src="${best.imgSrc}" alt="${best.item.name}" />
+            <div class="gacha-res-info">
+              <span class="tier-tag">🏆 ${en ? 'BEST PULL' : 'MÓN XỊN NHẤT'} • ${en ? best.label : best.labelVi}</span>
+              <h4>${best.item.name}</h4>
+              <p>${en ? `${newCount} new • Refunded +${totalRefund.toLocaleString()} ${cUnit}` : `${newCount} món mới • Hoàn trùng +${totalRefund.toLocaleString()} ${cUnit}`}</p>
+            </div>
+          </div>
+          <button class="btn primary small-btn" data-gacha-equip-kind="${best.kind}" data-gacha-equip-idx="${best.idx}">
+            ${en ? 'EQUIP BEST' : 'DÙNG MÓN XỊN'}
+          </button>
+        </div>
+        <div class="gacha-multi-grid">
+          ${pulls.map((p, i) => `
+            <div class="gacha-pull-card" style="--rc:${p.color};--rg:${p.color}33;animation-delay:${i * 45}ms;">
+              <img src="${p.imgSrc}" alt="${p.item.name}" />
+              <div class="gp-tier">${p.kind === 'shoe' ? '👟' : '🏸'} ${en ? p.label : p.labelVi}</div>
+              <div class="gp-name">${p.item.name}</div>
+              <div class="gp-tag">${p.isDup ? `+${p.refund} ${cUnit}` : (en ? 'NEW!' : 'MỚI!')}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      this._lastGachaMarkup = sumHtml;
+      this.renderGachaArena(en, cUnit);
+    }
+  }
+
+  // ---- LIVE 3D CHARACTER PREVIEW STUDIO (LEFT SIDE OF TẠO VĐV) ----
+  ensureCustomPreview() {
+    const cv = document.getElementById('custom-preview-canvas');
+    if (!cv) return null;
+    if (this._cp) return this._cp;
+    const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+    camera.position.set(0, 1.32, 3.25);
+    camera.lookAt(0, 0.96, 0);
+
+    const hemi = new THREE.HemisphereLight(0xf0f6ff, 0x253859, 1.65);
+    const key = new THREE.DirectionalLight(0xfff7ea, 2.35);
+    key.position.set(1.2, 3.0, 4.2);
+    const fill = new THREE.DirectionalLight(0xdbeafe, 0.95);
+    fill.position.set(-2.5, 1.8, 3.0);
+    const rim = new THREE.DirectionalLight(0x35f5c6, 1.35);
+    rim.position.set(-2.2, 2.8, -2.8);
+    scene.add(hemi, key, fill, rim);
+
+    // Sleek studio turntable pedestal ring
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.78, 0.86, 0.08, 36),
+      new THREE.MeshStandardMaterial({ color: 0x0f1d33, roughness: 0.35, metalness: 0.55 })
+    );
+    base.position.y = -0.04;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.78, 0.018, 12, 48),
+      new THREE.MeshBasicMaterial({ color: 0x35f5c6 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.004;
+    scene.add(base, ring);
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    const cp = {
+      renderer, scene, camera, pivot, actor: null, baseIdx: -1,
+      yaw: 0.28, dragX: null, autoSpin: true, raf: 0, lastT: performance.now()
+    };
+
+    cv.addEventListener('pointerdown', (e) => {
+      cp.dragX = e.clientX;
+      cp.autoSpin = false;
+      try { cv.setPointerCapture(e.pointerId); } catch {}
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (cp.dragX == null) return;
+      cp.yaw += (e.clientX - cp.dragX) * 0.012;
+      cp.dragX = e.clientX;
+    });
+    const endDrag = () => { cp.dragX = null; };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+
+    const resetBtn = document.getElementById('ca-preview-reset');
+    if (resetBtn) {
+      resetBtn.onclick = () => { cp.yaw = 0.28; cp.autoSpin = true; this.sound.play('click'); };
+    }
+
+    this._cp = cp;
+    return cp;
+  }
+
+  syncCustomPreview() {
+    const shopEl = document.getElementById('shop-screen');
+    if (!shopEl || !shopEl.classList.contains('active') || this.activeShopTab !== 'custom') return;
+    const cp = this.ensureCustomPreview();
+    if (!cp || !this.assets || !this.assets.racket) return;
+
+    const c = Save.customAthlete;
+    const baseIdx = (c.baseIdx ?? Save.athleteIdx) % 4;
+    const pKey = ATHLETE_KEYS[baseIdx];
+    if (!this.assets[pKey]) return;
+
+    if (!cp.actor || cp.baseIdx !== baseIdx) {
+      if (cp.actor) cp.pivot.remove(cp.actor.root);
+      const demoAttrs = { moveSpeed: 4.5, smashPower: 1.0, netPrecision: 1.0, staminaRecovery: 1.0, maxStamina: 100 };
+      cp.actor = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, false, demoAttrs);
+      cp.actor.root.position.set(0, 0, 0);
+      cp.actor.root.rotation.set(0, 0, 0);
+      cp.pivot.add(cp.actor.root);
+      cp.baseIdx = baseIdx;
+      cp.actor.playUpperAnim('ReadyIdle', 0.01, 1.0);
+    }
+
+    cp.actor.applyCustomAppearance(c);
+    cp.actor.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
+
+    // Update overlay badges & specs under canvas
+    const en = this.lang === 'en';
+    const nameEl = document.getElementById('ca-preview-name');
+    const handEl = document.getElementById('ca-preview-hand');
+    const hintEl = document.getElementById('ca-preview-hint');
+    const specsEl = document.getElementById('ca-preview-specs');
+    if (nameEl) nameEl.textContent = `${c.flag || '🇻🇳'} ${(c.name || (en ? 'YOU' : 'BẠN')).toUpperCase()}`;
+    if (handEl) handEl.textContent = c.dominantHand === 'L' ? (en ? '👈 LEFT HAND' : '👈 TAY TRÁI') : (en ? '👉 RIGHT HAND' : '👉 TAY PHẢI');
+    if (hintEl) hintEl.textContent = en ? '↔ Drag to rotate 360°' : '↔ Kéo xoay 360°';
+    if (specsEl) {
+      const rkt = RACKET_TIERS[Save.racketTier] || RACKET_TIERS[0];
+      const sh = SHOE_TIERS[Save.shoeTier] || SHOE_TIERS[0];
+      specsEl.innerHTML = `
+        <span>${ATHLETE_NAMES[baseIdx]}</span> •
+        <span><b>${c.heightCm || 178}cm</b></span> •
+        <span>${en ? 'Racket' : 'Vợt'}: <b>${rkt.name.split(' ').slice(-2).join(' ')}</b></span> •
+        <span>${en ? 'Shoe' : 'Giày'}: <b>${sh.name.split(' ').slice(-2).join(' ')}</b></span>
+      `;
+    }
+
+    if (!cp.raf) {
+      cp.lastT = performance.now();
+      const tick = (now) => {
+        const sc = document.getElementById('shop-screen');
+        if (!sc || !sc.classList.contains('active') || this.activeShopTab !== 'custom') {
+          cp.raf = 0;
+          return;
+        }
+        const dt = Math.min(0.05, (now - cp.lastT) / 1000);
+        cp.lastT = now;
+        const cv = cp.renderer.domElement;
+        const w = Math.max(100, cv.clientWidth || 300);
+        const h = Math.max(100, cv.clientHeight || 300);
+        if (cv.width !== Math.round(w * cp.renderer.getPixelRatio()) || cv.height !== Math.round(h * cp.renderer.getPixelRatio())) {
+          cp.renderer.setSize(w, h, false);
+          cp.camera.aspect = w / h;
+          cp.camera.updateProjectionMatrix();
+        }
+        if (cp.autoSpin && cp.dragX == null) cp.yaw += dt * 0.42;
+        cp.pivot.rotation.y = cp.yaw;
+        if (cp.actor && cp.actor.mixer) cp.actor.mixer.update(dt * 0.65);
+        cp.renderer.render(cp.scene, cp.camera);
+        cp.raf = requestAnimationFrame(tick);
+      };
+      cp.raf = requestAnimationFrame(tick);
+    }
+  }
+
+  stopCustomPreview() {
+    if (this._cp && this._cp.raf) {
+      cancelAnimationFrame(this._cp.raf);
+      this._cp.raf = 0;
     }
   }
 
   startMatch(mode, diff, tourIdx) {
+    this.stopCustomPreview();
     this.isOnlineMatch = false;
     this.onlineIsHost = false;
     this.onlineSlot = 0;
@@ -3052,9 +3449,11 @@ class BadmintonGame {
     };
 
     this.human = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, true, Save.getAttributes());
+    this.human.modelKey = pKey;
     this.human.applyCustomAppearance(cust);
     this.human.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
     this.opp1 = new AthleteActor(this.assets[oppKey], this.assets.racket.scene, 1, false, diffStats);
+    this.opp1.modelKey = oppKey;
     this.athletes.push(this.human, this.opp1);
     this.scene.add(this.human.root, this.opp1.root);
     this.opp1.primaryOpp = this.human;
@@ -3074,9 +3473,14 @@ class BadmintonGame {
     this.touchChargeBtn = null;
     this.touchChargeDrag = false;
     if (doubles) {
-      const p2 = new AthleteActor(this.assets[ATHLETE_KEYS[(Save.athleteIdx + 2) % 4]], this.assets.racket.scene, -1, false, diffStats);
+      // Realistic player appearance in Doubles/Career/Knockout — match partner/opp modelKeys too
+      const p2Key = ATHLETE_KEYS[(Save.athleteIdx + 2) % 4];
+      const o2Key = ATHLETE_KEYS[(Save.athleteIdx + 3) % 4];
+      const p2 = new AthleteActor(this.assets[p2Key], this.assets.racket.scene, -1, false, diffStats);
+      p2.modelKey = p2Key;
       p2.isDoublesPartner = true; p2.isFrontDoubles = true; p2.primaryOpp = this.opp1;
-      const o2 = new AthleteActor(this.assets[ATHLETE_KEYS[(Save.athleteIdx + 3) % 4]], this.assets.racket.scene, 1, false, diffStats);
+      const o2 = new AthleteActor(this.assets[o2Key], this.assets.racket.scene, 1, false, diffStats);
+      o2.modelKey = o2Key;
       o2.isFrontDoubles = true; o2.primaryOpp = this.human;
       o2.partner = this.opp1; this.opp1.partner = o2;
       this.partnerActor = p2;
@@ -3507,18 +3911,61 @@ class BadmintonGame {
       this.waitingPlayerServe = false;
       this.waitingPartnerServe = false;
     }
-    // Mark human-controlled remote slots and unify movement physics across Host and Guest
+    // Mark human-controlled remote slots, unify movement physics, and apply EVERY player's Custom Athlete & Racket!
+    const myCustomLocal = this.getLocalCustomMeta();
     room.slots.forEach(s => {
+      const slotCustom = (s.slot === mySlot) ? myCustomLocal : (s.custom || null);
+      if (slotCustom && !s.isAI) {
+        const desiredKey = ATHLETE_KEYS[(slotCustom.baseIdx ?? 0) % 4];
+        const prevAct = this._getActorBySlot(s.slot);
+        if (prevAct && prevAct.modelKey !== desiredKey && this.assets[desiredKey]) {
+          const teamSide = s.slot >= 2 ? 1 : -1;
+          const replacement = new AthleteActor(this.assets[desiredKey], this.assets.racket.scene, teamSide, s.slot === 0, { ...NET_ONLINE_PLAYER_STATS });
+          replacement.modelKey = desiredKey;
+          replacement.root.position.copy(prevAct.root.position);
+          replacement.root.rotation.copy(prevAct.root.rotation);
+          replacement.baseRotY = prevAct.baseRotY;
+          replacement.targetBodyRotY = prevAct.targetBodyRotY;
+          replacement.isDoublesPartner = (s.slot === 1);
+          replacement.isFrontDoubles = (s.slot === 1 || s.slot === 3);
+          const idxInList = this.athletes.indexOf(prevAct);
+          this.scene.remove(prevAct.root);
+          if (idxInList >= 0) this.athletes[idxInList] = replacement;
+          this.scene.add(replacement.root);
+          if (s.slot === 0) this.human = replacement;
+          else if (s.slot === 1) this.partnerActor = replacement;
+          else if (s.slot === 2) this.opp1 = replacement;
+          else if (s.slot === 3) this.opp2 = replacement;
+        }
+      }
       const act = this._getActorBySlot(s.slot);
       if (act && s.id && !s.isAI) {
         act.isRemoteHuman = (s.slot !== 0);
         Object.assign(act.attrs, NET_ONLINE_PLAYER_STATS);
         act.stamina = act.attrs.maxStamina;
+        if (slotCustom) {
+          act.applyCustomAppearance(slotCustom);
+          act.applyRacketVisual(RACKET_TIERS[Math.min(RACKET_TIERS.length - 1, Math.max(0, slotCustom.racketTier ?? 0))]);
+        }
       }
     });
-    const oppNames = room.slots.filter(s => s.team > 0 && s.id).map(s => s.name);
+    if (this.opp1) this.opp1.primaryOpp = this.human;
+    if (this.partnerActor) this.partnerActor.primaryOpp = this.opp1;
+    if (this.opp2) { this.opp2.primaryOpp = this.human; this.opp2.partner = this.opp1; if (this.opp1) this.opp1.partner = this.opp2; }
+    // Ensure scoreboard displays custom names & flags cleanly for both Host and Guest!
+    const p1CodeEl = document.querySelector('.bwf-team.p1 .team-code');
+    const slot0 = room.slots.find(s => s.slot === 0);
+    if (p1CodeEl && slot0) {
+      const c0 = (mySlot === 0) ? myCustomLocal : slot0.custom;
+      const nm0 = (c0 && c0.name) ? `${c0.flag || ''} ${c0.name}`.trim() : (slot0.name || 'P1');
+      p1CodeEl.textContent = nm0.slice(0, 14).toUpperCase();
+    }
+    const oppNames = room.slots.filter(s => s.team > 0 && s.id).map(s => {
+      const cs = (s.slot === mySlot) ? myCustomLocal : s.custom;
+      return (cs && cs.name) ? `${cs.flag || ''} ${cs.name}`.trim() : s.name;
+    });
     const lblOpp = document.getElementById('label-opp');
-    if (lblOpp) lblOpp.textContent = oppNames.length ? oppNames.join('/').slice(0, 12).toUpperCase() : (room.mode === 'coop2v2' ? 'BWF AI 2v2' : 'ĐỐI THỦ');
+    if (lblOpp) lblOpp.textContent = oppNames.length ? oppNames.join('/').slice(0, 14).toUpperCase() : (room.mode === 'coop2v2' ? 'BWF AI 2v2' : 'ĐỐI THỦ');
     const tag = room.mode === 'coop2v2' ? '🤝 CO-OP 2v2 ONLINE' : (isDoubles ? '🏆 ĐÁNH ĐÔI 2v2 ONLINE' : '⚔ ĐẤU 1v1 ONLINE');
     this.showBanner(`${tag} • PHÒNG ${room.code}`, '#4ee6ff');
   }
