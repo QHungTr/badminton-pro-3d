@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
   <link rel="manifest" href="manifest.json" />
@@ -11,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=62" />
+  <link rel="stylesheet" href="style.css?v=63" />
   <script type="importmap">
     {
       "imports": {
@@ -22,6 +24,22 @@
   </script>
 </head>
 <body>
+  <!-- MOBILE LANDSCAPE ROTATE / iPHONE HOME-SCREEN GATE -->
+  <div id="orientation-gate" class="orientation-gate" aria-hidden="true">
+    <div class="og-card">
+      <div class="og-badge">BWF • MOBILE FULLSCREEN</div>
+      <div class="og-phone-anim" id="og-phone-anim" aria-hidden="true">
+        <div class="og-phone-body"><div class="og-phone-screen">🏸</div></div>
+      </div>
+      <h2 id="og-title">XOAY NGANG MÀN HÌNH ĐỂ CHƠI</h2>
+      <p id="og-sub">Badminton Pro 3D được tối ưu cho màn hình ngang toàn màn hình (Landscape). Hãy xoay điện thoại ngang ra để tiếp tục!</p>
+      <div id="og-ios-steps" class="og-ios-steps" style="display:none;">
+        <div class="og-step" id="og-step-1">1. Nhấn nút Chia sẻ (⬆) ở thanh dưới Safari</div>
+        <div class="og-step" id="og-step-2">2. Chọn "Thêm vào MH chính" (Add to Home Screen)</div>
+        <div class="og-step" id="og-step-3">3. Mở lại biểu tượng game từ Màn hình chính & xoay ngang!</div>
+      </div>
+    </div>
+  </div>
   <canvas id="game-canvas"></canvas>
 
   <!-- LOADING OVERLAY -->
@@ -464,7 +482,7 @@
       <div class="circle-btn jump" data-action="Jump">
         <span class="c-glyph">⬆</span>
         <span class="c-title">NHẢY</span>
-        <span class="c-sub">KÉO VÀO NÚT</span>
+        <span class="c-sub">GIỮ & KÉO</span>
       </div>
       <div class="circle-btn smash" data-shot="Smash" data-jump-label="NHẢY ĐẬP!">
         <span class="c-glyph">▲</span>
@@ -595,6 +613,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=62"></script>
+  <script type="module" src="js/main.js?v=63"></script>
 </body>
 </html>

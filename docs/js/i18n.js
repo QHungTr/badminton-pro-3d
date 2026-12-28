@@ -109,7 +109,7 @@ export const I18N = {
     speedLbl: 'TỐC ĐỘ:',
     replayPill: 'REPLAY • PHA ĂN ĐIỂM',
     skipReplay: 'BỎ QUA ▶',
-    btnJump: 'NHẢY', btnJumpSub: 'KÉO VÀO NÚT',
+    btnJump: 'NHẢY', btnJumpSub: 'GIỮ & KÉO',
     btnSmash: 'ĐẬP', btnSmashSub: 'ĐẬP / TẠT',
     btnClear: 'PHÔNG', btnClearSub: 'SÂU / CỨU',
     btnDrop: 'BỎ NHỎ', btnDropSub: 'LƯỚI / CỨU',
@@ -175,7 +175,14 @@ export const I18N = {
     teamYours: 'ĐỘI BẠN',
     teamOpp: 'ĐỐI THỦ',
     p2pOnline: '🟢 P2P Online (Internet + Local)',
-    p2pConnecting: '🟡 Sẵn sàng (Đang kết nối P2P...)'
+    p2pConnecting: '🟡 Sẵn sàng (Đang kết nối P2P...)',
+    rotTitle: 'XOAY NGANG MÀN HÌNH ĐỂ CHƠI',
+    rotSub: 'Badminton Pro 3D được tối ưu cho màn hình ngang toàn màn hình (Landscape). Hãy xoay điện thoại ngang ra để tiếp tục!',
+    iosTitle: 'THÊM VÀO MÀN HÌNH CHÍNH (iPHONE)',
+    iosSub: 'Trên iPhone, Safari không hỗ trợ toàn màn hình ngang chuẩn. Hãy thêm game ra Màn hình chính để trải nghiệm mượt 100% không bị che thanh địa chỉ!',
+    iosStep1: '1. Nhấn nút Chia sẻ (⬆) ở thanh dưới Safari',
+    iosStep2: '2. Chọn "Thêm vào MH chính" (Add to Home Screen)',
+    iosStep3: '3. Mở lại biểu tượng game từ Màn hình chính & xoay ngang!'
   },
   en: {
     langBtn: '🌐 EN',
@@ -283,7 +290,7 @@ export const I18N = {
     speedLbl: 'SPEED:',
     replayPill: 'REPLAY • POINT WINNER',
     skipReplay: 'SKIP ▶',
-    btnJump: 'JUMP', btnJumpSub: 'DRAG TO SKILL',
+    btnJump: 'JUMP', btnJumpSub: 'HOLD & DRAG',
     btnSmash: 'SMASH', btnSmashSub: 'SMASH / DRIVE',
     btnClear: 'CLEAR', btnClearSub: 'DEEP / SAVE',
     btnDrop: 'DROP', btnDropSub: 'NET / SAVE',
@@ -349,7 +356,14 @@ export const I18N = {
     teamYours: 'YOUR TEAM',
     teamOpp: 'OPPONENTS',
     p2pOnline: '🟢 P2P Online (Internet + Local)',
-    p2pConnecting: '🟡 Ready (Connecting P2P...)'
+    p2pConnecting: '🟡 Ready (Connecting P2P...)',
+    rotTitle: 'ROTATE TO LANDSCAPE TO PLAY',
+    rotSub: 'Badminton Pro 3D is built for full-screen landscape play. Rotate your phone sideways to continue!',
+    iosTitle: 'ADD TO HOME SCREEN (iPHONE)',
+    iosSub: 'On iPhone Safari, full-screen landscape requires launching from your Home Screen without browser bars.',
+    iosStep1: '1. Tap the Share button (⬆) at the bottom of Safari',
+    iosStep2: '2. Select "Add to Home Screen"',
+    iosStep3: '3. Launch the game from your Home Screen & rotate sideways!'
   }
 };
 

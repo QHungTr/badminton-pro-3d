@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=62';
-import { stepShuttle } from './physics.js?v=62';
-import { createSoftBlobShadow } from './vfx.js?v=62';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=63';
+import { stepShuttle } from './physics.js?v=63';
+import { createSoftBlobShadow } from './vfx.js?v=63';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -302,7 +302,8 @@ export class AthleteActor {
       const act = this.mixer.clipAction(clip);
       const isLoop = clip.name === 'ReadyIdle' || clip.name.startsWith('Run') || clip.name.startsWith('Strafe');
       act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce);
-      act.clampWhenFinished = !isLoop;
+      // Only hold final pose for Celebrate / JumpPrepCoil — SplitStep & one-shots MUST NOT freeze legs via isRunning()===true!
+      act.clampWhenFinished = (clip.name === 'Celebrate' || clip.name === 'JumpPrepCoil');
       this.actions[clip.name] = act;
 
       if (UPPER_STROKE_CLIPS.has(rawClip.name)) {
@@ -337,6 +338,8 @@ export class AthleteActor {
     this.locoLayerWeight = 1.0;
     this.locoCycleTime = 0;
     this.activeOneShotBase = null;
+    this.oneShotTimer = 0;
+    this.oneShotElapsed = 0;
     this.spineTwistY = 0;
     for (const ln of this.locoNames) {
       const a = this.actions[ln];
@@ -356,6 +359,8 @@ export class AthleteActor {
     this.verticalY = 0;
     this.verticalVel = 0;
     this.isJumping = false;
+    this.isHoldJump = false;
+    this.holdHangTime = 0;
     this.isAirborneCoiling = false;
     this.airJumpStartTime = 0;
     this.airStrokeFired = false;
@@ -529,6 +534,8 @@ export class AthleteActor {
     next.fadeIn(Math.max(0.05, fade));
     next.play();
     this.activeOneShotBase = next;
+    this.oneShotTimer = (name === 'Celebrate') ? 999 : ((next.getClip().duration || 0.45) / Math.max(0.25, timeScale));
+    this.oneShotElapsed = 0;
     this.currentAction = next;
     this.currentActionName = name;
   }
@@ -541,9 +548,6 @@ export class AthleteActor {
   }
 
   updateLocomotionBlendTree(dt, speedRatio) {
-    const targetLayer = (this.isFullBodyAnim || this.isJumping || (this.activeOneShotBase && this.activeOneShotBase.isRunning())) ? 0.0 : 1.0;
-    this.locoLayerWeight = THREE.MathUtils.damp(this.locoLayerWeight, targetLayer, 14, dt);
-
     // Project world velocity into athlete's local forward (+fwd) and left (+side) axes
     const fwdSign = this.teamSide < 0 ? 1 : -1;
     const maxS = Math.max(0.1, this.attrs.moveSpeed);
@@ -551,14 +555,32 @@ export class AthleteActor {
     const localLeft = THREE.MathUtils.clamp((this.vel.x * fwdSign) / maxS, -1.2, 1.2);
     const moveMag = Math.min(1, Math.hypot(localFwd, localLeft));
 
+    // CRITICAL FIX: Release finished one-shots (especially SplitStep!) — clampWhenFinished keeps Three.js isRunning()===true forever!
+    if (this.activeOneShotBase && !this.isFullBodyAnim) {
+      const clipName = this.activeOneShotBase.getClip().name;
+      if (clipName !== 'Celebrate') {
+        this.oneShotElapsed = (this.oneShotElapsed || 0) + dt;
+        this.oneShotTimer = Math.max(0, (this.oneShotTimer || 0) - dt);
+        const cancelSplitForRun = (clipName === 'SplitStep' && moveMag > 0.22 && this.oneShotElapsed >= 0.08);
+        if (this.oneShotTimer <= 0 || cancelSplitForRun) {
+          this.activeOneShotBase.fadeOut(0.08);
+          this.activeOneShotBase = null;
+          this.oneShotTimer = 0;
+        }
+      }
+    }
+
+    const targetLayer = (this.isFullBodyAnim || this.isJumping || this.activeOneShotBase) ? 0.0 : 1.0;
+    this.locoLayerWeight = THREE.MathUtils.damp(this.locoLayerWeight, targetLayer, 16, dt);
+
     let tIdle = 1.0, tFwd = 0, tBack = 0, tLeft = 0, tRight = 0;
-    if (moveMag > 0.06) {
+    if (moveMag > 0.05) {
       const aF = Math.max(0, localFwd);
       const aB = Math.max(0, -localFwd);
       const aL = Math.max(0, localLeft);
       const aR = Math.max(0, -localLeft);
       const sum = aF + aB + aL + aR + 1e-5;
-      const runW = THREE.MathUtils.smoothstep(moveMag, 0.06, 0.32);
+      const runW = THREE.MathUtils.smoothstep(moveMag, 0.05, 0.26);
       tIdle = 1.0 - runW;
       tFwd = (aF / sum) * runW;
       tBack = (aB / sum) * runW;
@@ -569,16 +591,19 @@ export class AthleteActor {
     const targets = { ReadyIdle: tIdle, RunForward: tFwd, RunBackward: tBack, StrafeLeft: tLeft, StrafeRight: tRight };
     // Match leg cycle speed directly to real court travel speed + phase-lock all 4 directions (ZERO skating/gliding!)
     const actualSpd = Math.hypot(this.vel.x, this.vel.z);
-    const legSpd = THREE.MathUtils.clamp(actualSpd / 2.55, 0.72, 2.30);
+    const legSpd = THREE.MathUtils.clamp(actualSpd / 2.25, 0.85, 2.55);
     const moveCycleDur = (this.actions['RunForward'] && this.actions['RunForward'].getClip().duration) || 0.80;
-    if (moveMag > 0.06) {
+    if (moveMag > 0.05) {
       this.locoCycleTime = (this.locoCycleTime + dt * legSpd) % moveCycleDur;
     }
     let bestName = 'ReadyIdle', bestW = -1;
     for (const ln of this.locoNames) {
-      this.locoWeights[ln] = THREE.MathUtils.damp(this.locoWeights[ln], targets[ln], 14, dt);
+      this.locoWeights[ln] = THREE.MathUtils.damp(this.locoWeights[ln], targets[ln], 16, dt);
       const act = this.actions[ln];
       if (!act) continue;
+      if (!act.isRunning()) act.play();
+      act.paused = false;
+      act.enabled = true;
       const effW = this.locoWeights[ln] * this.locoLayerWeight;
       act.setEffectiveWeight(effW);
       if (ln === 'ReadyIdle') {
@@ -639,6 +664,11 @@ export class AthleteActor {
       }
     } else {
       this.isFullBodyAnim = false;
+      if (this.activeOneShotBase && this.activeOneShotBase.getClip().name !== 'Celebrate') {
+        this.activeOneShotBase.fadeOut(0.06);
+        this.activeOneShotBase = null;
+        this.oneShotTimer = 0;
+      }
       act = this.upperActions[name] || this.upperActions['ReadyIdle'];
       if (act && prof) {
         const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.15, 2.25);
@@ -731,13 +761,13 @@ export class AthleteActor {
   // Higher moveSpeed (from RPG Speed stat & pro shoes!) significantly shortens recovery time!
   triggerRecoveryDelay(sPos, shotType, isBackhand = false) {
     const absZ = Math.abs(sPos.z);
-    let baseDelay = 0.08;
-    if (shotType === 'DiveRescue') baseDelay = 0.36;
-    else if (shotType === 'NetShot' || shotType === 'Lift') baseDelay = 0.24;
-    else if (shotType === 'JumpSmash') baseDelay = 0.28;
-    else if (absZ >= 4.75) baseDelay = 0.24; // deep baseline recovery plant!
-    else if (absZ <= 2.15) baseDelay = 0.18; // tight net lunge recovery!
-    if (isBackhand) baseDelay += 0.06;
+    let baseDelay = 0.06;
+    if (shotType === 'DiveRescue') baseDelay = 0.28;
+    else if (shotType === 'NetShot' || shotType === 'Lift') baseDelay = 0.17;
+    else if (shotType === 'JumpSmash') baseDelay = 0.20;
+    else if (absZ >= 4.75) baseDelay = 0.17;
+    else if (absZ <= 2.15) baseDelay = 0.13;
+    if (isBackhand) baseDelay += 0.04;
     // Scale down recovery time smoothly as Speed stat / pro shoes grow (4.0 m/s -> 1.0x, 7.2+ m/s -> 0.52x!)
     const spdFactor = THREE.MathUtils.clamp((this.attrs.moveSpeed - 4.0) / 3.2, 0, 1);
     this.recoveryLockTimer = Math.max(this.recoveryLockTimer || 0, baseDelay * THREE.MathUtils.lerp(1.0, 0.52, spdFactor));
@@ -884,6 +914,8 @@ export class AthleteActor {
     this.targetSpineTwistY = 0;
     this.spineTwistY = 0;
     this.activeOneShotBase = null;
+    this.oneShotTimer = 0;
+    this.oneShotElapsed = 0;
     this.locoLayerWeight = 1.0;
     this.swingAssistActive = false;
     this.vel.set(0, 0, 0);
@@ -891,6 +923,8 @@ export class AthleteActor {
     this.verticalY = 0;
     this.verticalVel = 0;
     this.isJumping = false;
+    this.isHoldJump = false;
+    this.holdHangTime = 0;
     this.isAirborneCoiling = false;
     this.airJumpStartTime = 0;
     this.airStrokeFired = false;
@@ -1001,8 +1035,8 @@ export class AthleteActor {
     const spdStatNorm = THREE.MathUtils.clamp((this.attrs.moveSpeed - 4.0) / 3.2, 0, 1);
     const revAccel = THREE.MathUtils.lerp(5.2, 9.8, spdStatNorm);
     const accel = inputLenSq > 0.01
-      ? (reversing ? revAccel : (isPlayerControlled ? 8.2 : this.gripFactor))
-      : (isPlayerControlled ? 11.5 : Math.max(5.0, this.gripFactor * 1.25));
+      ? (reversing ? Math.max(revAccel, isPlayerControlled ? 9.2 : revAccel) : (isPlayerControlled ? 10.6 : this.gripFactor))
+      : (isPlayerControlled ? 13.5 : Math.max(5.5, this.gripFactor * 1.3));
     const blend = Math.min(1, accel * dt);
     this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, blend);
     this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, blend);
@@ -1029,15 +1063,27 @@ export class AthleteActor {
     nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
 
     if (this.isJumping) {
-      const gEff = Math.abs(this.verticalVel) < 1.55 ? 9.8 : 15.8;
+      let gEff = Math.abs(this.verticalVel) < 1.55 ? 9.8 : 15.8;
+      // Hold-Jump airborne hang-time assist: float coiled near apex while thumb slides onto ĐẬP / PHÔNG / BỎ NHỎ!
+      if (this.isHoldJump && this.verticalVel < 0.35 && this.verticalY > 0.36 && (this.holdHangTime || 0) < 0.65) {
+        gEff = 3.2;
+        this.holdHangTime = (this.holdHangTime || 0) + dt;
+      }
       this.verticalVel -= gEff * dt;
       this.verticalY += this.verticalVel * dt;
       if (this.verticalY <= 0) {
         this.verticalY = 0;
         this.verticalVel = 0;
         this.isJumping = false;
+        this.isHoldJump = false;
+        this.holdHangTime = 0;
         this.isAirborneCoiling = false;
         this.airStrokeFired = false;
+        if (this.activeOneShotBase && this.activeOneShotBase.getClip().name === 'JumpPrepCoil') {
+          this.activeOneShotBase.fadeOut(0.08);
+          this.activeOneShotBase = null;
+          this.oneShotTimer = 0;
+        }
       }
     }
     const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);

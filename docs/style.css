@@ -1797,3 +1797,99 @@ body.is-pc .bh-indicator {
   pointer-events: none;
   z-index: 25;
 }
+
+/* MOBILE LANDSCAPE ROTATE & iPHONE HOME-SCREEN GATE */
+.orientation-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: radial-gradient(circle at 50% 25%, #122848 0%, #070e1d 65%, #040812 100%);
+  text-align: center;
+  touch-action: none;
+}
+.orientation-gate.active { display: flex; }
+.og-card {
+  width: min(400px, 92vw);
+  padding: 28px 22px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(16, 28, 52, 0.96), rgba(8, 15, 29, 0.98));
+  border: 1.5px solid rgba(53, 245, 198, 0.45);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.og-badge {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  color: #ffd65a;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 90, 0.45);
+  background: rgba(255, 214, 90, 0.12);
+}
+.og-phone-anim {
+  width: 82px;
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.og-phone-body {
+  width: 42px;
+  height: 70px;
+  border-radius: 9px;
+  border: 3px solid #35f5c6;
+  background: #0c182c;
+  box-shadow: 0 0 22px rgba(53, 245, 198, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: ogTilt 2.2s ease-in-out infinite;
+}
+.og-phone-screen { font-size: 20px; }
+@keyframes ogTilt {
+  0%, 18% { transform: rotate(0deg); }
+  48%, 72% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+.orientation-gate.mode-ios .og-phone-body {
+  animation: none;
+  border-color: #ffd65a;
+  box-shadow: 0 0 22px rgba(255, 214, 90, 0.42);
+}
+.og-card h2 {
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.3px;
+  line-height: 1.25;
+}
+.og-card p {
+  font-size: 13px;
+  line-height: 1.48;
+  color: #bdd3ec;
+}
+.og-ios-steps {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+  text-align: left;
+}
+.og-step {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 214, 90, 0.32);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffe89a;
+}

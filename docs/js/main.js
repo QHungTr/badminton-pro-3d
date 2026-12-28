@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=62';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=62';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=62';
-import { SoundBank } from './audio.js?v=62';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=62';
-import { AthleteActor } from './athlete.js?v=62';
-import { SocialMultiManager } from './multiplayer.js?v=62';
-import { getLang, setLang, t } from './i18n.js?v=62';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=62';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=62';
+} from './constants.js?v=63';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=63';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=63';
+import { SoundBank } from './audio.js?v=63';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=63';
+import { AthleteActor } from './athlete.js?v=63';
+import { SocialMultiManager } from './multiplayer.js?v=63';
+import { getLang, setLang, t } from './i18n.js?v=63';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=63';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=63';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=62';
-import { TutorialManager } from './tutorial.js?v=62';
+} from './gacha.js?v=63';
+import { TutorialManager } from './tutorial.js?v=63';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -95,9 +95,9 @@ const Save = {
     const ntN = (this.getStat('net') - 1) / 98;
     const stN = (this.getStat('stamina') - 1) / 98;
     return {
-      // Realistic Speed curve: Starter Lv1/basic shoes = 4.05 m/s (gets caught out of position by Clear->Drop or Drop->Clear!),
-      // high Speed stat + pro/mythic shoes = ~7.4–8.1 m/s (explosive BWF court coverage!)
-      moveSpeed: 4.05 + spN * 2.15 + (st.speedBonus || 0) + (rt.speedBonus || 0),
+      // Snappier athletic court pace: Starter Lv1/basic shoes = 4.90 m/s (+21% over old 4.05 m/s),
+      // scaling cleanly to ~8.5 m/s with Lv99 Speed stat + Mythic shoes!
+      moveSpeed: 4.90 + spN * 2.10 + (st.speedBonus || 0) + (rt.speedBonus || 0),
       smashPower: 0.98 + smN * 0.44 + (rt.powerBonus || 0),
       netPrecision: 0.98 + ntN * 0.52 + (rt.precBonus || 0),
       staminaRecovery: 1.0 + (st.stamRecBonus || 0) + stN * 0.35 + (rt.stamRecBonus || 0),
@@ -304,6 +304,7 @@ class BadmintonGame {
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
+    this.updateOrientationGate(w, h);
 
     // Adaptive base FOV (50 deg standard on 16:9, wider on portrait phones so sidelines never clip!)
     if (this.viewAspect < 1.35) {
@@ -493,6 +494,59 @@ class BadmintonGame {
     document.addEventListener('fullscreenchange', () => { this.syncFullscreenUI(); onResize(); });
     document.addEventListener('webkitfullscreenchange', () => { this.syncFullscreenUI(); onResize(); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+    this.updateOrientationGate();
+  }
+
+  // MOBILE LANDSCAPE ROTATE & iPHONE ADD-TO-HOME-SCREEN GATE
+  updateOrientationGate(vw = null, vh = null) {
+    const gate = document.getElementById('orientation-gate');
+    if (!gate) return;
+    const w = vw || this.getViewportSize().w;
+    const h = vh || this.getViewportSize().h;
+    const ua = navigator.userAgent || '';
+    const isIPhone = /iPhone|iPod/i.test(ua);
+    const isAndroidPhone = /Android/i.test(ua) && /Mobile/i.test(ua);
+    const isPhoneSize = Math.min(w, h) <= 560 && (this.isTouchDevice || (navigator.maxTouchPoints || 0) > 0);
+    const isStandalone = window.navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    const isPortrait = h > w;
+
+    const l = this.lang || getLang();
+    const titleEl = document.getElementById('og-title');
+    const subEl = document.getElementById('og-sub');
+    const stepsEl = document.getElementById('og-ios-steps');
+    const s1 = document.getElementById('og-step-1');
+    const s2 = document.getElementById('og-step-2');
+    const s3 = document.getElementById('og-step-3');
+
+    if (isIPhone && !isStandalone) {
+      this._orientationBlocked = true;
+      gate.classList.add('active', 'mode-ios');
+      gate.classList.remove('mode-rotate');
+      gate.setAttribute('aria-hidden', 'false');
+      if (titleEl) titleEl.textContent = t('iosTitle', l);
+      if (subEl) subEl.textContent = t('iosSub', l);
+      if (stepsEl) stepsEl.style.display = 'flex';
+      if (s1) s1.textContent = t('iosStep1', l);
+      if (s2) s2.textContent = t('iosStep2', l);
+      if (s3) s3.textContent = t('iosStep3', l);
+      return;
+    }
+
+    if ((isIPhone || isAndroidPhone || isPhoneSize) && isPortrait) {
+      this._orientationBlocked = true;
+      gate.classList.add('active', 'mode-rotate');
+      gate.classList.remove('mode-ios');
+      gate.setAttribute('aria-hidden', 'false');
+      if (titleEl) titleEl.textContent = t('rotTitle', l);
+      if (subEl) subEl.textContent = t('rotSub', l);
+      if (stepsEl) stepsEl.style.display = 'none';
+      return;
+    }
+
+    this._orientationBlocked = false;
+    gate.classList.remove('active', 'mode-ios', 'mode-rotate');
+    gate.setAttribute('aria-hidden', 'true');
   }
 
   showToast(msg, ms = 2200) {
@@ -1734,6 +1788,8 @@ class BadmintonGame {
             jPid = null;
             return;
           }
+          // HOLD-TO-JUMP FIRST: launch athlete UP into coiled JumpPrepCoil immediately while holding NHẢY!
+          this.triggerPlayerJump(true);
           if (dragSvg && dragLine && dragDot) {
             dragLine.setAttribute('x1', jCx); dragLine.setAttribute('y1', jCy);
             dragLine.setAttribute('x2', e.clientX); dragLine.setAttribute('y2', e.clientY);
@@ -1771,18 +1827,17 @@ class BadmintonGame {
           btn.classList.remove('charging');
           const chosen = hoveredBtn;
           clearHover();
+          const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+          if (localA) localA.isHoldJump = false;
           if (chosen) {
-            // Dragged from NHẢY directly into ĐẬP / PHÔNG / BỎ NHỎ -> execute JUMP + SKILL immediately!
+            // Dragged while airborne into ĐẬP / PHÔNG / BỎ NHỎ -> fire JUMP + SKILL immediately!
             const shot = chosen.dataset.shot;
-            const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
-            if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump();
+            if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump(false);
             this.vibrate(22);
-            const airP = { powerRatio: 0.76, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+            const airP = { powerRatio: 0.78, speedMultiplier: 1.08, errorMargin: 0.02, zone: 'SWEET_SPOT' };
             this.onPlayerCircularShot(shot, false, airP, true);
-          } else {
-            // Simple tap on NHẢY -> leap straight into airborne coil (2-beat deception!)
-            this.triggerPlayerJump();
           }
+          // If released without dragging onto a skill, athlete lands smoothly with zero wasted shot!
         };
         btn.addEventListener('pointerup', relJump);
         btn.addEventListener('pointercancel', relJump);
@@ -2237,6 +2292,7 @@ class BadmintonGame {
     setT('#bwf-speed-lbl', 'speedLbl');
     const repPill = document.querySelector('.replay-pill');
     if (repPill) repPill.innerHTML = `<span class="rec-dot"></span> ${t('replayPill', l)}`;
+    if (this.updateOrientationGate) this.updateOrientationGate();
     setT('#btn-skip-replay', 'skipReplay');
     setT('.circle-btn.jump .c-title', 'btnJump'); setT('.circle-btn.jump .c-sub', 'btnJumpSub');
     setT('.circle-btn.smash .c-title', 'btnSmash'); setT('.circle-btn.smash .c-sub', 'btnSmashSub');
@@ -4693,23 +4749,25 @@ class BadmintonGame {
     return true;
   }
 
-  // UNIVERSAL MID-AIR JUMP (Allows jumping FIRST into an identical arched coil, then firing ANY stroke mid-air for 2-beat deception!)
-  triggerPlayerJump() {
+  // UNIVERSAL MID-AIR JUMP (Press & hold NHẢY to leap & hang coiled first, then drag into ANY stroke mid-air!)
+  triggerPlayerJump(isHold = false) {
     if (this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive || this.umpireToss || this.waitingPlayerServe) return;
     const act = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
     if (!act || act.isJumping || act.verticalY > 0.08) return;
-    if (act.stamina < 12) {
+    if (act.stamina < 10) {
       this.showTimingFeedback(this.lang === 'en' ? 'LOW STAMINA!' : 'THIẾU THỂ LỰC • KHÔNG THỂ NHẢY!', '#ff5c4d');
       return;
     }
-    act.stamina = Math.max(0, act.stamina - 12);
+    act.stamina = Math.max(0, act.stamina - 10);
     act.isJumping = true;
-    act.verticalVel = 3.95;
+    act.isHoldJump = !!isHold;
+    act.holdHangTime = 0;
+    act.verticalVel = 4.25;
     act.isAirborneCoiling = true;
     act.airJumpStartTime = performance.now();
     act.airStrokeFired = false;
     const preBH = this.shuttleInFlight && act.isShuttleBackhand(this.shuttlePos);
-    act.playStrokeAnim('JumpPrepCoil', true, 1.15, preBH ? 'backhand' : 'forehand');
+    act.playStrokeAnim('JumpPrepCoil', true, 1.18, preBH ? 'backhand' : 'forehand');
     this.sound.playSqueak(act.root.position.x, false);
     this.vibrate(14);
   }
