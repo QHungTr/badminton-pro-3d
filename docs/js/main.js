@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=71';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=71';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=71';
-import { SoundBank } from './audio.js?v=71';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=71';
-import { AthleteActor } from './athlete.js?v=71';
-import { SocialMultiManager } from './multiplayer.js?v=71';
-import { getLang, setLang, t } from './i18n.js?v=71';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=71';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=71';
+} from './constants.js?v=72';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=72';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=72';
+import { SoundBank } from './audio.js?v=72';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=72';
+import { AthleteActor } from './athlete.js?v=72';
+import { SocialMultiManager } from './multiplayer.js?v=72';
+import { getLang, setLang, t } from './i18n.js?v=72';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=72';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=72';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=71';
-import { TutorialManager } from './tutorial.js?v=71';
+} from './gacha.js?v=72';
+import { TutorialManager } from './tutorial.js?v=72';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -216,6 +216,9 @@ class BadmintonGame {
     this.replaySampleAccum = 0;
     this.replayActive = false;
     this.replayPlayIdx = 0;
+    this.replayCamIdx = 0; // 0: TV, 1: ACTION, 2: NET, 3: TOP
+    this._replayScorerTeam = -1;
+    this._replayCanSkip = true;
     this.replaySavedState = null;
     this.hawkEyeActive = false;
     this.hawkEyeTrail = [];
@@ -1583,7 +1586,8 @@ class BadmintonGame {
     if ($('btn-pause-swaphands')) $('btn-pause-swaphands').onclick = () => { this.sound.play('click'); this.toggleSwapHands(); };
     $('btn-pause-sfx').onclick = () => { $('btn-toggle-sfx').click(); };
     $('btn-pause-menu').onclick = () => { this.sound.play('click'); this.setPaused(false); if (this.tutorial.active) this.tutorial.stop(false); this.showMenu(); };
-    $('btn-skip-replay').addEventListener('click', e => { e.stopPropagation(); this.finishPointReplay(); });
+    $('btn-skip-replay').addEventListener('click', e => { e.stopPropagation(); this.requestSkipReplay(); });
+    if ($('btn-replay-cam')) $('btn-replay-cam').addEventListener('click', e => { e.stopPropagation(); this.sound.play('click'); this.cycleReplayCamera(); });
     $('btn-hud-cam').onclick = () => {
       this.camPreset = (this.camPreset + 1) % 3;
       localStorage.setItem('bp_cam', this.camPreset);
@@ -2053,7 +2057,12 @@ class BadmintonGame {
       if (this.isPaused || this.umpireToss) return;
       if (this.replayActive && (code === 'Space' || code === 'Enter')) {
         e.preventDefault();
-        this.finishPointReplay();
+        this.requestSkipReplay();
+        return;
+      }
+      if (this.replayActive && code === 'KeyC') {
+        e.preventDefault();
+        this.cycleReplayCamera();
         return;
       }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
@@ -3871,6 +3880,18 @@ class BadmintonGame {
 
   applyReliableNetEvent(eventData) {
     if (!this.isOnlineMatch || this.onlineIsHost || !eventData) return;
+    if (eventData.kind === 'REPLAY_START') {
+      if (this.pointReplayEnabled && this.replayFrames.length >= 10) {
+        this._replayScorerTeam = eventData.scorerTeam ?? -1;
+        this.replayCamIdx = eventData.camIdx ?? 0;
+        this.startPointReplay(true);
+      }
+      return;
+    }
+    if (eventData.kind === 'REPLAY_SKIP' || eventData.kind === 'REPLAY_END') {
+      if (this.replayActive) this.finishPointReplay(true);
+      return;
+    }
     if (eventData.kind === 'SET_BREAK' && eventData.stats) {
       const en = this.lang === 'en';
       this.setBreakActive = true;
@@ -4170,6 +4191,15 @@ class BadmintonGame {
 
   handleRemoteShotCommand(slot, cmd) {
     if (!this.isOnlineMatch || !this.onlineIsHost || !cmd) return;
+    // Allow Guest scorer to trigger synchronized FIFA-style Replay Skip!
+    if (cmd.kind === 'REPLAY_SKIP' && this.replayActive) {
+      const sender = this._getActorBySlot(slot);
+      if (sender && sender.teamSide === this._replayScorerTeam) {
+        this.social.sendReliableMatchEvent({ kind: 'REPLAY_SKIP' });
+        this.finishPointReplay(true);
+      }
+      return;
+    }
     const actor = this._getActorBySlot(slot);
     if (!actor || !this.isRallyActive || !this.shuttleInFlight) return;
     if (this.shuttleLastTeam === actor.teamSide) return;
@@ -5943,100 +5973,155 @@ class BadmintonGame {
       this.social.sendReliableMatchEvent({ kind: 'SCORE', sc });
       this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
     }
-    // Disable slow-mo replay during online matches so Host never freezes snapshots
-    const canReplay = this.pointReplayEnabled && !this.isOnlineMatch && !this.isMenuDemo && this.mode !== 'Training' &&
-                      !this.hawkEyeActive && this.replayFrames.length >= 16;
+    // Synchronized FIFA-style Replay in BOTH Offline & Multiplayer!
+    const canReplay = this.pointReplayEnabled && !this.isMenuDemo && this.mode !== 'Training' && this.mode !== 'Tutorial' &&
+                      !this.hawkEyeActive && this.replayFrames.length >= 14;
     if (canReplay) {
+      this._replayScorerTeam = winner;
       setTimeout(() => {
-        if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.isRallyActive) {
-          this.startPointReplay();
+        if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.isRallyActive && !this.setBreakActive) {
+          this.startPointReplay(false);
         }
-      }, this.canChallenge ? 2600 : 750);
+      }, this.canChallenge ? 2600 : 700);
     } else {
       setTimeout(() => {
-        if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo) this.prepareServe();
+        if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.setBreakActive) this.prepareServe();
       }, this.canChallenge ? 3200 : 1500);
     }
   }
 
   captureActorReplay(a) {
+    const bones = [];
+    if (a._replayBones) {
+      for (let i = 0; i < a._replayBones.length; i++) {
+        const q = a._replayBones[i].quaternion;
+        bones.push([q.x, q.y, q.z, q.w]);
+      }
+    }
     return {
       pos: a.root.position.clone(),
       rotY: a.root.rotation.y,
       rotX: a.root.rotation.x,
       rotZ: a.root.rotation.z,
-      actName: a.currentActionName || 'ReadyIdle',
-      actTime: a.currentAction ? a.currentAction.time : 0,
-      upName: a.currentUpperActionName || 'ReadyIdle',
-      upTime: a.currentUpperAction ? a.currentUpperAction.time : 0,
-      upW: a.currentUpperAction ? a.currentUpperAction.getEffectiveWeight() : 1.0,
-      racketQ: a.racketHolder ? a.racketHolder.quaternion.clone() : null
+      hipsPos: a.hipsBone ? a.hipsBone.position.clone() : null,
+      racketQ: a.racketHolder ? a.racketHolder.quaternion.clone() : null,
+      racketFlex: a.racketMesh ? a.racketMesh.rotation.x : 0,
+      bones
     };
   }
 
-  applyActorReplay(a, s0, s1, alpha, shuttleWorldPos) {
+  applyActorReplay(a, s0, s1, alpha) {
     a.root.position.lerpVectors(s0.pos, s1.pos, alpha);
-    a.root.rotation.y = THREE.MathUtils.lerp(s0.rotY, s1.rotY, alpha);
+    a.root.rotation.y = this._shortestAngleLerp(s0.rotY, s1.rotY, alpha);
     a.root.rotation.x = THREE.MathUtils.lerp(s0.rotX, s1.rotX, alpha);
     a.root.rotation.z = THREE.MathUtils.lerp(s0.rotZ, s1.rotZ, alpha);
     if (a.blobShadow) {
       a.blobShadow.position.y = -a.root.position.y + 0.008;
       a.blobShadow.scale.setScalar(THREE.MathUtils.lerp(1.0, 0.62, Math.min(1, a.root.position.y / 1.4)));
     }
-    if (a.mixer) {
-      // Stop all clips cleanly and scrub exact recorded body + upper-body swing pose!
-      for (const k in a.actions) { a.actions[k].setEffectiveWeight(0); }
-      for (const k in a.upperActions) { a.upperActions[k].setEffectiveWeight(0); }
-      const baseAct = a.actions[s0.actName] || a.actions['ReadyIdle'];
-      if (baseAct) {
-        baseAct.enabled = true;
-        baseAct.setEffectiveWeight(1.0);
-        baseAct.setEffectiveTimeScale(0);
-        baseAct.play();
-        const dur = baseAct.getClip().duration || 1;
-        baseAct.time = ((s0.actName === s1.actName ? THREE.MathUtils.lerp(s0.actTime, s1.actTime, alpha) : s0.actTime) % dur + dur) % dur;
+    if (a.hipsBone && s0.hipsPos && s1.hipsPos) {
+      a.hipsBone.position.lerpVectors(s0.hipsPos, s1.hipsPos, alpha);
+    }
+    // 1:1 EXACT skeleton bone playback (preserves jump-smash knee tuck coil, wrist snap, shoulder rotation & lunge!)
+    if (a._replayBones && s0.bones && s1.bones && s0.bones.length === a._replayBones.length && s1.bones.length === a._replayBones.length) {
+      if (!this._qRep0) { this._qRep0 = new THREE.Quaternion(); this._qRep1 = new THREE.Quaternion(); }
+      for (let i = 0; i < a._replayBones.length; i++) {
+        const b0 = s0.bones[i], b1 = s1.bones[i];
+        this._qRep0.set(b0[0], b0[1], b0[2], b0[3]);
+        this._qRep1.set(b1[0], b1[1], b1[2], b1[3]);
+        a._replayBones[i].quaternion.slerpQuaternions(this._qRep0, this._qRep1, alpha);
       }
-      if (s0.upW > 0.05) {
-        const upAct = a.upperActions[s0.upName] || a.upperActions['ReadyIdle'];
-        if (upAct) {
-          upAct.enabled = true;
-          upAct.setEffectiveWeight(THREE.MathUtils.lerp(s0.upW, s1.upW, alpha));
-          upAct.setEffectiveTimeScale(0);
-          upAct.play();
-          const udur = upAct.getClip().duration || 1;
-          upAct.time = ((s0.upName === s1.upName ? THREE.MathUtils.lerp(s0.upTime, s1.upTime, alpha) : s0.upTime) % udur + udur) % udur;
-        }
-      }
-      a.mixer.update(0);
     }
     if (a.racketHolder && s0.racketQ && s1.racketQ) {
       a.racketHolder.quaternion.slerpQuaternions(s0.racketQ, s1.racketQ, alpha);
     }
-    a.closeRightHandFingers();
-    if (shuttleWorldPos) a.updateHeadTracking(shuttleWorldPos);
+    if (a.racketMesh && typeof s0.racketFlex === 'number' && typeof s1.racketFlex === 'number') {
+      a.racketMesh.rotation.x = THREE.MathUtils.lerp(s0.racketFlex, s1.racketFlex, alpha);
+    }
   }
 
-  startPointReplay() {
-    if (this.replayActive || this.replayFrames.length < 14) {
-      this.prepareServe();
+  canSkipReplay() {
+    if (!this.isOnlineMatch) return true;
+    const myAct = this._getActorBySlot(this.onlineSlot) || this.human;
+    const myTeam = myAct ? myAct.teamSide : -1;
+    return myTeam === this._replayScorerTeam;
+  }
+
+  _updateReplayUI() {
+    const en = this.lang === 'en';
+    const camNames = ['TV', 'ACTION', 'NET', 'TOP'];
+    const camLabels = en
+      ? { TV: 'TV BROADCAST', ACTION: 'SMASH CLOSE', NET: 'NET LEVEL', TOP: 'OVERHEAD' }
+      : { TV: 'GÓC TV', ACTION: 'CẬN SMASH', NET: 'SÁT LƯỚI', TOP: 'TRÊN CAO' };
+    const camKey = camNames[(this.replayCamIdx || 0) % camNames.length];
+    const camBtn = document.getElementById('btn-replay-cam');
+    if (camBtn) camBtn.textContent = `🎥 ${camLabels[camKey]}`;
+
+    const skipBtn = document.getElementById('btn-skip-replay');
+    const canSkip = this.canSkipReplay();
+    this._replayCanSkip = canSkip;
+    if (skipBtn) {
+      skipBtn.disabled = !canSkip;
+      skipBtn.textContent = canSkip
+        ? (en ? 'SKIP ▶' : 'BỎ QUA ▶')
+        : (en ? '⏳ SCORER CONTROLS SKIP' : '⏳ CHỜ ĐỐI THỦ BỎ QUA...');
+    }
+  }
+
+  cycleReplayCamera() {
+    this.replayCamIdx = ((this.replayCamIdx || 0) + 1) % 4;
+    this._updateReplayUI();
+  }
+
+  requestSkipReplay() {
+    if (!this.replayActive) return;
+    const en = this.lang === 'en';
+    if (!this.canSkipReplay()) {
+      this.showToast(en ? 'Only the point scorer can skip replay!' : 'Chỉ người ghi điểm mới được bỏ qua replay!');
+      return;
+    }
+    if (this.isOnlineMatch) {
+      if (this.onlineIsHost) {
+        this.social.sendReliableMatchEvent({ kind: 'REPLAY_SKIP' });
+      } else if (this.social && this.social.room) {
+        this.social._sendReliable(this.social.room.hostId, `bp3d/v4/r/${this.social.room.code}/i`, {
+          type: 'NET_SHOT',
+          fromId: this.social.myId,
+          toId: this.social.room.hostId,
+          slot: this.social.mySlot,
+          seq: this.social.nextInputSeq(),
+          shotCmd: { kind: 'REPLAY_SKIP', shotId: this.social.nextShotId() }
+        });
+      }
+    }
+    this.finishPointReplay(true);
+  }
+
+  startPointReplay(fromRemote = false) {
+    if (this.replayActive || this.replayFrames.length < 12) {
+      if (!fromRemote && (!this.isOnlineMatch || this.onlineIsHost)) this.prepareServe();
       return;
     }
     this.replayActive = true;
     this._lastReplayIdx = -1;
-    // Keep HAWK-EYE button visible & clickable during replay if player still has a close-line challenge!
+    if (!fromRemote) this.replayCamIdx = 0; // Smart start on elevated TV Broadcast angle!
+    this._updateReplayUI();
     document.getElementById('btn-challenge').style.display = this.canChallenge ? 'block' : 'none';
     document.getElementById('replay-overlay').style.display = 'flex';
     this.shuttleTrail.clear();
-    // Play back up to the final ~2.5s of the winning rally (up to 76 frames @ 30Hz) at crisp 0.48x slow-mo!
-    const startIdx = Math.max(0, this.replayFrames.length - 76);
+    // Play final ~2.8s of the rally (up to 124 frames @ 45Hz) at smooth 0.45x slow-mo!
+    const startIdx = Math.max(0, this.replayFrames.length - 124);
     this.replayPlayIdx = startIdx;
     this.replaySavedState = {
       athletes: this.athletes.map(a => ({ a, pos: a.root.position.clone(), rotY: a.root.rotation.y, rotX: a.root.rotation.x, rotZ: a.root.rotation.z })),
       sPos: this.shuttlePos.clone()
     };
+    if (!fromRemote && this.isOnlineMatch && this.onlineIsHost) {
+      this.social.sendReliableMatchEvent({ kind: 'REPLAY_START', scorerTeam: this._replayScorerTeam, camIdx: this.replayCamIdx });
+    }
   }
 
-  finishPointReplay() {
+  finishPointReplay(fromSync = false) {
     if (!this.replayActive) return;
     this.replayActive = false;
     document.getElementById('replay-overlay').style.display = 'none';
@@ -6056,7 +6141,12 @@ class BadmintonGame {
       this.shuttlePos.copy(this.replaySavedState.sPos);
       this.replaySavedState = null;
     }
-    if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo) this.prepareServe();
+    if (!fromSync && this.isOnlineMatch && this.onlineIsHost) {
+      this.social.sendReliableMatchEvent({ kind: 'REPLAY_END' });
+    }
+    if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.setBreakActive) {
+      if (!this.isOnlineMatch || this.onlineIsHost) this.prepareServe();
+    }
   }
 
   finishMatch(matchWon) {
@@ -6411,12 +6501,12 @@ class BadmintonGame {
     }
 
     if (this.replayActive) {
-      // FULL ANIMATED 0.48x Broadcast Slow-Mo Point Replay (athletes run, jump-smash, swing, trail & shockwave!)
+      // 1:1 EXACT 0.45x Broadcast Slow-Mo Point Replay with 4 selectable camera angles!
       const rDt = Math.min(0.05, rawDt);
-      this.replayPlayIdx += rDt * 30 * 0.48;
+      this.replayPlayIdx += rDt * 45 * 0.45;
       const idx = Math.floor(this.replayPlayIdx);
       if (idx >= this.replayFrames.length - 1) {
-        this.finishPointReplay();
+        this.finishPointReplay(false);
       } else {
         const f0 = this.replayFrames[idx];
         const f1 = this.replayFrames[idx + 1];
@@ -6427,7 +6517,8 @@ class BadmintonGame {
         this.shadowBlob.scale.setScalar(THREE.MathUtils.lerp(0.7, 1.6, Math.min(1, this.shuttleObj.position.y / 6)));
         if (f0.actors && f1.actors) {
           for (let ai = 0; ai < Math.min(this.athletes.length, f0.actors.length, f1.actors.length); ai++) {
-            this.applyActorReplay(this.athletes[ai], f0.actors[ai], f1.actors[ai], a, this.shuttleObj.position);
+            this.applyActorReplay(this.athletes[ai], f0.actors[ai], f1.actors[ai], a);
+            if (this.athletes[ai].updateRacketSparkles) this.athletes[ai].updateRacketSparkles(rDt);
           }
         }
         // Trigger trail ribbon style, shockwave & subtle slow-mo hit SFX when crossing a recorded strike!
@@ -6445,13 +6536,42 @@ class BadmintonGame {
         this.shuttleTrail.update(this.shuttleObj.position, this.camera.position, true);
         this.landingGroup.visible = false;
         this.aimReticle.visible = false;
+
+        // 4 Broadcast Replay Camera Angles: 0=TV, 1=ACTION (Smash Close), 2=NET (Court Level), 3=TOP (Overhead)
         const sp = this.shuttleObj.position;
-        const sideX = sp.x >= 0 ? -5.1 : 5.1;
-        this._camGoal.set(sideX, 2.55, THREE.MathUtils.clamp(sp.z - 2.6, -8.2, 5.8));
-        this.camera.position.lerp(this._camGoal, 4.5 * rDt);
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 42, 4.5 * rDt);
+        const scTeam = this._replayScorerTeam || -1;
+        const scorerActor = scTeam < 0 ? this.human : this.opp1;
+        const ap = scorerActor ? scorerActor.root.position : sp;
+        let targetFov = 44;
+        let lx = sp.x * 0.45, ly = Math.max(0.75, sp.y * 0.62), lz = sp.z * 0.65;
+        const cm = (this.replayCamIdx || 0) % 4;
+        if (cm === 0) {
+          // TV Broadcast: elevated rear-3/4 behind the point scorer (unobstructed!)
+          this._camGoal.set(scTeam < 0 ? -3.4 : 3.4, 3.85, scTeam < 0 ? -9.2 : 9.2);
+          targetFov = 45;
+          lx = sp.x * 0.35; ly = 1.05; lz = sp.z * 0.45;
+        } else if (cm === 1) {
+          // ACTION Close-Up: dramatic low-angle 3/4 behind-right of winning hitter (frames jump-smash knee coil!)
+          const sideX = ap.x >= 0 ? -2.35 : 2.35;
+          this._camGoal.set(ap.x + sideX, Math.max(1.45, ap.y + 1.15), ap.z + (scTeam < 0 ? -2.75 : 2.75));
+          targetFov = 38;
+          lx = ap.x * 0.72 + sp.x * 0.28; ly = Math.max(1.0, ap.y + 0.85); lz = ap.z * 0.72 + sp.z * 0.28;
+        } else if (cm === 2) {
+          // NET Level: diagonal unobstructed court-level view clear of umpire chair & posts!
+          const nx = sp.x >= 0 ? -4.55 : 4.55;
+          this._camGoal.set(nx, 1.78, scTeam < 0 ? -2.35 : 2.35);
+          targetFov = 42;
+          lx = sp.x * 0.25; ly = Math.max(1.25, sp.y * 0.62); lz = 0.0;
+        } else {
+          // TOP Overhead: clean BWF tactical aerial angle
+          this._camGoal.set(0.0, 9.6, scTeam < 0 ? -2.2 : 2.2);
+          targetFov = 48;
+          lx = 0; ly = 0; lz = sp.z * 0.25;
+        }
+        this.camera.position.lerp(this._camGoal, 6.0 * rDt);
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 6.0 * rDt);
         this.camera.updateProjectionMatrix();
-        this.camera.lookAt(sp.x * 0.55, Math.max(0.55, sp.y * 0.68), sp.z * 0.80);
+        this.camera.lookAt(lx, ly, lz);
       }
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame(t => this.loop(t));
@@ -6840,10 +6960,10 @@ class BadmintonGame {
         this.stepShuttlePhysics(dt);
       }
 
-      // Record 30Hz ring-buffer with FULL athlete animations, swings, grips & hit events for Point-Winner Slow-Mo Replay!
-      if (this.isRallyActive && this.mode !== 'Training') {
+      // Record crisp 45Hz ring-buffer with 1:1 skeleton bone quaternions, grips & hit events for Broadcast Slow-Mo Replay!
+      if (this.isRallyActive && this.mode !== 'Training' && this.mode !== 'Tutorial') {
         this.replaySampleAccum += dt;
-        if (this.replaySampleAccum >= 0.032 || this._pendingHitReplay) {
+        if (this.replaySampleAccum >= 0.022 || this._pendingHitReplay) {
           this.replaySampleAccum = 0;
           this.replayFrames.push({
             sPos: this.shuttlePos.clone(),
@@ -6852,7 +6972,7 @@ class BadmintonGame {
             hitEvent: this._pendingHitReplay || null
           });
           this._pendingHitReplay = null;
-          if (this.replayFrames.length > 110) this.replayFrames.shift();
+          if (this.replayFrames.length > 160) this.replayFrames.shift();
         }
       }
 

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=71';
-import { stepShuttle } from './physics.js?v=71';
-import { createSoftBlobShadow } from './vfx.js?v=71';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=72';
+import { stepShuttle } from './physics.js?v=72';
+import { createSoftBlobShadow } from './vfx.js?v=72';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -114,6 +114,23 @@ export class AthleteActor {
         this.leftThumbBones.push(b);
       }
     });
+
+    // Cache key skeleton bones for 1:1 exact instant-replay quaternion capture & playback!
+    const rbOrder = [
+      'Hips', 'Spine', 'Spine1', 'Neck', 'Head',
+      'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+      'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
+      'LeftUpLeg', 'LeftLeg', 'LeftFoot',
+      'RightUpLeg', 'RightLeg', 'RightFoot'
+    ];
+    this._replayBones = [];
+    this.root.traverse(b => {
+      if (b.isBone) {
+        const idx = rbOrder.indexOf(b.name);
+        if (idx >= 0) this._replayBones[idx] = b;
+      }
+    });
+    this._replayBones = this._replayBones.filter(Boolean);
 
     this.headbandGroup = null;
     this.headbandMat = null;
