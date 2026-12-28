@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=63" />
+  <link rel="stylesheet" href="style.css?v=64" />
   <script type="importmap">
     {
       "imports": {
@@ -565,37 +565,46 @@
     </div>
   </div>
 
-  <!-- PAUSE OVERLAY (Mobile ❚❚ button & PC ESC key!) -->
+  <!-- PAUSE OVERLAY (Compact essential layout — fits 100% on mobile landscape without scrolling!) -->
   <div id="pause-screen" class="overlay modal-backdrop">
-    <div class="glass-card modal-box center-box">
-      <div class="bwf-badge">MATCH PAUSED • ESC ĐỂ TIẾP TỤC</div>
-      <h1 class="brand-title compact">TẠM DỪNG</h1>
+    <div class="glass-card modal-box center-box pause-card">
+      <div class="pause-head-row">
+        <h1 class="brand-title compact">TẠM DỪNG</h1>
+        <span class="bwf-badge pause-badge-mini">ESC</span>
+      </div>
       <div class="pause-actions">
-        <button class="btn primary full-span" id="btn-pause-resume">▶ TIẾP TỤC TRẬN ĐẤU (ESC)</button>
+        <button class="btn primary full-span pause-main-btn" id="btn-pause-resume">▶ TIẾP TỤC TRẬN ĐẤU (ESC)</button>
         <button class="btn blue" id="btn-pause-restart">CHƠI LẠI TRẬN NÀY</button>
         <button class="btn gold-btn" id="btn-pause-shuttle">🔄 ĐỔI CẦU MỚI (100%)</button>
-        <button class="btn dark" id="btn-pause-cam">ĐỔI GÓC CAMERA</button>
-        <button class="btn dark" id="btn-pause-replay">REPLAY: BẬT</button>
-        <button class="btn dark" id="btn-pause-assist">MOVE ASSIST</button>
-        <button class="btn dark" id="btn-pause-ctrlmode">ĐIỀU KHIỂN: DỄ</button>
-        <button class="btn dark" id="btn-pause-swaphands">TAY: PHẢI</button>
         <button class="btn dark" id="btn-pause-sfx">ÂM THANH</button>
-        <button class="btn blue" id="btn-pause-lang">🌐 NGÔN NGỮ: VI</button>
-        <button class="btn gold-btn" id="btn-pause-tutorial">🎓 HƯỚNG DẪN</button>
-        <div class="pause-slider-card full-span">
-          <label class="mixer-row joy-size-row">
-            <span class="joy-size-lbl">Kích cỡ Joystick</span>
-            <input type="range" id="joy-size-pause" min="70" max="150" step="5" value="100" />
-            <b id="joy-size-pause-val">100%</b>
-          </label>
-          <label class="mixer-row joy-size-row" style="margin-top:8px;">
-            <span class="btn-size-lbl">Kích cỡ nút đánh</span>
-            <input type="range" id="btn-size-pause" min="80" max="135" step="5" value="100" />
-            <b id="btn-size-pause-val">100%</b>
-          </label>
-        </div>
-        <button class="btn red full-span" id="btn-pause-menu">VỀ MENU CHÍNH</button>
+        <button class="btn dark" id="btn-pause-cam">ĐỔI GÓC CAMERA</button>
+        <button class="btn red full-span pause-exit-btn" id="btn-pause-menu">VỀ MENU CHÍNH</button>
       </div>
+      <details class="pause-more">
+        <summary>⚙️ Tuỳ chỉnh nhanh (Joystick, Nút, Replay, Ngôn ngữ...)</summary>
+        <div class="pause-more-body">
+          <div class="pause-more-grid">
+            <button class="btn dark" id="btn-pause-replay">REPLAY: BẬT</button>
+            <button class="btn dark" id="btn-pause-assist">MOVE ASSIST</button>
+            <button class="btn dark" id="btn-pause-ctrlmode">ĐIỀU KHIỂN: DỄ</button>
+            <button class="btn dark" id="btn-pause-swaphands">TAY: PHẢI</button>
+            <button class="btn blue" id="btn-pause-lang">🌐 NGÔN NGỮ: VI</button>
+            <button class="btn gold-btn" id="btn-pause-tutorial">🎓 HƯỚNG DẪN</button>
+          </div>
+          <div class="pause-slider-card">
+            <label class="mixer-row joy-size-row">
+              <span class="joy-size-lbl">Kích cỡ Joystick</span>
+              <input type="range" id="joy-size-pause" min="70" max="150" step="5" value="100" />
+              <b id="joy-size-pause-val">100%</b>
+            </label>
+            <label class="mixer-row joy-size-row" style="margin-top:8px;">
+              <span class="btn-size-lbl">Kích cỡ nút đánh</span>
+              <input type="range" id="btn-size-pause" min="80" max="135" step="5" value="100" />
+              <b id="btn-size-pause-val">100%</b>
+            </label>
+          </div>
+        </div>
+      </details>
     </div>
   </div>
 
@@ -613,6 +622,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=63"></script>
+  <script type="module" src="js/main.js?v=64"></script>
 </body>
 </html>

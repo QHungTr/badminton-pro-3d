@@ -9,8 +9,8 @@
 //   MYTHIC  (Tối thượng)       :  0.10%  (1 / 1,000!)
 // ============================================================================
 
-import { RACKET_TIERS, RACKET_TIER_META, getRacketPreviewSrc } from './rackets.js?v=63';
-import { SHOE_TIERS, SHOE_TIER_META, getShoePreviewSrc } from './shoes.js?v=63';
+import { RACKET_TIERS, RACKET_TIER_META, getRacketPreviewSrc } from './rackets.js?v=64';
+import { SHOE_TIERS, SHOE_TIER_META, getShoePreviewSrc } from './shoes.js?v=64';
 
 export const GACHA_RATE_TABLE = [
   { key: 'GAME',    alt: 'BASIC',   pct: 55.00, color: '#94a3b8', label: 'PLAY / BASIC', labelVi: 'PLAY / CƠ BẢN', refund: 60 },
