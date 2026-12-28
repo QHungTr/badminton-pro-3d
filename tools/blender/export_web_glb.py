@@ -205,41 +205,26 @@ def export_animated_athlete(model_fbx, glb_name):
     main_arm.animation_data_create()
     bpy.context.scene.render.fps = bba.FPS
 
+    # Clean, overshoot-free multi-stage biomechanical badminton clips (exact wrist pronation/supination,
+    # seamless ReadyIdle entry/exit, zero YouTube-angle shoulder distortion, exact racket-face orientation!)
     biomech_clips = {
-        "ReadyIdle":        [(0, bba.POSE_READY), (15, bba.POSE_READY_BOB), (30, bba.POSE_READY)],
+        "ReadyIdle":        [(0, bba.POSE_READY), (20, bba.POSE_READY_BOB), (40, bba.POSE_READY)],
         "SplitStep":        [(0, bba.POSE_READY), (5, bba.POSE_SPLIT_STEP), (13, bba.POSE_READY)],
-        "ForehandOverhead": [(0, bba.POSE_READY), (7, bba.POSE_FH_PREP), (13, bba.POSE_FH_IMPACT), (20, bba.POSE_FH_FOLLOW), (29, bba.POSE_READY)],
-        "JumpSmash":        [(0, bba.POSE_READY), (6, bba.POSE_JS_CROUCH), (13, bba.POSE_JS_APEX_PREP), (17, bba.POSE_JS_APEX_STRIKE), (24, bba.POSE_JS_LAND), (33, bba.POSE_READY)],
+        "ForehandOverhead": [(0, bba.POSE_READY), (6, bba.POSE_FH_PREP), (10, bba.POSE_FH_ELBOW_LEAD), (13, bba.POSE_FH_IMPACT), (21, bba.POSE_FH_FOLLOW), (31, bba.POSE_READY)],
+        "JumpSmash":        [(0, bba.POSE_READY), (6, bba.POSE_JS_CROUCH), (13, bba.POSE_JS_APEX_PREP), (17, bba.POSE_JS_APEX_STRIKE), (25, bba.POSE_JS_LAND), (35, bba.POSE_READY)],
         "ForehandDrive":    [(0, bba.POSE_READY), (5, bba.POSE_FH_DRIVE_PREP), (10, bba.POSE_FH_DRIVE_HIT), (18, bba.POSE_READY)],
         "BackhandDrive":    [(0, bba.POSE_READY), (5, bba.POSE_BH_PREP), (10, bba.POSE_BH_HIT), (18, bba.POSE_READY)],
-        "BackhandClear":    [(0, bba.POSE_READY), (7, bba.POSE_BH_CLEAR_PREP), (13, bba.POSE_BH_CLEAR_HIT), (24, bba.POSE_READY)],
-        "DiveRescue":       [(0, bba.POSE_READY), (7, bba.POSE_DIVE_RESCUE), (15, bba.POSE_DIVE_RESCUE), (26, bba.POSE_READY)],
-        "ForehandNetDrop":  [(0, bba.POSE_READY), (8, bba.POSE_NET_LUNGE_FH), (14, bba.POSE_NET_LUNGE_FH), (25, bba.POSE_READY)],
-        "BackhandNetDrop":  [(0, bba.POSE_READY), (8, bba.POSE_NET_LUNGE_BH), (14, bba.POSE_NET_LUNGE_BH), (25, bba.POSE_READY)],
-        "UnderhandLift":    [(0, bba.POSE_READY), (7, bba.POSE_LIFT_LOW), (12, bba.POSE_LIFT_HIGH), (22, bba.POSE_READY)],
+        "BackhandClear":    [(0, bba.POSE_READY), (6, bba.POSE_BH_CLEAR_PREP), (12, bba.POSE_BH_CLEAR_HIT), (18, bba.POSE_BH_HIT), (27, bba.POSE_READY)],
+        "DiveRescue":       [(0, bba.POSE_READY), (6, bba.POSE_DIVE_RESCUE), (15, bba.POSE_DIVE_RESCUE), (26, bba.POSE_READY)],
+        "ForehandNetDrop":  [(0, bba.POSE_READY), (7, bba.POSE_NET_LUNGE_FH), (14, bba.POSE_NET_LUNGE_FH), (25, bba.POSE_READY)],
+        "BackhandNetDrop":  [(0, bba.POSE_READY), (7, bba.POSE_NET_LUNGE_BH), (14, bba.POSE_NET_LUNGE_BH), (25, bba.POSE_READY)],
+        "UnderhandLift":    [(0, bba.POSE_READY), (6, bba.POSE_LIFT_LOW), (12, bba.POSE_LIFT_HIGH), (22, bba.POSE_READY)],
         "ServeShort":       [(0, bba.POSE_SERVE_SHORT_PREP), (10, bba.POSE_SERVE_SHORT_PREP), (16, bba.POSE_SERVE_SHORT_PUSH), (26, bba.POSE_READY)],
         "ServeHigh":        [(0, bba.POSE_SERVE_HIGH_PREP), (9, bba.POSE_SERVE_HIGH_PREP), (16, bba.POSE_SERVE_HIGH_FOLLOW), (27, bba.POSE_READY)],
     }
 
-    # Prefer world-grounded GVHMR SMPL-X 3D mocap JSONs (gravity-aligned, zero sliding, hip+torso coil)!
-    # Keep biomechanical JumpSmash (verified crisp crouch->leap->strike->land) because jumpsmash_full was a coaching freeze-frame.
-    VERIFIED_GVHMR_CLIPS = {
-        "SplitStep", "BackhandClear", "DiveRescue",
-        "ForehandOverhead", "ForehandNetDrop", "ForehandDrive"
-    }
-    VERIFIED_MOCAP_CLIPS = {"SplitStep", "BackhandClear", "DiveRescue", "ForehandNetDrop"}
     for cname, kfs in biomech_clips.items():
-        gvhmr_json = os.path.join(MOCAP_DIR, f"gvhmr_{cname}.json")
-        mocap_json = os.path.join(MOCAP_DIR, f"{cname}.json")
-        act = None
-        if cname in VERIFIED_GVHMR_CLIPS and os.path.exists(gvhmr_json):
-            print(f"Using GVHMR SMPL-X 3D mocap for {cname}: {gvhmr_json}")
-            act = make_mocap_action(main_arm, cname, gvhmr_json)
-        elif cname in VERIFIED_MOCAP_CLIPS and os.path.exists(mocap_json):
-            print(f"Using REAL YouTube MediaPipe mocap for {cname}: {mocap_json}")
-            act = make_mocap_action(main_arm, cname, mocap_json)
-        if act is None:
-            act = bba.make_action(main_arm, cname, kfs)
+        act = bba.make_action(main_arm, cname, kfs)
         main_arm.animation_data.action = None
         push_nla(main_arm, cname, act)
 

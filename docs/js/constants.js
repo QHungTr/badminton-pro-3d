@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=54';
+export const ASSET_VERSION = 'v=55';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -116,15 +116,15 @@ export const ATHLETE_KEYS = ['Athlete_Male_Red', 'Athlete_Male_Blue', 'Athlete_F
 export const ATHLETE_NAMES = ['Nam Á (Đỏ)', 'Nam Pro (Xanh)', 'Nữ Tóc Búi', 'Nữ Tóc Ngọc'];
 
 export const SWING_TIMING = {
-  Drive:       { clipImpactRatio: 0.32, desiredImpactTime: 0.10, followThrough: 1.35 },
-  Drop:        { clipImpactRatio: 0.34, desiredImpactTime: 0.14, followThrough: 1.15 },
-  NetShot:     { clipImpactRatio: 0.32, desiredImpactTime: 0.13, followThrough: 1.15 },
-  Clear:       { clipImpactRatio: 0.38, desiredImpactTime: 0.17, followThrough: 1.20 },
-  AttackClear: { clipImpactRatio: 0.36, desiredImpactTime: 0.15, followThrough: 1.25 },
-  Lift:        { clipImpactRatio: 0.38, desiredImpactTime: 0.15, followThrough: 1.20 },
-  Smash:       { clipImpactRatio: 0.36, desiredImpactTime: 0.15, followThrough: 1.30 },
-  JumpSmash:   { clipImpactRatio: 0.44, desiredImpactTime: 0.21, followThrough: 1.20 },
-  DiveRescue:  { clipImpactRatio: 0.30, desiredImpactTime: 0.13, followThrough: 1.15 }
+  Drive:       { clipImpactRatio: 0.55, desiredImpactTime: 0.11, followThrough: 1.25 },
+  Drop:        { clipImpactRatio: 0.28, desiredImpactTime: 0.13, followThrough: 1.05 },
+  NetShot:     { clipImpactRatio: 0.28, desiredImpactTime: 0.12, followThrough: 1.05 },
+  Clear:       { clipImpactRatio: 0.42, desiredImpactTime: 0.16, followThrough: 1.12 },
+  AttackClear: { clipImpactRatio: 0.42, desiredImpactTime: 0.14, followThrough: 1.18 },
+  Lift:        { clipImpactRatio: 0.54, desiredImpactTime: 0.15, followThrough: 1.15 },
+  Smash:       { clipImpactRatio: 0.42, desiredImpactTime: 0.14, followThrough: 1.22 },
+  JumpSmash:   { clipImpactRatio: 0.48, desiredImpactTime: 0.20, followThrough: 1.15 },
+  DiveRescue:  { clipImpactRatio: 0.30, desiredImpactTime: 0.13, followThrough: 1.10 }
 };
 
 export const AI_PROFILES = [

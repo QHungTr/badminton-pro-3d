@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=54';
-import { stepShuttle } from './physics.js?v=54';
-import { createSoftBlobShadow } from './vfx.js?v=54';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=55';
+import { stepShuttle } from './physics.js?v=55';
+import { createSoftBlobShadow } from './vfx.js?v=55';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -254,6 +254,9 @@ export class AthleteActor {
     this.baseRotY = teamSide < 0 ? 0 : Math.PI;
     this.targetBodyRotY = this.baseRotY;
     this.targetSpineTwistY = 0;
+    this.spineTwistY = 0;
+    this.activeOneShotBase = null;
+    this.locoLayerWeight = 1.0;
     this.swingAssistActive = false;
     this.swingAssistStart = new THREE.Vector3();
     this.swingAssistTarget = new THREE.Vector3();
@@ -324,7 +327,24 @@ export class AthleteActor {
     this.fullBodyTimer = 0;
     this.ikTimer = 0;
     this.ikTargetWorld = new THREE.Vector3();
-    this.playAnim('ReadyIdle', 0.05);
+
+    // TRUE 2D LOCOMOTION BLEND TREE (Idle + RunForward + RunBackward + StrafeLeft + StrafeRight)
+    // All 5 clips stay continuously running & phase-blended by velocity -> ZERO diagonal leg snap or walk-cycle reset!
+    this.locoNames = ['ReadyIdle', 'RunForward', 'RunBackward', 'StrafeLeft', 'StrafeRight'];
+    this.locoWeights = { ReadyIdle: 1, RunForward: 0, RunBackward: 0, StrafeLeft: 0, StrafeRight: 0 };
+    this.locoLayerWeight = 1.0;
+    this.activeOneShotBase = null;
+    this.spineTwistY = 0;
+    for (const ln of this.locoNames) {
+      const a = this.actions[ln];
+      if (a) {
+        a.reset();
+        a.setEffectiveTimeScale(1.0);
+        a.setEffectiveWeight(ln === 'ReadyIdle' ? 1.0 : 0.0);
+        a.play();
+      }
+    }
+    this.currentAction = this.actions['ReadyIdle'] || null;
     this.playUpperAnim('ReadyIdle', 0.05, 1.0);
 
     this.vel = new THREE.Vector3();
@@ -448,18 +468,80 @@ export class AthleteActor {
   }
 
   playAnim(name, fade = 0.1, timeScale = 1.2) {
+    // Locomotion loops are smoothly driven by updateLocomotionBlendTree — never hard-reset mid-stride!
+    if (this.locoNames && this.locoNames.includes(name)) {
+      if (this.activeOneShotBase) {
+        this.activeOneShotBase.fadeOut(Math.max(0.08, fade));
+        this.activeOneShotBase = null;
+      }
+      this.currentAction = this.actions[name] || this.actions['ReadyIdle'];
+      this.currentActionName = name;
+      return;
+    }
     const next = this.actions[name] || this.actions['ReadyIdle'];
     if (!next) return;
-    if (next === this.currentAction && (name === 'ReadyIdle' || name.startsWith('Run') || name.startsWith('Strafe'))) return;
+    if (this.activeOneShotBase && this.activeOneShotBase !== next) {
+      this.activeOneShotBase.fadeOut(Math.max(0.06, fade));
+    }
     next.reset();
     next.setEffectiveTimeScale(timeScale);
     next.setEffectiveWeight(1);
+    next.fadeIn(Math.max(0.05, fade));
     next.play();
-    if (this.currentAction && this.currentAction !== next) {
-      this.currentAction.crossFadeTo(next, fade, false);
-    }
+    this.activeOneShotBase = next;
     this.currentAction = next;
     this.currentActionName = name;
+  }
+
+  _dampAngle(cur, tgt, lambda, dt) {
+    let diff = tgt - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return cur + diff * (1 - Math.exp(-lambda * dt));
+  }
+
+  updateLocomotionBlendTree(dt, speedRatio) {
+    const targetLayer = (this.isFullBodyAnim || this.isJumping || (this.activeOneShotBase && this.activeOneShotBase.isRunning())) ? 0.0 : 1.0;
+    this.locoLayerWeight = THREE.MathUtils.damp(this.locoLayerWeight, targetLayer, 14, dt);
+
+    // Project world velocity into athlete's local forward (+fwd) and left (+side) axes
+    const fwdSign = this.teamSide < 0 ? 1 : -1;
+    const maxS = Math.max(0.1, this.attrs.moveSpeed);
+    const localFwd = THREE.MathUtils.clamp((this.vel.z * fwdSign) / maxS, -1.2, 1.2);
+    const localLeft = THREE.MathUtils.clamp((this.vel.x * fwdSign) / maxS, -1.2, 1.2);
+    const moveMag = Math.min(1, Math.hypot(localFwd, localLeft));
+
+    let tIdle = 1.0, tFwd = 0, tBack = 0, tLeft = 0, tRight = 0;
+    if (moveMag > 0.06) {
+      const aF = Math.max(0, localFwd);
+      const aB = Math.max(0, -localFwd);
+      const aL = Math.max(0, localLeft);
+      const aR = Math.max(0, -localLeft);
+      const sum = aF + aB + aL + aR + 1e-5;
+      const runW = THREE.MathUtils.smoothstep(moveMag, 0.06, 0.32);
+      tIdle = 1.0 - runW;
+      tFwd = (aF / sum) * runW;
+      tBack = (aB / sum) * runW;
+      tLeft = (aL / sum) * runW;
+      tRight = (aR / sum) * runW;
+    }
+
+    const targets = { ReadyIdle: tIdle, RunForward: tFwd, RunBackward: tBack, StrafeLeft: tLeft, StrafeRight: tRight };
+    const legSpd = 0.72 + Math.min(1.35, speedRatio) * 0.72;
+    let bestName = 'ReadyIdle', bestW = -1;
+    for (const ln of this.locoNames) {
+      this.locoWeights[ln] = THREE.MathUtils.damp(this.locoWeights[ln], targets[ln], 13, dt);
+      const act = this.actions[ln];
+      if (!act) continue;
+      const effW = this.locoWeights[ln] * this.locoLayerWeight;
+      act.setEffectiveWeight(effW);
+      act.setEffectiveTimeScale(ln === 'ReadyIdle' ? 1.0 : legSpd);
+      if (this.locoWeights[ln] > bestW) { bestW = this.locoWeights[ln]; bestName = ln; }
+    }
+    if (!this.isFullBodyAnim && !this.isJumping && !this.activeOneShotBase) {
+      this.currentActionName = bestName;
+      this.currentAction = this.actions[bestName] || this.actions['ReadyIdle'];
+    }
   }
 
   playUpperAnim(name, fade = 0.06, timeScale = 1.35) {
@@ -489,27 +571,27 @@ export class AthleteActor {
     const prof = shotKey ? SWING_TIMING[shotKey] : null;
     if (fullBody) {
       this.isFullBodyAnim = true;
-      this.fullBodyTimer = 0.54;
-      if (this.currentUpperAction) this.currentUpperAction.setEffectiveWeight(0);
       act = this.actions[name] || this.actions['ReadyIdle'];
       if (act && prof) {
-        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.25, 2.35);
+        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.15, 2.25);
         timeScale = dynTs;
         impactDelay = prof.desiredImpactTime;
       }
-      this.playAnim(name, 0.05, timeScale);
+      const clipDur = act ? (act.getClip().duration / Math.max(0.5, timeScale)) : 0.56;
+      this.fullBodyTimer = THREE.MathUtils.clamp(clipDur * 0.92, 0.44, 0.68);
+      this.playAnim(name, 0.06, timeScale);
     } else {
       this.isFullBodyAnim = false;
       act = this.upperActions[name] || this.upperActions['ReadyIdle'];
       if (act && prof) {
-        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.25, 2.35);
+        const dynTs = THREE.MathUtils.clamp((act.getClip().duration * prof.clipImpactRatio) / prof.desiredImpactTime, 1.15, 2.25);
         timeScale = dynTs;
         impactDelay = prof.desiredImpactTime;
       }
-      this.playUpperAnim(name, 0.05, timeScale);
+      this.playUpperAnim(name, 0.06, timeScale);
     }
     this.activeSwingAction = act;
-    this.activeSwingFollowSpeed = prof ? prof.followThrough : 1.2;
+    this.activeSwingFollowSpeed = prof ? prof.followThrough : 1.15;
     this.activeSwingImpactLeft = impactDelay;
     return impactDelay;
   }
@@ -596,23 +678,32 @@ export class AthleteActor {
     this.swingAssistActive = true;
   }
 
+  // Gentle 2-bone damped arm aim (RightArm + RightForeArm, strictly angle-clamped so shoulders NEVER distort!)
   applyRightArmIK() {
     if (this.ikTimer <= 0 || !this.rightArmBone || !this.rightHandBone) return;
-    this.root.updateMatrixWorld(true);
-    this.rightArmBone.getWorldPosition(this._vArm);
-    this.rightHandBone.getWorldPosition(this._vHand);
-    this._vCur.subVectors(this._vHand, this._vArm).normalize();
-    this._vDes.subVectors(this.ikTargetWorld, this._vArm).normalize();
-    if (this._vCur.lengthSq() < 0.01 || this._vDes.lengthSq() < 0.01) return;
-
-    const blend = Math.min(1, this.ikTimer / 0.14) * 0.46;
-    this._qDelta.setFromUnitVectors(this._vCur, this._vDes);
-    this._qSlerp.slerpQuaternions(this._qId, this._qDelta, blend);
-
-    this.rightArmBone.parent.getWorldQuaternion(this._qParent);
-    this.rightArmBone.getWorldQuaternion(this._qArm);
-    this._qSlerp.multiply(this._qArm);
-    this.rightArmBone.quaternion.copy(this._qParent.invert().multiply(this._qSlerp));
+    const env = Math.sin(Math.min(1, this.ikTimer / 0.18) * Math.PI);
+    if (env <= 0.02) return;
+    const applyJoint = (bone, weight, maxRad) => {
+      if (!bone || !bone.parent) return;
+      this.root.updateMatrixWorld(true);
+      bone.getWorldPosition(this._vArm);
+      this.rightHandBone.getWorldPosition(this._vHand);
+      this._vCur.subVectors(this._vHand, this._vArm).normalize();
+      this._vDes.subVectors(this.ikTargetWorld, this._vArm).normalize();
+      if (this._vCur.lengthSq() < 0.01 || this._vDes.lengthSq() < 0.01) return;
+      const dot = THREE.MathUtils.clamp(this._vCur.dot(this._vDes), -1, 1);
+      const ang = Math.acos(dot);
+      if (ang < 0.02 || ang > 1.85) return;
+      const effBlend = Math.min(1, (maxRad / Math.max(ang, 1e-4))) * weight * env;
+      this._qDelta.setFromUnitVectors(this._vCur, this._vDes);
+      this._qSlerp.slerpQuaternions(this._qId, this._qDelta, effBlend);
+      bone.parent.getWorldQuaternion(this._qParent);
+      bone.getWorldQuaternion(this._qArm);
+      this._qSlerp.multiply(this._qArm);
+      bone.quaternion.copy(this._qParent.invert().multiply(this._qSlerp));
+    };
+    applyJoint(this.rightArmBone, 0.24, THREE.MathUtils.degToRad(18));
+    if (this.rightForeArmBone) applyJoint(this.rightForeArmBone, 0.30, THREE.MathUtils.degToRad(22));
   }
 
   triggerShaftFlex(shotType = 'Smash') {
@@ -691,6 +782,9 @@ export class AthleteActor {
     this.root.rotation.y = this.baseRotY;
     this.targetBodyRotY = this.baseRotY;
     this.targetSpineTwistY = 0;
+    this.spineTwistY = 0;
+    this.activeOneShotBase = null;
+    this.locoLayerWeight = 1.0;
     this.swingAssistActive = false;
     this.vel.set(0, 0, 0);
     this.moveInput.set(0, 0, 0);
@@ -826,16 +920,10 @@ export class AthleteActor {
       }
     }
     const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);
-    let strideBob = 0;
-    if (!this.isJumping && speedRatio >= 0.08) {
-      this.stridePhase += dt * (7.5 + speedRatio * 5.0);
-      strideBob = Math.abs(Math.sin(this.stridePhase)) * 0.032 * Math.min(1, speedRatio);
-    } else {
-      this.stridePhase = 0;
-    }
+    // Real leg clips already contain natural hip bounce -> keep root.y grounded (no double-bounce floating!)
     this._physX = nx;
     this._physZ = nz;
-    this.root.position.set(nx, this.verticalY + strideBob, nz);
+    this.root.position.set(nx, this.verticalY, nz);
 
     const recMul = this.attrs.staminaRecovery || 1.0;
     if (speedRatio > 0.72) this.stamina = Math.max(0, this.stamina - 5.2 * dt);
@@ -850,7 +938,11 @@ export class AthleteActor {
       this.fullBodyTimer -= dt;
       if (this.fullBodyTimer <= 0) {
         this.isFullBodyAnim = false;
-        this.playUpperAnim('ReadyIdle', 0.12, 1.0);
+        if (this.activeOneShotBase) {
+          this.activeOneShotBase.fadeOut(0.14);
+          this.activeOneShotBase = null;
+        }
+        this.playUpperAnim('ReadyIdle', 0.14, 1.0);
       }
     }
     if (this.swingTimer > 0) {
@@ -866,7 +958,7 @@ export class AthleteActor {
         this.activeSwingAction = null;
         this.setGrip('ready');
         this.resetBodyOrientation();
-        if (!this.isFullBodyAnim) this.playUpperAnim('ReadyIdle', 0.14, 1.0);
+        if (!this.isFullBodyAnim) this.playUpperAnim('ReadyIdle', 0.18, 1.0);
       }
     }
     if (this.racketHolder) {
@@ -893,38 +985,26 @@ export class AthleteActor {
       this.blobShadow.scale.setScalar(shS);
     }
 
-    if (!this.isFullBodyAnim && !this.isJumping) {
-      if (speedRatio < 0.08) {
-        this.playAnim('ReadyIdle', 0.12, 1.0);
-      } else {
-        const fwd = this.teamSide < 0 ? this.vel.z : -this.vel.z;
-        const leftDir = this.teamSide < 0 ? this.vel.x : -this.vel.x;
-        const legSpd = 0.85 + Math.min(1.2, speedRatio) * 0.55;
-        if (Math.abs(fwd) >= Math.abs(leftDir)) {
-          this.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.09, legSpd);
-        } else {
-          this.playAnim(leftDir > 0 ? 'StrafeLeft' : 'StrafeRight', 0.09, legSpd);
-        }
-      }
-    }
+    this.updateLocomotionBlendTree(dt, speedRatio);
 
     const useUpperMask = !this.isFullBodyAnim;
     if (this.currentUpperAction) {
       const targetW = useUpperMask ? 1.0 : 0.0;
       const curW = this.currentUpperAction.getEffectiveWeight();
-      this.currentUpperAction.setEffectiveWeight(THREE.MathUtils.lerp(curW, targetW, Math.min(1, 16 * dt)));
+      this.currentUpperAction.setEffectiveWeight(THREE.MathUtils.damp(curW, targetW, useUpperMask ? 14 : 36, dt));
     }
     this.mixer.update(dt);
-    this.root.rotation.y = THREE.MathUtils.lerp(this.root.rotation.y, this.targetBodyRotY, Math.min(1, 14 * dt));
+    this.root.rotation.y = this._dampAngle(this.root.rotation.y, this.targetBodyRotY, 14, dt);
     const fwdSignL = this.teamSide < 0 ? 1 : -1;
-    const tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.13, -0.14, 0.14);
-    const tgtLeanZ = THREE.MathUtils.clamp(-(this.vel.x * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);
-    this.leanX = THREE.MathUtils.lerp(this.leanX || 0, tgtLeanX, Math.min(1, 9 * dt));
-    this.leanZ = THREE.MathUtils.lerp(this.leanZ || 0, tgtLeanZ, Math.min(1, 9 * dt));
+    const tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);
+    const tgtLeanZ = THREE.MathUtils.clamp(-(this.vel.x * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.09, -0.10, 0.10);
+    this.leanX = THREE.MathUtils.damp(this.leanX || 0, tgtLeanX, 10, dt);
+    this.leanZ = THREE.MathUtils.damp(this.leanZ || 0, tgtLeanZ, 10, dt);
     this.root.rotation.x = this.leanX;
     this.root.rotation.z = this.leanZ;
-    if (this.spine1Bone && Math.abs(this.targetSpineTwistY) > 0.005) {
-      this.spine1Bone.rotation.y += this.targetSpineTwistY;
+    this.spineTwistY = THREE.MathUtils.damp(this.spineTwistY || 0, this.targetSpineTwistY, 14, dt);
+    if (this.spine1Bone && Math.abs(this.spineTwistY) > 0.002) {
+      this.spine1Bone.rotation.y += this.spineTwistY;
     }
     this.closeRightHandFingers();
     this.applyRightArmIK();

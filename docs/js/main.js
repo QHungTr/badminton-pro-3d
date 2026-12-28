@@ -12,16 +12,16 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=54';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=54';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=54';
-import { SoundBank } from './audio.js?v=54';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=54';
-import { AthleteActor } from './athlete.js?v=54';
-import { SocialMultiManager } from './multiplayer.js?v=54';
-import { getLang, setLang, t } from './i18n.js?v=54';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=54';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=54';
+} from './constants.js?v=55';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=55';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=55';
+import { SoundBank } from './audio.js?v=55';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=55';
+import { AthleteActor } from './athlete.js?v=55';
+import { SocialMultiManager } from './multiplayer.js?v=55';
+import { getLang, setLang, t } from './i18n.js?v=55';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=55';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=55';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -3391,6 +3391,7 @@ class BadmintonGame {
         stamCost = 10.5;
       } else if (isHigh) {
         animName = 'ForehandOverhead';
+        fullBody = actor.vel.length() < 1.6;
         impactDelay = 0.095;
         stamCost = 9.5;
       } else {
@@ -3403,6 +3404,7 @@ class BadmintonGame {
       if (isLow || (nearNet && !isHigh)) {
         shot = 'NetShot';
         animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
+        fullBody = actor.vel.length() < 3.4;
         impactDelay = 0.075;
         stamCost = 8.0;
         this.triggerLunge(actor, sPos, 1.0);
@@ -3416,19 +3418,21 @@ class BadmintonGame {
       } else {
         shot = 'Drop';
         animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
+        fullBody = actor.vel.length() < 2.4;
         impactDelay = 0.08;
       }
     } else if (shot === 'Clear' || shot === 'AttackClear' || shot === 'Lift') {
       if (isLow) {
         shot = 'Lift';
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
+        fullBody = actor.vel.length() < 3.4;
         impactDelay = 0.08;
         stamCost = 8.0;
         this.triggerLunge(actor, sPos, 0.98);
       } else if (isHigh || isBackhand) {
         // Backhand Clear (Phông trái tay!) works smoothly from shoulder height up!
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
-        fullBody = isBackhand && actor.vel.length() < 2.4;
+        fullBody = (isBackhand && actor.vel.length() < 2.4) || (!isBackhand && actor.vel.length() < 1.5);
         animSpeed = isBackhand ? 1.56 : 1.48;
         impactDelay = 0.09;
       } else {
@@ -4773,17 +4777,12 @@ class BadmintonGame {
           if (sample) {
             const dx = sample.x - a.root.position.x;
             const dz = sample.z - a.root.position.z;
-            const moveSpd = Math.hypot(dx, dz) / Math.max(0.001, dt);
+            const invDt = 1 / Math.max(0.008, dt);
+            a.vel.set(dx * invDt, 0, dz * invDt);
+            const moveSpd = Math.hypot(a.vel.x, a.vel.z);
             a.root.position.set(sample.x, sample.y, sample.z);
             a.root.rotation.y = sample.rotY;
-            if (!a.isFullBodyAnim && !a.isSwinging) {
-              if (moveSpd > 0.35) {
-                const fwd = a.teamSide < 0 ? dz : -dz;
-                a.playAnim(fwd >= 0 ? 'RunForward' : 'RunBackward', 0.10, 1.15);
-              } else {
-                a.playAnim('ReadyIdle', 0.12, 1.0);
-              }
-            }
+            a.updateLocomotionBlendTree(dt, moveSpd / Math.max(0.1, a.attrs.moveSpeed));
           }
           if (a.mixer) a.mixer.update(dt);
           a.closeRightHandFingers();

@@ -54,8 +54,13 @@ def swing_bone_to_dir(arm, bone_name, target_dir, twist_deg=0.0):
 
 
 def set_bone_world(arm, bone_name, y_dir, hint_dir=None, hint_axis='Z', roll_deg=0.0):
-    """Use shortest-arc swing (ignores destructive hint_dir roll) with safe clamped forearm/wrist twist."""
-    safe_twist = max(-22.0, min(22.0, roll_deg * 0.35))
+    """Shortest-arc swing preserving shoulder anatomy while enabling real badminton forearm pronation/supination!"""
+    if bone_name in ("RightForeArm", "RightHand", "LeftForeArm", "LeftHand"):
+        # Forearm pronation/supination & wrist whip are essential to authentic badminton strokes!
+        safe_twist = max(-65.0, min(65.0, roll_deg * 0.72))
+    else:
+        # Keep upper arm / deltoid twist gentle so shoulders never candy-wrapper
+        safe_twist = max(-18.0, min(18.0, roll_deg * 0.28))
     swing_bone_to_dir(arm, bone_name, y_dir, twist_deg=safe_twist)
 
 def set_finger_grip(arm):
@@ -163,96 +168,105 @@ def apply_pose(arm, p):
 # --- BIOMECHANICAL KEYFRAME DEFINITIONS ---
 
 # Pure Badminton-style wide low athletic ready stance:
-# Both arms flared cleanly OUTSIDE torso/hips (ZERO clipping!) — Right arm low at waist, Left arm relaxed outside hip!
+# Both arms flared cleanly OUTSIDE torso/hips — racket held UP in front of chest (pro ready stance!), left arm balanced!
 POSE_READY = {
-    "hips_offset": (0.0, -0.14, 0.0), "hips_yaw": -16, "spine_pitch": 18, "spine_yaw": 8, "head_pitch": -14,
-    "lu_leg": (0.42, -0.82, 0.34),  "ll_leg": (0.18, -0.92, -0.34),
-    "ru_leg": (-0.42, -0.82, 0.28), "rl_leg": (-0.18, -0.92, -0.32),
-    "l_arm": (0.48, -0.84, 0.24),   "l_forearm": (0.38, -0.78, 0.49),
-    "r_arm": (-0.58, -0.74, 0.34),  "r_forearm": (-0.28, -0.34, 0.89), "r_fa_roll": -78,
-    "r_hand": (-0.16, -0.14, 0.97), "r_hand_hint": (1, 0, 0), "r_hand_roll": -12,
+    "hips_offset": (0.0, -0.13, 0.0), "hips_yaw": -12, "spine_pitch": 17, "spine_yaw": 6, "head_pitch": -14,
+    "lu_leg": (0.36, -0.84, 0.36),  "ll_leg": (0.16, -0.92, -0.34),
+    "ru_leg": (-0.36, -0.84, 0.30), "rl_leg": (-0.16, -0.92, -0.32),
+    "l_arm": (0.44, -0.78, 0.34),   "l_forearm": (0.28, -0.45, 0.84),
+    "r_arm": (-0.54, -0.62, 0.56),  "r_forearm": (-0.16, 0.12, 0.98), "r_fa_roll": -48,
+    "r_hand": (-0.08, 0.24, 0.96),  "r_hand_hint": (1, 0, 0), "r_hand_roll": -8,
 }
 
 POSE_READY_BOB = {
     **POSE_READY,
-    "hips_offset": (0.0, -0.175, 0.0),
-    "lu_leg": (0.46, -0.79, 0.38),  "ll_leg": (0.18, -0.90, -0.38),
-    "ru_leg": (-0.46, -0.79, 0.32), "rl_leg": (-0.18, -0.90, -0.36),
-    "r_forearm": (-0.26, -0.30, 0.91),
+    "hips_offset": (0.0, -0.165, 0.0),
+    "lu_leg": (0.40, -0.81, 0.40),  "ll_leg": (0.16, -0.90, -0.38),
+    "ru_leg": (-0.40, -0.81, 0.34), "rl_leg": (-0.16, -0.90, -0.36),
+    "r_forearm": (-0.14, 0.16, 0.97),
 }
 
 POSE_SPLIT_STEP = {
     **POSE_READY,
-    "hips_offset": (0.0, -0.20, 0.0), "hips_yaw": -6, "spine_pitch": 22,
-    "lu_leg": (0.52, -0.74, 0.42),  "ll_leg": (0.24, -0.89, -0.38),
-    "ru_leg": (-0.52, -0.74, 0.40), "rl_leg": (-0.24, -0.89, -0.38),
-    "l_arm": (0.54, -0.80, 0.26),   "l_forearm": (0.44, -0.74, 0.51),
-    "r_arm": (-0.64, -0.68, 0.36),  "r_forearm": (-0.32, -0.30, 0.90), "r_fa_roll": -74,
+    "hips_offset": (0.0, -0.21, 0.0), "hips_yaw": -4, "spine_pitch": 23,
+    "lu_leg": (0.50, -0.74, 0.44),  "ll_leg": (0.22, -0.88, -0.40),
+    "ru_leg": (-0.50, -0.74, 0.42), "rl_leg": (-0.22, -0.88, -0.40),
+    "l_arm": (0.52, -0.72, 0.38),   "l_forearm": (0.36, -0.40, 0.84),
+    "r_arm": (-0.60, -0.58, 0.54),  "r_forearm": (-0.20, 0.14, 0.97), "r_fa_roll": -45,
 }
 
-# Overhead Forehand Clear / Lob
+# Overhead Forehand Clear / Smash: Authentic Trophy Coil -> Elbow Lead -> Full High Contact -> Cross-Body Follow-Through!
 POSE_FH_PREP = {
-    "hips_offset": (0.0, -0.04, -0.04), "hips_yaw": -62, "spine_pitch": -4, "spine_yaw": -28, "head_pitch": -22,
-    "lu_leg": (0.18, -0.90, 0.38), "ll_leg": (0.12, -0.97, -0.18),
-    "ru_leg": (-0.28, -0.91, -0.28), "rl_leg": (-0.22, -0.90, -0.38),
-    "l_arm": (0.15, 0.78, 0.60), "l_forearm": (-0.10, 0.85, 0.52),
-    "r_arm": (-0.75, 0.55, -0.35), "r_forearm": (-0.18, -0.55, -0.82), "r_fa_roll": 55,
-    "r_hand": (-0.10, -0.60, -0.78), "r_hand_hint": (0, 1, 0),
+    "hips_offset": (0.0, -0.06, -0.05), "hips_yaw": -68, "spine_pitch": -5, "spine_yaw": -28, "head_pitch": -24,
+    "lu_leg": (0.18, -0.88, 0.42), "ll_leg": (0.12, -0.96, -0.22),
+    "ru_leg": (-0.26, -0.90, -0.32), "rl_leg": (-0.20, -0.88, -0.42),
+    "l_arm": (0.22, 0.72, 0.66), "l_forearm": (0.04, 0.82, 0.57),
+    "r_arm": (-0.72, 0.48, -0.48), "r_forearm": (-0.22, -0.42, -0.88), "r_fa_roll": 60,
+    "r_hand": (-0.14, -0.50, -0.85), "r_hand_hint": (0, 1, 0), "r_hand_roll": 25,
+}
+
+POSE_FH_ELBOW_LEAD = {
+    "hips_offset": (0.0, -0.01, -0.01), "hips_yaw": -22, "spine_pitch": 2, "spine_yaw": -6, "head_pitch": -26,
+    "lu_leg": (0.16, -0.92, 0.32), "ll_leg": (0.12, -0.97, -0.18),
+    "ru_leg": (-0.24, -0.93, -0.24), "rl_leg": (-0.18, -0.92, -0.34),
+    "l_arm": (0.32, 0.10, 0.82), "l_forearm": (0.20, -0.18, 0.92),
+    "r_arm": (-0.42, 0.86, 0.28), "r_forearm": (-0.22, 0.22, -0.94), "r_fa_roll": 40,
+    "r_hand": (-0.15, 0.05, -0.98), "r_hand_hint": (0, 1, 0), "r_hand_roll": 18,
 }
 
 POSE_FH_IMPACT = {
-    "hips_offset": (0.0, 0.03, 0.02), "hips_yaw": 12, "spine_pitch": 10, "spine_yaw": 15, "head_pitch": -26,
-    "lu_leg": (0.15, -0.95, 0.25), "ll_leg": (0.12, -0.98, -0.12),
-    "ru_leg": (-0.22, -0.95, -0.22), "rl_leg": (-0.18, -0.94, -0.28),
-    "l_arm": (0.35, -0.65, -0.25), "l_forearm": (0.20, -0.55, 0.45),
-    "r_arm": (-0.25, 0.92, 0.28), "r_forearm": (-0.10, 0.95, 0.25), "r_fa_roll": -45,
-    "r_hand": (-0.05, 0.92, 0.38), "r_hand_hint": (1, 0, 0),
+    "hips_offset": (0.0, 0.04, 0.03), "hips_yaw": 16, "spine_pitch": 11, "spine_yaw": 16, "head_pitch": -26,
+    "lu_leg": (0.15, -0.95, 0.24), "ll_leg": (0.12, -0.98, -0.12),
+    "ru_leg": (-0.22, -0.95, -0.20), "rl_leg": (-0.18, -0.94, -0.26),
+    "l_arm": (0.40, -0.68, -0.28), "l_forearm": (0.28, -0.52, 0.50),
+    "r_arm": (-0.24, 0.92, 0.30), "r_forearm": (-0.10, 0.93, 0.34), "r_fa_roll": -68,
+    "r_hand": (-0.04, 0.86, 0.50), "r_hand_hint": (1, 0, 0), "r_hand_roll": -28,
 }
 
 POSE_FH_FOLLOW = {
-    "hips_offset": (0.0, -0.05, 0.06), "hips_yaw": 35, "spine_pitch": 20, "spine_yaw": 22, "head_pitch": -14,
-    "lu_leg": (0.18, -0.92, -0.25), "ll_leg": (0.14, -0.95, -0.28),
-    "ru_leg": (-0.18, -0.90, 0.40), "rl_leg": (-0.14, -0.96, -0.20),
-    "l_arm": (0.45, -0.60, -0.35), "l_forearm": (0.35, -0.35, 0.40),
-    "r_arm": (0.35, -0.15, 0.92), "r_forearm": (0.68, -0.45, 0.58), "r_fa_roll": -75,
-    "r_hand": (0.65, -0.55, 0.52), "r_hand_hint": (0, 1, 0),
+    "hips_offset": (0.0, -0.06, 0.07), "hips_yaw": 36, "spine_pitch": 20, "spine_yaw": 22, "head_pitch": -14,
+    "lu_leg": (0.18, -0.90, -0.28), "ll_leg": (0.14, -0.95, -0.28),
+    "ru_leg": (-0.18, -0.88, 0.42), "rl_leg": (-0.14, -0.96, -0.20),
+    "l_arm": (0.48, -0.62, -0.35), "l_forearm": (0.38, -0.38, 0.42),
+    "r_arm": (0.34, -0.18, 0.92), "r_forearm": (0.64, -0.48, 0.59), "r_fa_roll": -80,
+    "r_hand": (0.62, -0.58, 0.52), "r_hand_hint": (0, 1, 0), "r_hand_roll": -20,
 }
 
-# Jump Smash (explosive air scissor kick + steep downward smash)
+# Jump Smash (explosive crouch -> arched mid-air coil -> full scissor kick + steep smash whip -> cushioned landing!)
 POSE_JS_CROUCH = {
-    "hips_offset": (0.0, -0.16, -0.03), "hips_yaw": -45, "spine_pitch": 24, "spine_yaw": -20, "head_pitch": -28,
-    "lu_leg": (0.20, -0.78, 0.58), "ll_leg": (0.14, -0.82, -0.55),
-    "ru_leg": (-0.22, -0.78, 0.58), "rl_leg": (-0.16, -0.82, -0.55),
-    "l_arm": (0.25, 0.45, 0.85), "l_forearm": (0.10, 0.72, 0.68),
-    "r_arm": (-0.65, 0.35, -0.45), "r_forearm": (-0.25, -0.45, -0.85), "r_fa_roll": 50,
-    "r_hand": (-0.20, -0.50, -0.84),
+    "hips_offset": (0.0, -0.19, -0.04), "hips_yaw": -50, "spine_pitch": 26, "spine_yaw": -22, "head_pitch": -28,
+    "lu_leg": (0.22, -0.75, 0.62), "ll_leg": (0.14, -0.80, -0.58),
+    "ru_leg": (-0.24, -0.75, 0.62), "rl_leg": (-0.16, -0.80, -0.58),
+    "l_arm": (0.26, 0.48, 0.84), "l_forearm": (0.10, 0.74, 0.66),
+    "r_arm": (-0.68, 0.36, -0.48), "r_forearm": (-0.24, -0.46, -0.85), "r_fa_roll": 55,
+    "r_hand": (-0.18, -0.52, -0.83), "r_hand_roll": 20,
 }
 
 POSE_JS_APEX_PREP = {
-    "hips_offset": (0.0, 0.42, 0.0), "hips_yaw": -55, "spine_pitch": -14, "spine_yaw": -26, "head_pitch": -20,
-    "lu_leg": (0.18, -0.75, 0.62), "ll_leg": (0.12, -0.80, -0.58),
-    "ru_leg": (-0.22, -0.72, -0.65), "rl_leg": (-0.16, -0.78, -0.60),
-    "l_arm": (0.20, 0.70, 0.68), "l_forearm": (0.15, 0.35, 0.92),
-    "r_arm": (-0.55, 0.78, -0.28), "r_forearm": (-0.20, -0.42, -0.88), "r_fa_roll": 75,
-    "r_hand": (-0.10, -0.55, -0.82),
+    "hips_offset": (0.0, 0.44, -0.02), "hips_yaw": -62, "spine_pitch": -16, "spine_yaw": -28, "head_pitch": -22,
+    "lu_leg": (0.18, -0.72, 0.66), "ll_leg": (0.12, -0.76, -0.62),
+    "ru_leg": (-0.22, -0.70, -0.68), "rl_leg": (-0.16, -0.76, -0.62),
+    "l_arm": (0.22, 0.76, 0.61), "l_forearm": (0.10, 0.64, 0.76),
+    "r_arm": (-0.58, 0.76, -0.30), "r_forearm": (-0.22, -0.44, -0.87), "r_fa_roll": 78,
+    "r_hand": (-0.12, -0.56, -0.82), "r_hand_roll": 28,
 }
 
 POSE_JS_APEX_STRIKE = {
-    "hips_offset": (0.0, 0.45, 0.05), "hips_yaw": 18, "spine_pitch": 18, "spine_yaw": 18, "head_pitch": -22,
-    "lu_leg": (0.16, -0.78, -0.55), "ll_leg": (0.12, -0.84, -0.52),
-    "ru_leg": (-0.18, -0.72, 0.66), "rl_leg": (-0.14, -0.92, 0.34),
-    "l_arm": (0.45, -0.75, -0.35), "l_forearm": (0.35, -0.78, 0.15),
-    "r_arm": (-0.20, 0.90, 0.38), "r_forearm": (-0.08, 0.85, 0.52), "r_fa_roll": -65,
-    "r_hand": (0.05, 0.68, 0.73), "r_hand_hint": (1, 0, 0),
+    "hips_offset": (0.0, 0.47, 0.06), "hips_yaw": 22, "spine_pitch": 20, "spine_yaw": 20, "head_pitch": -22,
+    "lu_leg": (0.16, -0.76, -0.60), "ll_leg": (0.12, -0.82, -0.55),
+    "ru_leg": (-0.18, -0.68, 0.70), "rl_leg": (-0.14, -0.92, 0.36),
+    "l_arm": (0.48, -0.74, -0.36), "l_forearm": (0.38, -0.76, 0.16),
+    "r_arm": (-0.22, 0.88, 0.42), "r_forearm": (-0.06, 0.80, 0.59), "r_fa_roll": -75,
+    "r_hand": (0.06, 0.60, 0.80), "r_hand_hint": (1, 0, 0), "r_hand_roll": -32,
 }
 
 POSE_JS_LAND = {
-    "hips_offset": (0.0, -0.10, 0.10), "hips_yaw": 28, "spine_pitch": 22, "spine_yaw": 18, "head_pitch": -15,
-    "lu_leg": (0.18, -0.82, -0.54), "ll_leg": (0.14, -0.90, -0.40),
-    "ru_leg": (-0.18, -0.78, 0.58), "rl_leg": (-0.12, -0.96, -0.22),
+    "hips_offset": (0.0, -0.14, 0.12), "hips_yaw": 30, "spine_pitch": 24, "spine_yaw": 18, "head_pitch": -15,
+    "lu_leg": (0.18, -0.80, -0.56), "ll_leg": (0.14, -0.88, -0.44),
+    "ru_leg": (-0.18, -0.74, 0.62), "rl_leg": (-0.12, -0.96, -0.24),
     "l_arm": (0.48, -0.65, -0.35), "l_forearm": (0.40, -0.45, 0.35),
-    "r_arm": (0.28, -0.25, 0.92), "r_forearm": (0.58, -0.50, 0.64), "r_fa_roll": -75,
-    "r_hand": (0.55, -0.62, 0.55),
+    "r_arm": (0.30, -0.26, 0.91), "r_forearm": (0.60, -0.52, 0.61), "r_fa_roll": -80,
+    "r_hand": (0.56, -0.62, 0.54), "r_hand_roll": -22,
 }
 
 # Forehand Drive (mid-court flat fast exchange)
@@ -405,10 +419,13 @@ def make_action(arm, name, keyframes):
         bpy.context.scene.frame_set(fr)
         apply_pose(arm, pdict)
         key_all_bones(arm, fr)
-    # Set smooth Bezier interpolation
+    # Set smooth overshoot-free AUTO_CLAMPED Bezier interpolation!
     for fc in act.fcurves:
         for kp in fc.keyframe_points:
             kp.interpolation = 'BEZIER'
+            kp.handle_left_type = 'AUTO_CLAMPED'
+            kp.handle_right_type = 'AUTO_CLAMPED'
+        fc.update()
     return act
 
 def build_and_export_anims():
@@ -419,10 +436,10 @@ def build_and_export_anims():
     arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
 
     clips = {
-        "Anim_ReadyIdle": [(0, POSE_READY), (1, POSE_READY), (16, POSE_READY_BOB), (31, POSE_READY)],
-        "Anim_SplitStep": [(0, POSE_READY), (6, POSE_SPLIT_STEP), (14, POSE_READY)],
-        "Anim_ForehandOverhead": [(0, POSE_READY), (8, POSE_FH_PREP), (14, POSE_FH_IMPACT), (21, POSE_FH_FOLLOW), (30, POSE_READY)],
-        "Anim_JumpSmash": [(0, POSE_READY), (7, POSE_JS_CROUCH), (14, POSE_JS_APEX_PREP), (18, POSE_JS_APEX_STRIKE), (25, POSE_JS_LAND), (34, POSE_READY)],
+        "Anim_ReadyIdle": [(0, POSE_READY), (20, POSE_READY_BOB), (40, POSE_READY)],
+        "Anim_SplitStep": [(0, POSE_READY), (5, POSE_SPLIT_STEP), (13, POSE_READY)],
+        "Anim_ForehandOverhead": [(0, POSE_READY), (6, POSE_FH_PREP), (10, POSE_FH_ELBOW_LEAD), (13, POSE_FH_IMPACT), (21, POSE_FH_FOLLOW), (31, POSE_READY)],
+        "Anim_JumpSmash": [(0, POSE_READY), (6, POSE_JS_CROUCH), (13, POSE_JS_APEX_PREP), (17, POSE_JS_APEX_STRIKE), (25, POSE_JS_LAND), (35, POSE_READY)],
         "Anim_ForehandDrive": [(0, POSE_READY), (6, POSE_FH_DRIVE_PREP), (11, POSE_FH_DRIVE_HIT), (19, POSE_READY)],
         "Anim_BackhandDrive": [(0, POSE_READY), (6, POSE_BH_PREP), (11, POSE_BH_HIT), (19, POSE_READY)],
         "Anim_BackhandClear": [(0, POSE_READY), (7, POSE_BH_CLEAR_PREP), (13, POSE_BH_CLEAR_HIT), (24, POSE_READY)],
