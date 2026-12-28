@@ -209,6 +209,10 @@ def export_animated_athlete(model_fbx, glb_name):
     # seamless ReadyIdle entry/exit, zero YouTube-angle shoulder distortion, exact racket-face orientation!)
     biomech_clips = {
         "ReadyIdle":        [(0, bba.POSE_READY), (20, bba.POSE_READY_BOB), (40, bba.POSE_READY)],
+        "RunForward":       [(0, bba.POSE_RUN_FWD_0), (6, bba.POSE_RUN_FWD_6), (12, bba.POSE_RUN_FWD_12), (18, bba.POSE_RUN_FWD_18), (24, bba.POSE_RUN_FWD_0)],
+        "RunBackward":      [(0, bba.POSE_RUN_BWD_0), (6, bba.POSE_RUN_BWD_6), (12, bba.POSE_RUN_BWD_12), (18, bba.POSE_RUN_BWD_18), (24, bba.POSE_RUN_BWD_0)],
+        "StrafeLeft":       [(0, bba.POSE_STRAFE_L_0), (6, bba.POSE_STRAFE_L_6), (12, bba.POSE_STRAFE_L_12), (18, bba.POSE_STRAFE_L_18), (24, bba.POSE_STRAFE_L_0)],
+        "StrafeRight":      [(0, bba.POSE_STRAFE_R_0), (6, bba.POSE_STRAFE_R_6), (12, bba.POSE_STRAFE_R_12), (18, bba.POSE_STRAFE_R_18), (24, bba.POSE_STRAFE_R_0)],
         "SplitStep":        [(0, bba.POSE_READY), (5, bba.POSE_SPLIT_STEP), (13, bba.POSE_READY)],
         "ForehandOverhead": [(0, bba.POSE_READY), (6, bba.POSE_FH_PREP), (10, bba.POSE_FH_ELBOW_LEAD), (13, bba.POSE_FH_IMPACT), (21, bba.POSE_FH_FOLLOW), (31, bba.POSE_READY)],
         "JumpSmash":        [(0, bba.POSE_READY), (6, bba.POSE_JS_CROUCH), (13, bba.POSE_JS_APEX_PREP), (17, bba.POSE_JS_APEX_STRIKE), (25, bba.POSE_JS_LAND), (35, bba.POSE_READY)],
@@ -229,10 +233,6 @@ def export_animated_athlete(model_fbx, glb_name):
         push_nla(main_arm, cname, act)
 
     mocap_files = [
-        ("RunForward", "M_Run_001.fbx"),
-        ("RunBackward", "M_Run_Backwards_002.fbx"),
-        ("StrafeLeft", "M_Run_Strafe_Left_002.fbx"),
-        ("StrafeRight", "M_Run_Strafe_Right_002.fbx"),
         ("Celebrate", "M_Standing_Expressions_001.fbx"),
     ]
     for clip_name, afbx in mocap_files:

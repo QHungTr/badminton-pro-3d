@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=56';
-import { stepShuttle } from './physics.js?v=56';
-import { createSoftBlobShadow } from './vfx.js?v=56';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=57';
+import { stepShuttle } from './physics.js?v=57';
+import { createSoftBlobShadow } from './vfx.js?v=57';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -271,7 +271,8 @@ export class AthleteActor {
     this.mixer = new THREE.AnimationMixer(this.root);
     this.actions = {};
     this.upperActions = {};
-    const IN_PLACE_CLIPS = new Set(['RunForward', 'RunBackward', 'StrafeLeft', 'StrafeRight', 'Celebrate']);
+    // Locomotion clips are natively in-place & auto-grounded at Y=0.00m in Blender!
+    const IN_PLACE_CLIPS = new Set(['Celebrate']);
     const UPPER_STROKE_CLIPS = new Set([
       'ReadyIdle', 'ForehandOverhead', 'BackhandClear', 'ForehandDrive', 'BackhandDrive',
       'ForehandNetDrop', 'BackhandNetDrop', 'UnderhandLift', 'ServeShort', 'ServeHigh'
@@ -333,6 +334,7 @@ export class AthleteActor {
     this.locoNames = ['ReadyIdle', 'RunForward', 'RunBackward', 'StrafeLeft', 'StrafeRight'];
     this.locoWeights = { ReadyIdle: 1, RunForward: 0, RunBackward: 0, StrafeLeft: 0, StrafeRight: 0 };
     this.locoLayerWeight = 1.0;
+    this.locoCycleTime = 0;
     this.activeOneShotBase = null;
     this.spineTwistY = 0;
     for (const ln of this.locoNames) {
@@ -527,15 +529,26 @@ export class AthleteActor {
     }
 
     const targets = { ReadyIdle: tIdle, RunForward: tFwd, RunBackward: tBack, StrafeLeft: tLeft, StrafeRight: tRight };
-    const legSpd = 0.72 + Math.min(1.35, speedRatio) * 0.72;
+    // Match leg cycle speed directly to real court travel speed + phase-lock all 4 directions (ZERO skating/gliding!)
+    const actualSpd = Math.hypot(this.vel.x, this.vel.z);
+    const legSpd = THREE.MathUtils.clamp(actualSpd / 2.55, 0.72, 2.30);
+    const moveCycleDur = (this.actions['RunForward'] && this.actions['RunForward'].getClip().duration) || 0.80;
+    if (moveMag > 0.06) {
+      this.locoCycleTime = (this.locoCycleTime + dt * legSpd) % moveCycleDur;
+    }
     let bestName = 'ReadyIdle', bestW = -1;
     for (const ln of this.locoNames) {
-      this.locoWeights[ln] = THREE.MathUtils.damp(this.locoWeights[ln], targets[ln], 13, dt);
+      this.locoWeights[ln] = THREE.MathUtils.damp(this.locoWeights[ln], targets[ln], 14, dt);
       const act = this.actions[ln];
       if (!act) continue;
       const effW = this.locoWeights[ln] * this.locoLayerWeight;
       act.setEffectiveWeight(effW);
-      act.setEffectiveTimeScale(ln === 'ReadyIdle' ? 1.0 : legSpd);
+      if (ln === 'ReadyIdle') {
+        act.setEffectiveTimeScale(1.0);
+      } else {
+        act.setEffectiveTimeScale(0.0);
+        act.time = this.locoCycleTime;
+      }
       if (this.locoWeights[ln] > bestW) { bestW = this.locoWeights[ln]; bestName = ln; }
     }
     if (!this.isFullBodyAnim && !this.isJumping && !this.activeOneShotBase) {
@@ -807,17 +820,17 @@ export class AthleteActor {
     const fwdSign = this.teamSide < 0 ? 1 : -1;
     const localDx = sPos.x - this.root.position.x;
     const localDz = (sPos.z - this.root.position.z) * fwdSign;
-    const rx = 1.85 + bonus;
-    const rz = (localDz >= 0 ? 2.10 : 1.40) + bonus;
+    const rx = 1.90 + bonus;
+    const rz = (localDz >= 0 ? 2.15 : 1.70) + bonus;
     const normDist = Math.hypot(localDx / rx, localDz / rz);
-    return normDist <= 1.0 && sPos.y <= 3.45 && sPos.y >= 0.05;
+    return normDist <= 1.0 && sPos.y <= 3.45 && sPos.y >= 0.04;
   }
 
   canReachRadius(sPos, maxRadius = 0.85) {
     const dx = sPos.x - this.root.position.x;
     const dz = sPos.z - this.root.position.z;
     const dist2D = Math.hypot(dx, dz);
-    return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.05;
+    return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.04;
   }
 
   checkPreciseHitboxAt(actorPos, actorRotY, shuttleWorldPos, requestedShot, reachScale = 1.0) {
@@ -829,9 +842,10 @@ export class AthleteActor {
     const lz = dx * sinY + dz * cosY;
     const ly = shuttleWorldPos.y - actorPos.y;
     const localOffset = new THREE.Vector3(lx, ly, lz);
-    const maxSideX = 1.22 * reachScale;
-    const maxFrontZ = 1.12 * reachScale;
-    const maxBackZ = -0.38 * reachScale;
+    const maxSideX = 1.28 * reachScale;
+    const maxFrontZ = 1.15 * reachScale;
+    // Generous close-body / hip-depth reach so body-shots are ALWAYS hittable!
+    const maxBackZ = -0.58 * reachScale;
     const withinXZ = Math.abs(lx) <= maxSideX && lz <= maxFrontZ && lz >= maxBackZ;
     if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > 3.25) {
       return { canHit: false, resolvedShot: requestedShot, localOffset };

@@ -1012,6 +1012,117 @@ body.swap-hands .drag-hint { right: auto; left: calc(28px + var(--sal)); }
   }
 }
 
+/* ============================================================================
+   DEVICE-ADAPTIVE CONTROLS: PC KEYCAP BAR (body.is-pc) vs MOBILE TOUCH PAD (body.is-touch)
+   ============================================================================ */
+body.is-pc .joystick-zone,
+body.is-pc .circle-pad,
+body.is-pc .drag-hint {
+  display: none !important;
+}
+body.is-touch .pc-action-bar {
+  display: none !important;
+}
+
+.pc-action-bar {
+  position: fixed;
+  bottom: calc(12px + var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: rgba(7, 14, 28, 0.84);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  z-index: 24;
+}
+.pc-move-hint {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 10px;
+  font-weight: 800;
+  color: #9fc5e8;
+  white-space: nowrap;
+}
+.pc-move-hint kbd {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+}
+.pc-key-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pc-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 30, 52, 0.90);
+  color: #f4f8ff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.07s ease, box-shadow 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  white-space: nowrap;
+}
+.pc-key kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  color: #ffd65a;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.pc-key.clear     { border-color: rgba(56, 166, 255, 0.55); background: linear-gradient(135deg, rgba(24, 108, 200, 0.85), rgba(14, 62, 130, 0.88)); }
+.pc-key.drop      { border-color: rgba(44, 224, 152, 0.55); background: linear-gradient(135deg, rgba(16, 154, 108, 0.85), rgba(10, 96, 68, 0.88)); }
+.pc-key.smash     { border-color: rgba(255, 118, 72, 0.65); background: linear-gradient(135deg, rgba(215, 62, 34, 0.88), rgba(146, 28, 16, 0.90)); }
+.pc-key.jumpsmash { border-color: rgba(255, 214, 90, 0.80); background: linear-gradient(135deg, rgba(235, 92, 24, 0.92), rgba(175, 22, 22, 0.94)); }
+.pc-key.drive     { border-color: rgba(246, 178, 36, 0.58); background: linear-gradient(135deg, rgba(206, 132, 16, 0.85), rgba(140, 78, 8, 0.88)); }
+.pc-key.dive      { border-color: rgba(78, 230, 255, 0.58); background: linear-gradient(135deg, rgba(14, 134, 176, 0.85), rgba(10, 78, 118, 0.88)); }
+.pc-key.pressed,
+.pc-key:active {
+  transform: translateY(2px) scale(0.96);
+  filter: brightness(1.22);
+  border-color: #ffffff;
+}
+.pc-key.hit-ready {
+  border-color: #35f5c6;
+  box-shadow: 0 0 16px rgba(53, 245, 198, 0.72);
+}
+.pc-key.smash-hot {
+  border-color: #ffd65a !important;
+  box-shadow: 0 0 22px rgba(255, 180, 36, 0.95) !important;
+  transform: translateY(-2px);
+}
+.pc-key.serve-mode {
+  border-color: #4ee6ff;
+  box-shadow: 0 0 14px rgba(78, 230, 255, 0.55);
+}
+body.is-pc .bh-indicator {
+  bottom: calc(64px + var(--sab));
+}
+
 /* INTERACTIVE 6-STEP TUTORIAL COACH BAR & SPOTLIGHTS */
 .tutorial-bar {
   position: fixed;

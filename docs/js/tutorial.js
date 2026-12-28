@@ -7,27 +7,29 @@ export const TUTORIAL_STEPS = [
   {
     id: 'move',
     highlight: ['#joystick-zone'],
+    highlightPc: ['.pc-move-hint'],
     vi: {
       title: 'BƯỚC 1/6 • DI CHUYỂN (FOOTWORK)',
       mobile: 'Chạm & kéo ngón cái TRÁI ở bất kỳ đâu góc dưới trái để chạy vào vòng tròn vàng trên sân!',
       pc: 'Dùng phím W A S D (hoặc Phím mũi tên) chạy vào vòng tròn vàng trên sân!',
-      tip: 'Mẹo: Vùng chạm Joystick rộng khắp góc dưới trái, bạn không cần bấm trúng chính giữa vòng tròn.'
+      tip: 'Mẹo: Di chuyển mượt theo 8 hướng; khi đứng vào vòng tròn, phím di chuyển tự đổi sang căn hướng đánh cầu.'
     },
     en: {
       title: 'STEP 1/6 • COURT FOOTWORK',
       mobile: 'Touch & drag anywhere in the lower-left area to run into the glowing golden ring!',
       pc: 'Use W A S D (or Arrow keys) to run into the glowing golden ring on court!',
-      tip: 'Tip: The floating joystick catches your left thumb anywhere on the lower-left screen.'
+      tip: 'Tip: Smooth 8-way footwork; once inside the landing ring, directions aim your shot.'
     }
   },
   {
     id: 'serve',
     highlight: ['.circle-btn.drop', '.circle-btn.clear'],
+    highlightPc: ['.pc-key.drop', '.pc-key.clear'],
     vi: {
       title: 'BƯỚC 2/6 • GIAO CẦU CHÉO SÂN',
       mobile: 'Chạm nút GIAO NGẮN (xanh lá) hoặc GIAO CAO (xanh dương) để phát cầu qua lưới!',
       pc: 'Bấm phím K (Giao ngắn) hoặc J (Giao cao) để phát cầu chéo sân qua lưới!',
-      tip: 'Khi tới lượt giao cầu, các nút tự đổi tên thành GIAO NGẮN / GIAO CAO rất dễ nhận biết.'
+      tip: 'Khi tới lượt giao cầu, thanh nút tự đổi tên thành GIAO NGẮN / GIAO CAO rất dễ nhận biết.'
     },
     en: {
       title: 'STEP 2/6 • CROSS-COURT SERVE',
@@ -39,54 +41,58 @@ export const TUTORIAL_STEPS = [
   {
     id: 'clear',
     highlight: ['.circle-btn.clear'],
+    highlightPc: ['.pc-key.clear'],
     vi: {
       title: 'BƯỚC 3/6 • PHÔNG CẦU SÂU (CLEAR)',
       mobile: 'Chạy tới vòng tròn điểm rơi — khi vòng tròn hóa XANH LÁ, bấm nhanh nút PHÔNG!',
       pc: 'Chạy vào vòng tròn điểm rơi — khi hóa XANH LÁ, bấm phím J để Phông sâu!',
-      tip: 'Chạm nhanh = ra cầu chuẩn lực Sweet-Spot ngay! Chờ vòng tròn dưới đất nháy xanh là bấm.'
+      tip: 'Bấm nhanh = ra cầu chuẩn lực Sweet-Spot ngay! Giữ phím lâu hơn để căn thanh lực.'
     },
     en: {
       title: 'STEP 3/6 • HIGH DEEP CLEAR',
       mobile: 'Move to the landing ring — when it turns GREEN, tap CLEAR!',
       pc: 'Run into the landing ring — when it turns GREEN, press J for a deep Clear!',
-      tip: 'A quick tap always delivers crisp Sweet-Spot power — no need to hold!'
+      tip: 'A quick tap/press always delivers crisp Sweet-Spot power!'
     }
   },
   {
     id: 'drop',
     highlight: ['.circle-btn.drop'],
+    highlightPc: ['.pc-key.drop'],
     vi: {
       title: 'BƯỚC 4/6 • BỎ NHỎ GÀI LƯỚI (DROP)',
       mobile: 'Đón quả cầu giữa sân và bấm nút BỎ NHỎ (xanh lá) để gài cầu sát mép lưới!',
       pc: 'Đón cầu và bấm phím K để Bỏ nhỏ sát lưới kéo đối thủ lên trước!',
-      tip: 'Đẩy nhẹ Joystick trái/phải lúc đánh để điều hướng cầu chéo góc cực hiểm.'
+      tip: 'Kết hợp A/D (hoặc Joystick trái/phải) lúc đánh để điều hướng cầu chéo góc cực hiểm.'
     },
     en: {
       title: 'STEP 4/6 • TIGHT DROP SHOT',
       mobile: 'Reach the shuttle and tap DROP (green) to place it tight over the net!',
       pc: 'Reach the shuttle and press K for a tight Drop shot!',
-      tip: 'Push Left/Right on your stick while hitting to aim cross-court.'
+      tip: 'Hold Left/Right while hitting to aim sharp cross-court angles.'
     }
   },
   {
     id: 'smash',
     highlight: ['.circle-btn.smash'],
+    highlightPc: ['.pc-key.smash', '.pc-key.jumpsmash'],
     vi: {
-      title: 'BƯỚC 5/6 • ĐẬP CẦU & KÉO ↑ NHẢY ĐẬP',
+      title: 'BƯỚC 5/6 • ĐẬP CẦU & NHẢY ĐẬP',
       mobile: 'Cầu bổng đang tới! Bấm ĐẬP CẦU (hoặc giữ + KÉO LÊN ↑ để NHẢY ĐẬP uy lực)!',
-      pc: 'Cầu bổng đang tới! Bấm L (Đập cầu) hoặc SPACE để NHẢY ĐẬP uy lực!',
-      tip: 'Khi cầu trên cao, nút ĐẬP CẦU sẽ sáng rực viền vàng báo hiệu thời cơ dứt điểm!'
+      pc: 'Cầu bổng đang tới! Bấm L (Đập đứng) hoặc SPACE để NHẢY ĐẬP 1 phím siêu uy lực!',
+      tip: 'Trên PC có phím SPACE riêng cho Nhảy Đập và U riêng cho Bay Cứu — không cần kéo!'
     },
     en: {
-      title: 'STEP 5/6 • SMASH & DRAG ↑ JUMP SMASH',
+      title: 'STEP 5/6 • SMASH & JUMP SMASH',
       mobile: 'High lob incoming! Tap SMASH — or hold & DRAG UP ↑ for a Jump Smash!',
-      pc: 'High lob incoming! Press L (Smash) or SPACE for an explosive Jump Smash!',
-      tip: 'When the shuttle is high, the SMASH button glows gold to signal a kill chance!'
+      pc: 'High lob incoming! Press L (Smash) or SPACE for a 1-press Jump Smash!',
+      tip: 'On PC, SPACE is dedicated to Jump Smash and U to Dive Save — zero dragging!'
     }
   },
   {
     id: 'backhand',
     highlight: ['.circle-btn.clear', '.circle-btn.drop'],
+    highlightPc: ['.pc-key.clear', '.pc-key.drop'],
     vi: {
       title: 'BƯỚC 6/6 • TRÁI TAY TỰ ĐỘNG (BACKHAND)',
       mobile: 'Cầu bay sang góc TRÁI! Không cần nút riêng — bấm PHÔNG hoặc BỎ NHỎ để tự đánh Trái tay!',
@@ -154,12 +160,15 @@ export class TutorialManager {
 
   applyHighlights(step) {
     this.clearHighlights();
-    if (!step || !step.highlight) return;
-    step.highlight.forEach(sel => {
+    if (!step) return;
+    const isPc = document.body.classList.contains('is-pc');
+    const sels = (isPc && step.highlightPc) ? step.highlightPc : step.highlight;
+    if (!sels) return;
+    sels.forEach(sel => {
       const el = document.querySelector(sel);
       if (!el) return;
       el.classList.add('tut-spotlight');
-      if (step.id === 'smash') el.classList.add('tut-swipe-up');
+      if (!isPc && step.id === 'smash') el.classList.add('tut-swipe-up');
       this._highlightedEls.push(el);
     });
   }
@@ -235,7 +244,7 @@ export class TutorialManager {
     const g = this.game;
     const en = (g.lang === 'en');
     const copy = en ? step.en : step.vi;
-    const isTouch = g.isTouchDevice || g.isMobile;
+    const isTouch = document.body.classList.contains('is-touch');
 
     const titleEl = document.getElementById('tut-step-title');
     const descEl = document.getElementById('tut-step-desc');

@@ -12,17 +12,17 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=56';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=56';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=56';
-import { SoundBank } from './audio.js?v=56';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=56';
-import { AthleteActor } from './athlete.js?v=56';
-import { SocialMultiManager } from './multiplayer.js?v=56';
-import { getLang, setLang, t } from './i18n.js?v=56';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=56';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=56';
-import { TutorialManager } from './tutorial.js?v=56';
+} from './constants.js?v=57';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=57';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=57';
+import { SoundBank } from './audio.js?v=57';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=57';
+import { AthleteActor } from './athlete.js?v=57';
+import { SocialMultiManager } from './multiplayer.js?v=57';
+import { getLang, setLang, t } from './i18n.js?v=57';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=57';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=57';
+import { TutorialManager } from './tutorial.js?v=57';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -184,7 +184,9 @@ class BadmintonGame {
     this.lastPreviewShot = 'Clear';
     this.camPreset = +(localStorage.getItem('bp_cam') ?? 0) % 3;
     this.arenaThemeIdx = +(localStorage.getItem('bp_arena') ?? 4) % ARENA_THEMES.length;
-    this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    const isCoarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    this.isTouchDevice = isCoarsePointer || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    this.uiKindMode = localStorage.getItem('bp_ui_kind') || 'auto';
     // Mobile touch defaults to Easy Touch Mode (forgiving timing & wider hitbox) + Medium Move Assist (only when dragging stick!)
     const savedCtrlEasy = localStorage.getItem('bp_ctrl_easy');
     this.easyTouchMode = savedCtrlEasy !== null ? savedCtrlEasy === '1' : this.isTouchDevice;
@@ -254,7 +256,8 @@ class BadmintonGame {
   updateViewportAndCamera() {
     const { w, h } = this.getViewportSize();
     this.viewAspect = w / h;
-    this.isMobile = Math.min(w, h) < 760 || /Mobi|Android/i.test(navigator.userAgent);
+    this.isMobile = this.isTouchDevice || Math.min(w, h) < 560;
+    if (this.applyControlUIMode) this.applyControlUIMode();
     const baseDpr = this.isMobile ? Math.min(window.devicePixelRatio || 1, 1.0) : Math.min(window.devicePixelRatio || 1, 1.5);
     if (!this.curDpr) this.curDpr = baseDpr;
     this.minDpr = this.isMobile ? 0.75 : 1.0;
@@ -857,6 +860,26 @@ class BadmintonGame {
       : (en ? 'Right-Handed Layout (Joystick Left, Buttons Right)' : 'Bố cục mặc định: Thuận tay phải (Joystick trái)'));
   }
 
+  applyControlUIMode() {
+    const useTouch = this.uiKindMode === 'touch'
+      ? true
+      : (this.uiKindMode === 'pc' ? false : !!this.isTouchDevice);
+    document.body.classList.toggle('is-touch', useTouch);
+    document.body.classList.toggle('is-pc', !useTouch);
+    if (this.tutorial && this.tutorial.active) {
+      this.tutorial.applyHighlights(this.tutorial.currentStep);
+      this.tutorial.renderBar();
+    }
+  }
+
+  toggleControlUIMode() {
+    const order = ['auto', 'pc', 'touch'];
+    this.uiKindMode = order[(order.indexOf(this.uiKindMode) + 1) % order.length];
+    localStorage.setItem('bp_ui_kind', this.uiKindMode);
+    this.applyControlUIMode();
+    this.refreshSettingsUI();
+  }
+
   setButtonScale(pct) {
     const clamped = Math.max(80, Math.min(135, Math.round(pct)));
     this.btnScale = clamped;
@@ -1074,7 +1097,43 @@ class BadmintonGame {
     };
     if ($('btn-toggle-ctrlmode')) $('btn-toggle-ctrlmode').onclick = () => { this.sound.play('click'); this.toggleControlMode(); };
     if ($('btn-toggle-swaphands')) $('btn-toggle-swaphands').onclick = () => { this.sound.play('click'); this.toggleSwapHands(); };
+    if ($('btn-toggle-uikind')) $('btn-toggle-uikind').onclick = () => { this.sound.play('click'); this.toggleControlUIMode(); };
     document.body.classList.toggle('swap-hands', this.swapHands);
+    this.applyControlUIMode();
+
+    // Mouse-clickable PC Keycap Action Bar buttons (also synced with keyboard press visuals!)
+    document.querySelectorAll('.pc-key').forEach(btn => {
+      let pid = null, servedOnDown = false;
+      const baseShot = btn.dataset.pcShot;
+      const dragFlag = btn.dataset.pcDrag === '1';
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.umpireToss) return;
+        pid = e.pointerId;
+        servedOnDown = false;
+        btn.classList.add('pressed');
+        if (this.waitingPlayerServe) {
+          servedOnDown = true;
+          this.onPlayerCircularShot(baseShot, dragFlag, null);
+          return;
+        }
+        this.lastPreviewShot = this._resolveShotType(baseShot, dragFlag);
+        if (this.human && this.isRallyActive) {
+          this.powerGauge.startCharge(baseShot, this.human.stamina, this.easyTouchMode);
+        }
+      });
+      const rel = e => {
+        if (pid !== e.pointerId) return;
+        pid = null;
+        btn.classList.remove('pressed');
+        if (servedOnDown) { servedOnDown = false; return; }
+        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
+        this.onPlayerCircularShot(baseShot, dragFlag, pRes);
+      };
+      btn.addEventListener('pointerup', rel);
+      btn.addEventListener('pointercancel', rel);
+    });
     $('btn-toggle-sfx').onclick = () => {
       this.sound.enabled = !this.sound.enabled;
       localStorage.setItem('bp_sfx', this.sound.enabled ? '1' : '0');
@@ -1285,7 +1344,7 @@ class BadmintonGame {
         }
         return;
       }
-      if (this.isPaused) return;
+      if (this.isPaused || this.umpireToss) return;
       if (this.replayActive && (code === 'Space' || code === 'Enter')) {
         e.preventDefault();
         this.finishPointReplay();
@@ -1295,30 +1354,43 @@ class BadmintonGame {
       this.keys[code] = true;
       if (!document.getElementById('hud-screen').classList.contains('active')) return;
       if (e.repeat) return;
-      let btnType = null, dragUp = e.shiftKey;
-      if (code === 'KeyJ' || code === 'Digit1') btnType = 'Clear';
-      else if (code === 'KeyK' || code === 'Digit2') btnType = 'Drop';
-      else if (code === 'KeyL' || code === 'Digit3') btnType = 'Smash';
-      else if (code === 'Space' || code === 'KeyU') { btnType = 'Smash'; dragUp = true; }
-      else if (code === 'KeyI' || code === 'KeyH' || code === 'Digit4') btnType = 'Drive';
+      // Dedicated 1-press PC keys (NO drag-up needed on PC!):
+      // J=Clear, K=Drop, L=Smash, SPACE=JumpSmash, I=Drive, U/H=DiveRescue!
+      let btnType = null, dragUp = e.shiftKey, pcKeyCode = code;
+      if (code === 'KeyJ' || code === 'Digit1') { btnType = 'Clear'; pcKeyCode = 'KeyJ'; }
+      else if (code === 'KeyK' || code === 'Digit2') { btnType = 'Drop'; pcKeyCode = 'KeyK'; }
+      else if (code === 'KeyL' || code === 'Digit3') { btnType = 'Smash'; pcKeyCode = 'KeyL'; }
+      else if (code === 'Space') { btnType = 'Smash'; dragUp = true; pcKeyCode = 'Space'; }
+      else if (code === 'KeyI' || code === 'Digit4') { btnType = 'Drive'; pcKeyCode = 'KeyI'; }
+      else if (code === 'KeyU' || code === 'KeyH' || code === 'Digit5') { btnType = 'Drive'; dragUp = true; pcKeyCode = 'KeyU'; }
       if (btnType) {
-        if (this.waitingPlayerServe && !this.umpireToss) {
+        const pcEl = document.querySelector(`.pc-key[data-pc-code="${pcKeyCode}"]`);
+        if (pcEl) pcEl.classList.add('pressed');
+        if (this.waitingPlayerServe) {
           this.onPlayerCircularShot(btnType, dragUp, null);
         } else {
           this.kbChargeKey = code;
           this.kbChargeBtn = btnType;
           this.kbChargeDrag = dragUp;
+          this.kbChargePcCode = pcKeyCode;
           this.lastPreviewShot = this._resolveShotType(btnType, dragUp);
-          if (this.human && this.isRallyActive) this.powerGauge.startCharge(btnType, this.human.stamina);
+          if (this.human && this.isRallyActive) this.powerGauge.startCharge(btnType, this.human.stamina, this.easyTouchMode);
         }
       }
     });
     window.addEventListener('keyup', e => {
       const code = e.code;
       this.keys[code] = false;
+      const pcCodeMap = { KeyJ: 'KeyJ', Digit1: 'KeyJ', KeyK: 'KeyK', Digit2: 'KeyK', KeyL: 'KeyL', Digit3: 'KeyL', Space: 'Space', KeyI: 'KeyI', Digit4: 'KeyI', KeyU: 'KeyU', KeyH: 'KeyU', Digit5: 'KeyU' };
+      const mapped = pcCodeMap[code];
+      if (mapped) {
+        const pcEl = document.querySelector(`.pc-key[data-pc-code="${mapped}"]`);
+        if (pcEl) pcEl.classList.remove('pressed');
+      }
       if (this.kbChargeKey && code === this.kbChargeKey) {
         const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag;
         this.kbChargeKey = null; this.kbChargeBtn = null;
+        if (this.umpireToss) { this.powerGauge.cancel(); return; }
         const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
         this.onPlayerCircularShot(btnType, dragUp, pRes);
       }
@@ -1364,50 +1436,74 @@ class BadmintonGame {
 
   replaceShuttlecock(allowDuringPause = false) {
     const en = (this.lang === 'en');
-    // Official BWF Shuttle Change Rule:
-    // Allowed between points when wear <= 50%, emergency swap <= 10%, OR anytime from Pause menu!
+    if (this.umpireToss) return;
+    // OFFICIAL BWF RULE: ONLY the current server (between points, before serving) can request a shuttle change!
+    const isPlayerServingNow = (this.waitingPlayerServe && !this.isRallyActive && this.servingTeam < 0);
+    if (!isPlayerServingNow) {
+      this.showToast(en
+        ? 'Only the current server (between points) can request a new shuttle!'
+        : 'Chỉ người đang giao cầu (giữa các điểm) mới được quyền đổi cầu mới!');
+      return;
+    }
     if (this.shuttleWear > 50 && !allowDuringPause) {
       this.showToast(en
         ? `Shuttle is still fresh (${Math.round(this.shuttleWear)}%)! Change allowed at ≤ 50%.`
-        : `Cầu còn tốt (${Math.round(this.shuttleWear)}%)! Chỉ được xin đổi khi cầu ≤ 50%.`);
+        : `Cầu còn tốt (${Math.round(this.shuttleWear)}%)! Chỉ được đổi khi cầu ≤ 50%.`);
       return;
     }
-    if (this.isRallyActive && this.shuttleWear > 10 && !allowDuringPause) {
-      this.showToast(en ? 'Wait until the rally ends to change shuttle!' : 'Chờ hết pha cầu (điểm xong) mới được đổi cầu mới!');
-      return;
-    }
-    if (this.umpireToss) return; // Already animating exchange!
     if (this.replayActive) this.finishPointReplay();
-    this.shuttleWear = 100;
-    if (this.shuttleInnerRef) this.shuttleInnerRef.scale.setScalar(1.68);
-    if (this.shuttleFeatherMat) this.shuttleFeatherMat.color.setHex(0xfbfdff);
-    this.sound.play('click', 0.8);
-    this.showToast(en ? '🏸 Umpire tossing a fresh feather shuttlecock...' : '🏸 Trọng tài chính đang tung cầu lông vũ mới cho bạn...', 2200);
+    this.startUmpireShuttleSwap(this.human, null);
+  }
 
-    // Launch Full 1.85s 3-Phase Cinematic Exchange (Umpire arm raise -> High Arc Toss -> Player Catch!)
-    if (this.human && this.tossShuttleObj) {
-      const pPos = this.human.root.position;
-      this.umpireToss = {
-        elapsed: 0,
-        dur: 1.85,
-        tossedSound: false,
-        caughtSound: false,
-        playerRequested: false,
-        playerCaught: false,
-        savedRotY: this.human.targetBodyRotY,
-        start: new THREE.Vector3(-3.42, 2.52, 0.06),
-        end: new THREE.Vector3(pPos.x + 0.18, 1.32, pPos.z + 0.22)
-      };
-      // Turn player toward Chair Umpire (-3.85, 0) & wave hand up to request shuttle!
-      const dxU = -3.85 - pPos.x;
-      const dzU = 0.0 - pPos.z;
-      this.human.targetBodyRotY = Math.atan2(dxU, dzU);
-      this.human.playStrokeAnim('ForehandDrive', false, 0.85, 'forehand');
-      this.tossShuttleObj.position.copy(this.umpireToss.start);
-      this.tossShuttleObj.scale.setScalar(1.38); // Slightly boosted during toss so clearly visible on mobile!
-      this.tossShuttleObj.visible = true;
-      if (this.shuttleObj) this.shuttleObj.visible = false; // Hide old shuttle while Umpire tosses fresh one!
+  // Clean, fully paused 2.0s Chair Umpire -> Server shuttlecock handoff (zero input/movement bugs!)
+  startUmpireShuttleSwap(serverActor, onComplete = null) {
+    if (!serverActor || !this.tossShuttleObj || this.umpireToss) {
+      if (onComplete) onComplete();
+      return;
     }
+    const en = (this.lang === 'en');
+    // Freeze ALL athletes, inputs, and pending shots so play cleanly stops while the Umpire hands over the new shuttle!
+    this.queuedShot = null;
+    this.pendingImpacts = [];
+    this.powerGauge.cancel();
+    this.kbChargeKey = null;
+    this.joystickVec.set(0, 0);
+    this.athletes.forEach(a => {
+      if (!a) return;
+      a.vel.set(0, 0, 0);
+      a.moveInput.set(0, 0, 0);
+      a.swingAssistActive = false;
+      a.isHoldingServeShuttle = false;
+    });
+
+    this.sound.play('click', 0.8);
+    const isHumanSrv = (serverActor === this.human);
+    this.showToast(isHumanSrv
+      ? (en ? '🏸 Play paused — Umpire handing you a fresh shuttlecock...' : '🏸 Tạm dừng đổi cầu — Trọng tài đang đưa cầu mới cho bạn...')
+      : (en ? '🏸 Opponent server requested a fresh shuttlecock...' : '🏸 Đối thủ đang giao cầu xin đổi cầu mới...'), 2100);
+
+    const pPos = serverActor.root.position;
+    this.umpireToss = {
+      serverActor,
+      onComplete,
+      elapsed: 0,
+      dur: 2.0,
+      tossedSound: false,
+      caughtSound: false,
+      savedRotY: serverActor.baseRotY,
+      start: new THREE.Vector3(-3.42, 2.52, 0.06),
+      end: new THREE.Vector3(pPos.x + (serverActor.teamSide < 0 ? 0.16 : -0.16), 1.32, pPos.z + (serverActor.teamSide < 0 ? 0.24 : -0.24))
+    };
+    const dxU = -3.85 - pPos.x;
+    const dzU = 0.0 - pPos.z;
+    serverActor.targetBodyRotY = Math.atan2(dxU, dzU);
+    serverActor.playStrokeAnim('ForehandDrive', false, 0.82, 'forehand');
+    this.tossShuttleObj.position.copy(this.umpireToss.start);
+    this.tossShuttleObj.scale.setScalar(1.38);
+    this.tossShuttleObj.visible = true;
+    if (this.shuttleObj) this.shuttleObj.visible = false;
+    const swapBtn = document.getElementById('btn-change-shuttle');
+    if (swapBtn) swapBtn.style.display = 'none';
   }
 
   toggleLanguage() {
@@ -1579,6 +1675,10 @@ class BadmintonGame {
     if (pCtrl) pCtrl.textContent = l === 'en' ? (this.easyTouchMode ? 'CTRL: EASY' : 'CTRL: PRO') : (this.easyTouchMode ? 'ĐIỀU KHIỂN: DỄ' : 'ĐIỀU KHIỂN: PRO');
     const bSwap = document.getElementById('btn-toggle-swaphands');
     if (bSwap) bSwap.textContent = this.swapHands ? t('swapHandsOn', l) : t('swapHandsOff', l);
+    const bUiK = document.getElementById('btn-toggle-uikind');
+    if (bUiK) bUiK.textContent = this.uiKindMode === 'pc' ? t('uiKindPc', l) : (this.uiKindMode === 'touch' ? t('uiKindTouch', l) : t('uiKindAuto', l));
+    const pcMv = document.getElementById('pc-move-lbl');
+    if (pcMv) pcMv.textContent = t('pcMoveLbl', l);
     const pSwap = document.getElementById('btn-pause-swaphands');
     if (pSwap) pSwap.textContent = l === 'en' ? (this.swapHands ? 'HAND: LEFT' : 'HAND: RIGHT') : (this.swapHands ? 'TAY: TRÁI' : 'TAY: PHẢI');
     const pTut = document.getElementById('btn-pause-tutorial');
@@ -1597,6 +1697,14 @@ class BadmintonGame {
         drop:  document.querySelector('.circle-btn.drop'),
         drive: document.querySelector('.circle-btn.drive')
       };
+      this._pcBtns = {
+        clear:     document.querySelector('.pc-key.clear'),
+        drop:      document.querySelector('.pc-key.drop'),
+        smash:     document.querySelector('.pc-key.smash'),
+        jumpsmash: document.querySelector('.pc-key.jumpsmash'),
+        drive:     document.querySelector('.pc-key.drive'),
+        dive:      document.querySelector('.pc-key.dive')
+      };
     }
     if (this._btnServeMode !== isServe) {
       this._btnServeMode = isServe;
@@ -1608,16 +1716,34 @@ class BadmintonGame {
         if (sEl) sEl.textContent = t(sk, l);
         el.classList.toggle('serve-mode', isServe);
       };
+      const setPc = (el, tk) => {
+        if (!el) return;
+        const tEl = el.querySelector('.pk-title');
+        if (tEl) tEl.textContent = t(tk, l);
+        el.classList.toggle('serve-mode', isServe);
+      };
       if (isServe) {
         setLbl(this._padBtns.smash, 'srvFlick', 'srvFlickSub');
         setLbl(this._padBtns.clear, 'srvHigh', 'srvHighSub');
         setLbl(this._padBtns.drop,  'srvShort', 'srvShortSub');
         setLbl(this._padBtns.drive, 'srvDrive', 'srvDriveSub');
+        setPc(this._pcBtns.clear, 'srvHigh');
+        setPc(this._pcBtns.drop, 'srvShort');
+        setPc(this._pcBtns.smash, 'srvFlick');
+        setPc(this._pcBtns.jumpsmash, 'srvFlick');
+        setPc(this._pcBtns.drive, 'srvDrive');
+        setPc(this._pcBtns.dive, 'srvFlick');
       } else {
         setLbl(this._padBtns.smash, 'btnSmash', 'btnSmashSub');
         setLbl(this._padBtns.clear, 'btnClear', 'btnClearSub');
         setLbl(this._padBtns.drop,  'btnDrop', 'btnDropSub');
         setLbl(this._padBtns.drive, 'btnDrive', 'btnDriveSub');
+        setPc(this._pcBtns.clear, 'btnClear');
+        setPc(this._pcBtns.drop, 'btnDrop');
+        setPc(this._pcBtns.smash, 'btnSmash');
+        setPc(this._pcBtns.jumpsmash, 'pcJumpSmash');
+        setPc(this._pcBtns.drive, 'btnDrive');
+        setPc(this._pcBtns.dive, 'pcDive');
       }
     }
     const { smash, clear, drop, drive } = this._padBtns;
@@ -1629,6 +1755,15 @@ class BadmintonGame {
     if (clear) clear.classList.toggle('hit-ready', ready);
     if (drop)  drop.classList.toggle('hit-ready', ready);
     if (drive) drive.classList.toggle('hit-ready', ready);
+    if (this._pcBtns) {
+      const { clear: pc, drop: pd, smash: ps, jumpsmash: pjs, drive: pdr, dive: pdv } = this._pcBtns;
+      if (pc)  pc.classList.toggle('hit-ready', ready);
+      if (pd)  pd.classList.toggle('hit-ready', ready);
+      if (pdr) pdr.classList.toggle('hit-ready', ready);
+      if (pdv) pdv.classList.toggle('hit-ready', ready);
+      if (ps)  { ps.classList.toggle('hit-ready', ready && !isHighLob); ps.classList.toggle('smash-hot', ready && isHighLob); }
+      if (pjs) { pjs.classList.toggle('hit-ready', ready && !isHighLob); pjs.classList.toggle('smash-hot', ready && isHighLob); }
+    }
   }
 
   initKnockout() {
@@ -3106,18 +3241,26 @@ class BadmintonGame {
       this.waitingPlayerServe = false;
       this.opp1.setGrip('serve');
       this.showBanner(en ? 'OPPONENT SERVING...' : 'ĐỐI THỦ ĐANG GIAO CẦU...', '#ffd65a');
-      setTimeout(() => {
-        if (this.isMatchOver || this.waitingPlayerServe || this.isMenuDemo) return;
-        const high = !doubles && Math.random() < 0.45;
-        const tx = -Math.sign(oppBoxX) * (0.75 + Math.random() * 1.1);
-        const tz = high ? -(5.4 + Math.random() * 0.65) : -(2.28 + Math.random() * 0.45);
-        this.isRallyActive = true;
-        this.isServeShotInFlight = true;
-        this.launchShuttle(this.shuttlePos, new THREE.Vector3(tx, 0, tz), 1, high ? 'ServeHigh' : 'ServeShort', this.opp1, false, 1.0);
-        this.opp1.playStrokeAnim(high ? 'ServeHigh' : 'ServeShort', false, 1.2, 'serve');
-        this.human.playAnim('SplitStep', 0.08, 1.3);
-        this.showBanner('', '#fff');
-      }, 900);
+      const launchAIServe = () => {
+        setTimeout(() => {
+          if (this.isMatchOver || this.waitingPlayerServe || this.isMenuDemo || this.umpireToss) return;
+          const high = !doubles && Math.random() < 0.45;
+          const tx = -Math.sign(oppBoxX) * (0.75 + Math.random() * 1.1);
+          const tz = high ? -(5.4 + Math.random() * 0.65) : -(2.28 + Math.random() * 0.45);
+          this.isRallyActive = true;
+          this.isServeShotInFlight = true;
+          this.launchShuttle(this.shuttlePos, new THREE.Vector3(tx, 0, tz), 1, high ? 'ServeHigh' : 'ServeShort', this.opp1, false, 1.0);
+          this.opp1.playStrokeAnim(high ? 'ServeHigh' : 'ServeShort', false, 1.2, 'serve');
+          this.human.playAnim('SplitStep', 0.08, 1.3);
+          this.showBanner('', '#fff');
+        }, 900);
+      };
+      // If shuttle is worn <= 50% when opponent is the server, AI server pauses to receive a fresh shuttle from Umpire first!
+      if (!this.isOnlineMatch && this.shuttleWear <= 50) {
+        this.startUmpireShuttleSwap(this.opp1, launchAIServe);
+      } else {
+        launchAIServe();
+      }
     }
     this._broadcastServeReset();
   }
@@ -3274,7 +3417,7 @@ class BadmintonGame {
 
   // Handle 4 Authentic Badminton Circular Strokes + Dynamic Shot Power Gauge result!
   onPlayerCircularShot(baseBtn, isDragUp, powerResult = null) {
-    if (!this.human || this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive) return;
+    if (!this.human || this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive || this.umpireToss) return;
     if (this.isOnlineMatch && !this.onlineIsHost) {
       const stick = this.getScreenStick();
       const flip = this.onlineSlot >= 2 ? -1 : 1;
@@ -4044,23 +4187,8 @@ class BadmintonGame {
         }
       }
 
-      // OFFICIAL BWF BODY TOUCH FAULT: shuttle strikes a non-swinging opponent's torso capsule!
-      if (!this.isMenuDemo && this.mode !== 'Training' && this.isRallyActive &&
-          this.shuttleFlightAge > 0.15 && this.pendingImpacts.length === 0 &&
-          this.shuttlePos.y >= 0.55 && this.shuttlePos.y <= 1.60) {
-        for (const a of this.athletes) {
-          if (a.teamSide === this.shuttleLastTeam || a.isSwinging || a.isJumping) continue;
-          const distXZ = Math.hypot(this.shuttlePos.x - a.root.position.x, this.shuttlePos.z - a.root.position.z);
-          if (distXZ < 0.24) {
-            this.shuttleInFlight = false;
-            this.shuttleVel.set(0, 0, 0);
-            this.callRefereeFault(this.shuttleLastTeam, 'LỖI CẦU CHẠM NGƯỜI (BODY TOUCH FAULT)!');
-            return;
-          }
-        }
-      }
-
       // Keep shuttle hovering right at racket sweet-spot during the brief 80ms OnRacketHitBall wind-up so it cannot touch floor!
+      // (Body-touch fault intentionally removed so close-to-body shuttles are ALWAYS playable!)
       if (this.pendingImpacts.length > 0 && this.shuttlePos.y < 0.25) {
         this.shuttlePos.y = 0.25;
         this.shuttleVel.y = Math.max(0, this.shuttleVel.y);
@@ -4564,25 +4692,34 @@ class BadmintonGame {
       this._uQuat.setFromAxisAngle(this._uAxis, this._uYaw);
       this.umpireHead.quaternion.copy(this.umpireHeadRestQ).multiply(this._uQuat);
     }
-    // FULL 1.85s 3-PHASE CINEMATIC SHUTTLE EXCHANGE (Umpire Arm Lift -> Parabolic Toss -> Player Catch!)
+    // FULL 2.0s PAUSED 3-PHASE CINEMATIC SHUTTLE EXCHANGE (Play stops completely while Umpire hands new shuttle to Server!)
     if (this.umpireToss) {
       const ut = this.umpireToss;
+      const srv = ut.serverActor || this.human;
       ut.elapsed += rawDt;
       const t = Math.min(1, ut.elapsed / ut.dur);
       const isPortrait = this.camera.aspect < 0.95;
 
-      // Update Player endpoint live
-      if (this.human) {
-        ut.end.set(this.human.root.position.x + 0.18, 1.32, this.human.root.position.z + 0.22);
+      // Keep ALL athletes frozen in place (zero sliding/movement) while updating standing/catching pose!
+      this.athletes.forEach(a => {
+        if (!a) return;
+        a.vel.set(0, 0, 0);
+        a.moveInput.set(0, 0, 0);
+        a.update(rawDt, this.sound, false, true);
+      });
+
+      if (srv) {
+        const sSign = srv.teamSide < 0 ? 1 : -1;
+        ut.end.set(srv.root.position.x + 0.16 * sSign, 1.32, srv.root.position.z + 0.24 * sSign);
       }
 
       // 1. Chair Umpire animated arm lift & overhead flick toss (applied AFTER mixer so always visibly moves!)
       let armLift = 0;
       if (t < 0.32) {
-        armLift = (t / 0.32) * 1.45; // Raise arm high holding new shuttle
+        armLift = (t / 0.32) * 1.45;
       } else if (t < 0.56) {
         const f = (t - 0.32) / 0.24;
-        armLift = 1.45 - Math.sin(f * Math.PI * 0.5) * 1.15; // Brisk forward toss flick!
+        armLift = 1.45 - Math.sin(f * Math.PI * 0.5) * 1.15;
       } else {
         armLift = Math.max(0, 0.30 * (1 - (t - 0.56) / 0.44));
       }
@@ -4600,7 +4737,7 @@ class BadmintonGame {
         this.umpireSpine.quaternion.multiply(this._uQuat);
       }
 
-      // 2. Shuttlecock trajectory across phases (held -> high arc toss -> caught in player's hand!)
+      // 2. Shuttlecock trajectory across phases (held -> high arc toss -> caught in server's hand!)
       if (this.tossShuttleObj) {
         if (t < 0.32) {
           this.tossShuttleObj.position.set(ut.start.x, ut.start.y + (t / 0.32) * 0.32, ut.start.z);
@@ -4619,7 +4756,7 @@ class BadmintonGame {
           if (!ut.caughtSound) {
             ut.caughtSound = true;
             this.sound.play('win', 0.58);
-            if (this.human) this.human.playStrokeAnim('ServeShort', false, 1.15, 'serve');
+            if (srv) srv.playStrokeAnim('ServeShort', false, 1.15, 'serve');
           }
           this.tossShuttleObj.position.copy(ut.end);
           this.tossShuttleObj.position.y = 1.12;
@@ -4627,33 +4764,44 @@ class BadmintonGame {
         }
       }
 
-      // 3. Broadcast Camera pan framing BOTH Chair Umpire (-3.85, 2.4, 0) & Player cleanly on mobile + PC!
-      if (this.human && !this.hawkEyeActive && !this.replayActive) {
-        const pPos = this.human.root.position;
+      // 3. Broadcast Camera pan framing BOTH Chair Umpire (-3.85, 2.4, 0) & Server cleanly on mobile + PC!
+      if (srv && !this.hawkEyeActive && !this.replayActive) {
+        const pPos = srv.root.position;
         const focusX = THREE.MathUtils.lerp(-2.35, pPos.x, Math.min(1, Math.max(0, (t - 0.15) / 0.65)));
         const focusY = THREE.MathUtils.lerp(2.05, 1.30, Math.min(1, Math.max(0, (t - 0.20) / 0.60)));
         const focusZ = THREE.MathUtils.lerp(0.0, pPos.z, Math.min(1, Math.max(0, (t - 0.15) / 0.65)));
-        const camDist = isPortrait ? 6.8 : 5.2;
-        this._camGoal.set(focusX * 0.45 + 1.2, 2.85, pPos.z - camDist);
+        const camDist = isPortrait ? 6.8 : 5.4;
+        const camSideZ = srv.teamSide < 0 ? (pPos.z - camDist) : (pPos.z - camDist - 2.0);
+        this._camGoal.set(focusX * 0.45 + 1.2, 2.95, camSideZ);
         this.camera.position.lerp(this._camGoal, Math.min(1, 5.5 * rawDt));
         this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 56 : 46, Math.min(1, 5 * rawDt));
         this.camera.updateProjectionMatrix();
         this.camera.lookAt(focusX, focusY, focusZ);
-        if (this.tossShuttleObj) this.human.updateHeadTracking(this.tossShuttleObj.position);
+        if (this.tossShuttleObj) srv.updateHeadTracking(this.tossShuttleObj.position);
       }
 
       if (t >= 1) {
-        if (this.human) {
-          this.human.targetBodyRotY = 0;
-          this.human.playAnim('ReadyIdle', 0.15, 1.0);
+        this.shuttleWear = 100;
+        if (this.shuttleInnerRef) this.shuttleInnerRef.scale.setScalar(1.68);
+        if (this.shuttleFeatherMat) this.shuttleFeatherMat.color.setHex(0xfbfdff);
+        if (srv) {
+          srv.targetBodyRotY = ut.savedRotY;
+          srv.playAnim('ReadyIdle', 0.12, 1.0);
+          srv.setGrip('serve');
         }
         if (this.tossShuttleObj) {
           this.tossShuttleObj.scale.setScalar(1.0);
           this.tossShuttleObj.visible = false;
         }
         if (this.shuttleObj) this.shuttleObj.visible = true;
+        const doneCb = ut.onComplete;
         this.umpireToss = null;
+        if (doneCb) doneCb();
       }
+      // Pause all gameplay simulation while Umpire hands over the fresh shuttle!
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame(tm => this.loop(tm));
+      return;
     }
     if (this.crowdData && this.crowdCheerTimer > 0) {
       this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - rawDt);
@@ -5158,7 +5306,8 @@ class BadmintonGame {
       const shTxt = this.shuttleWear <= 10 ? `${Math.round(this.shuttleWear)}% (HỎNG)` : (this.shuttleWear <= 50 ? `${Math.round(this.shuttleWear)}% (NÁT)` : `${Math.round(this.shuttleWear)}%`);
       if (shPct.textContent !== shTxt) shPct.textContent = shTxt;
       const swapBtn = this.dom.swapBtn || (this.dom.swapBtn = document.getElementById('btn-change-shuttle'));
-      const needSwap = ((!this.isRallyActive && this.shuttleWear <= 50) || this.shuttleWear <= 10);
+      // ONLY the current server (between points, when shuttle <= 50%) sees & can press the Swap Shuttle button!
+      const needSwap = (this.waitingPlayerServe && !this.isRallyActive && this.servingTeam < 0 && !this.umpireToss && this.shuttleWear <= 50);
       swapBtn.style.display = needSwap ? 'inline-block' : 'none';
       swapBtn.classList.toggle('pulse-shuttle', needSwap);
 

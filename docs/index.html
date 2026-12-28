@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="style.css?v=57" />
   <script type="importmap">
     {
       "imports": {
@@ -277,6 +277,7 @@
         <button class="btn cyan-btn" id="btn-toggle-lang">NGÔN NGỮ: TIẾNG VIỆT</button>
         <button class="btn primary" id="btn-toggle-ctrlmode">CHẾ ĐỘ ĐIỀU KHIỂN: DỄ CHƠI (MOBILE)</button>
         <button class="btn purple" id="btn-toggle-swaphands">BỐ CỤC TAY: THUẬN TAY PHẢI</button>
+        <button class="btn cyan-btn" id="btn-toggle-uikind">GIAO DIỆN NÚT: TỰ ĐỘNG</button>
         <button class="btn orange" id="btn-toggle-diff">ĐỘ KHÓ MẶC ĐỊNH: QUỐC GIA (NORMAL)</button>
         <button class="btn blue" id="btn-toggle-cam">CAMERA: BWF BROADCAST</button>
         <button class="btn gold-btn" id="btn-toggle-arena">SÂN: SUPER 1000 • ALL ENGLAND</button>
@@ -450,6 +451,34 @@
       </div>
     </div>
 
+    <!-- PC Dedicated 1-Press Keycap Action Bar (No Drag-Up needed on PC! Also mouse-clickable!) -->
+    <div id="pc-action-bar" class="pc-action-bar">
+      <div class="pc-move-hint">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+        <span id="pc-move-lbl">DI CHUYỂN</span>
+      </div>
+      <div class="pc-key-group">
+        <button class="pc-key clear" data-pc-shot="Clear" data-pc-drag="0" data-pc-code="KeyJ">
+          <kbd>J</kbd><span class="pk-title">PHÔNG</span>
+        </button>
+        <button class="pc-key drop" data-pc-shot="Drop" data-pc-drag="0" data-pc-code="KeyK">
+          <kbd>K</kbd><span class="pk-title">BỎ NHỎ</span>
+        </button>
+        <button class="pc-key smash" data-pc-shot="Smash" data-pc-drag="0" data-pc-code="KeyL">
+          <kbd>L</kbd><span class="pk-title">ĐẬP CẦU</span>
+        </button>
+        <button class="pc-key jumpsmash" data-pc-shot="Smash" data-pc-drag="1" data-pc-code="Space">
+          <kbd>SPACE</kbd><span class="pk-title">NHẢY ĐẬP</span>
+        </button>
+        <button class="pc-key drive" data-pc-shot="Drive" data-pc-drag="0" data-pc-code="KeyI">
+          <kbd>I</kbd><span class="pk-title">TẠT CẦU</span>
+        </button>
+        <button class="pc-key dive" data-pc-shot="Drive" data-pc-drag="1" data-pc-code="KeyU">
+          <kbd>U</kbd><span class="pk-title">BAY CỨU</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Interactive 6-Step Coach Guide Bar (Shown during Tutorial mode only) -->
     <div id="tutorial-bar" class="tutorial-bar">
       <div class="tut-top-row">
@@ -540,6 +569,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=56"></script>
+  <script type="module" src="js/main.js?v=57"></script>
 </body>
 </html>

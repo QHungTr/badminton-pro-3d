@@ -104,6 +104,22 @@ def reset_pose(arm):
         pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
     bpy.context.view_layer.update()
 
+def auto_ground_feet(arm, sole_clearance=0.035):
+    """Shift Hips vertically so the lowest planted foot/toe sits flush on court floor (Y=0.00m) — ZERO floating!"""
+    bpy.context.view_layer.update()
+    foot_zs = []
+    for bn in ("LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"):
+        if bn in arm.pose.bones:
+            pb = arm.pose.bones[bn]
+            foot_zs.append((arm.matrix_world @ pb.tail).z)
+            foot_zs.append((arm.matrix_world @ pb.head).z)
+    if not foot_zs:
+        return
+    min_z = min(foot_zs)
+    dz_cm = (sole_clearance - min_z) * 100.0
+    arm.pose.bones["Hips"].location.y += dz_cm
+    bpy.context.view_layer.update()
+
 def apply_pose(arm, p):
     """
     Apply a high-level biomechanical pose dict p in character Armature space:
@@ -164,6 +180,9 @@ def apply_pose(arm, p):
         set_bone_world(arm, "RightHand",    p.get("r_hand", p["r_forearm"]), p.get("r_hand_hint", (0, 1, 0)), 'Z', roll_deg=hand_roll)
 
     set_finger_grip(arm)
+    # Lock grounded poses flush on the court floor (skip airborne jump-smash apex frames!)
+    if not p.get("airborne", False):
+        auto_ground_feet(arm, sole_clearance=p.get("ground_clearance", 0.035))
 
 # --- BIOMECHANICAL KEYFRAME DEFINITIONS ---
 
@@ -243,6 +262,7 @@ POSE_JS_CROUCH = {
 }
 
 POSE_JS_APEX_PREP = {
+    "airborne": True,
     "hips_offset": (0.0, 0.44, -0.02), "hips_yaw": -62, "spine_pitch": -16, "spine_yaw": -28, "head_pitch": -22,
     "lu_leg": (0.18, -0.72, 0.66), "ll_leg": (0.12, -0.76, -0.62),
     "ru_leg": (-0.22, -0.70, -0.68), "rl_leg": (-0.16, -0.76, -0.62),
@@ -252,6 +272,7 @@ POSE_JS_APEX_PREP = {
 }
 
 POSE_JS_APEX_STRIKE = {
+    "airborne": True,
     "hips_offset": (0.0, 0.47, 0.06), "hips_yaw": 22, "spine_pitch": 20, "spine_yaw": 20, "head_pitch": -22,
     "lu_leg": (0.16, -0.76, -0.60), "ll_leg": (0.12, -0.82, -0.55),
     "ru_leg": (-0.18, -0.68, 0.70), "rl_leg": (-0.14, -0.92, 0.36),
@@ -401,6 +422,120 @@ POSE_SERVE_HIGH_FOLLOW = {
     "hips_yaw": 22, "spine_yaw": 18,
     "r_arm": (0.18, 0.10, 0.98), "r_forearm": (0.45, 0.65, 0.61), "r_fa_roll": -45,
     "r_hand": (0.48, 0.72, 0.50),
+}
+
+# ============================================================================
+# AUTHENTIC PHASE-LOCKED 24-FRAME (0.80s) GROUNDED BADMINTON FOOTWORK CYCLES
+# All 4 cycles share exact F0/F6/F12/F18/F24 stride phases + auto_ground_feet()
+# so feet stay 100% planted on court (ZERO floating, ZERO sideways skating)!
+# ============================================================================
+
+# 1. RUN FORWARD (Explosive athletic sprint toward net: crisp knee drive + rear push-off!)
+POSE_RUN_FWD_0 = {
+    **POSE_READY,
+    "hips_yaw": -12, "spine_pitch": 24, "spine_yaw": 12, "head_pitch": -18,
+    "ru_leg": (-0.14, -0.68, 0.72), "rl_leg": (-0.10, -0.96, 0.24), "r_foot": (-0.06, 0.08, 0.99),
+    "lu_leg": (0.14, -0.80, -0.58), "ll_leg": (0.10, -0.52, -0.84), "l_foot": (0.06, -0.74, 0.66),
+    "l_arm": (0.40, -0.55, 0.72), "l_forearm": (0.20, -0.18, 0.96),
+}
+POSE_RUN_FWD_6 = {
+    **POSE_READY,
+    "hips_yaw": 2, "spine_pitch": 22, "spine_yaw": 0, "head_pitch": -16,
+    "ru_leg": (-0.14, -0.94, 0.28), "rl_leg": (-0.10, -0.96, -0.24), "r_foot": (-0.06, -0.35, 0.93),
+    "lu_leg": (0.16, -0.48, 0.86), "ll_leg": (0.12, -0.86, -0.49), "l_foot": (0.08, -0.55, 0.83),
+    "l_arm": (0.44, -0.78, 0.34), "l_forearm": (0.28, -0.45, 0.84),
+}
+POSE_RUN_FWD_12 = {
+    **POSE_READY,
+    "hips_yaw": 12, "spine_pitch": 24, "spine_yaw": -12, "head_pitch": -18,
+    "lu_leg": (0.14, -0.68, 0.72), "ll_leg": (0.10, -0.96, 0.24), "l_foot": (0.06, 0.08, 0.99),
+    "ru_leg": (-0.14, -0.80, -0.58), "rl_leg": (-0.10, -0.52, -0.84), "r_foot": (-0.06, -0.74, 0.66),
+    "l_arm": (0.46, -0.78, -0.38), "l_forearm": (0.34, -0.60, 0.72),
+}
+POSE_RUN_FWD_18 = {
+    **POSE_READY,
+    "hips_yaw": -2, "spine_pitch": 22, "spine_yaw": 0, "head_pitch": -16,
+    "lu_leg": (0.14, -0.94, 0.28), "ll_leg": (0.10, -0.96, -0.24), "l_foot": (0.06, -0.35, 0.93),
+    "ru_leg": (-0.16, -0.48, 0.86), "rl_leg": (-0.12, -0.86, -0.49), "r_foot": (-0.08, -0.55, 0.83),
+    "l_arm": (0.44, -0.78, 0.34), "l_forearm": (0.28, -0.45, 0.84),
+}
+
+# 2. RUN BACKWARD (Pro badminton quick backward chasse/retreat — alternating deep back-stepping knees!)
+POSE_RUN_BWD_0 = {
+    **POSE_READY,
+    "hips_yaw": -24, "spine_pitch": 13, "spine_yaw": 16, "head_pitch": -12,
+    "ru_leg": (-0.20, -0.76, -0.62), "rl_leg": (-0.14, -0.98, -0.10), "r_foot": (-0.08, -0.60, 0.79),
+    "lu_leg": (0.20, -0.68, 0.70), "ll_leg": (0.14, -0.92, -0.36), "l_foot": (0.08, -0.25, 0.96),
+}
+POSE_RUN_BWD_6 = {
+    **POSE_READY,
+    "hips_yaw": -14, "spine_pitch": 12, "spine_yaw": 10, "head_pitch": -12,
+    "ru_leg": (-0.18, -0.92, -0.34), "rl_leg": (-0.14, -0.94, -0.30), "r_foot": (-0.08, -0.36, 0.92),
+    "lu_leg": (0.20, -0.78, 0.58), "ll_leg": (0.14, -0.66, -0.74), "l_foot": (0.08, -0.56, 0.82),
+}
+POSE_RUN_BWD_12 = {
+    **POSE_READY,
+    "hips_yaw": 8, "spine_pitch": 13, "spine_yaw": -8, "head_pitch": -12,
+    "lu_leg": (0.20, -0.76, -0.62), "ll_leg": (0.14, -0.98, -0.10), "l_foot": (0.08, -0.60, 0.79),
+    "ru_leg": (-0.20, -0.68, 0.70), "rl_leg": (-0.14, -0.92, -0.36), "r_foot": (-0.08, -0.25, 0.96),
+}
+POSE_RUN_BWD_18 = {
+    **POSE_READY,
+    "hips_yaw": -4, "spine_pitch": 12, "spine_yaw": 4, "head_pitch": -12,
+    "lu_leg": (0.18, -0.92, -0.34), "ll_leg": (0.14, -0.94, -0.30), "l_foot": (0.08, -0.36, 0.92),
+    "ru_leg": (-0.20, -0.78, 0.58), "rl_leg": (-0.14, -0.66, -0.74), "r_foot": (-0.08, -0.56, 0.82),
+}
+
+# 3. STRAFE LEFT (Badminton lateral chasse toward +X left court!)
+POSE_STRAFE_L_0 = {
+    **POSE_READY,
+    "hips_yaw": 6, "spine_pitch": 18, "spine_roll": 6,
+    "lu_leg": (0.64, -0.72, 0.26), "ll_leg": (0.34, -0.92, -0.20), "l_foot": (0.22, -0.30, 0.92),
+    "ru_leg": (-0.22, -0.92, 0.30), "rl_leg": (-0.14, -0.84, -0.52), "r_foot": (-0.06, -0.52, 0.85),
+}
+POSE_STRAFE_L_6 = {
+    **POSE_READY,
+    "hips_yaw": 0, "spine_pitch": 16, "spine_roll": 4,
+    "lu_leg": (0.26, -0.86, 0.44), "ll_leg": (0.16, -0.92, -0.36), "l_foot": (0.10, -0.36, 0.92),
+    "ru_leg": (0.04, -0.76, 0.64), "rl_leg": (0.02, -0.88, -0.46), "r_foot": (0.00, -0.48, 0.87),
+}
+POSE_STRAFE_L_12 = {
+    **POSE_READY,
+    "hips_yaw": -6, "spine_pitch": 19, "spine_roll": 7,
+    "lu_leg": (0.58, -0.76, 0.28), "ll_leg": (0.28, -0.94, -0.20), "l_foot": (0.18, -0.32, 0.93),
+    "ru_leg": (-0.42, -0.86, 0.28), "rl_leg": (-0.24, -0.92, -0.30), "r_foot": (-0.12, -0.46, 0.88),
+}
+POSE_STRAFE_L_18 = {
+    **POSE_READY,
+    "hips_yaw": 2, "spine_pitch": 16, "spine_roll": 4,
+    "lu_leg": (0.38, -0.78, 0.48), "ll_leg": (0.20, -0.88, -0.42), "l_foot": (0.12, -0.44, 0.89),
+    "ru_leg": (-0.16, -0.88, 0.44), "rl_leg": (-0.10, -0.94, -0.32), "r_foot": (-0.06, -0.36, 0.93),
+}
+
+# 4. STRAFE RIGHT (Badminton lateral chasse toward -X forehand court!)
+POSE_STRAFE_R_0 = {
+    **POSE_READY,
+    "hips_yaw": -14, "spine_pitch": 18, "spine_roll": -6,
+    "ru_leg": (-0.64, -0.72, 0.26), "rl_leg": (-0.34, -0.92, -0.20), "r_foot": (-0.22, -0.30, 0.92),
+    "lu_leg": (0.22, -0.92, 0.30), "ll_leg": (0.14, -0.84, -0.52), "l_foot": (0.06, -0.52, 0.85),
+}
+POSE_STRAFE_R_6 = {
+    **POSE_READY,
+    "hips_yaw": -8, "spine_pitch": 16, "spine_roll": -4,
+    "ru_leg": (-0.26, -0.86, 0.44), "rl_leg": (-0.16, -0.92, -0.36), "r_foot": (-0.10, -0.36, 0.92),
+    "lu_leg": (-0.04, -0.76, 0.64), "ll_leg": (-0.02, -0.88, -0.46), "l_foot": (0.00, -0.48, 0.87),
+}
+POSE_STRAFE_R_12 = {
+    **POSE_READY,
+    "hips_yaw": -2, "spine_pitch": 19, "spine_roll": -7,
+    "ru_leg": (-0.58, -0.76, 0.28), "rl_leg": (-0.28, -0.94, -0.20), "r_foot": (-0.18, -0.32, 0.93),
+    "lu_leg": (0.42, -0.86, 0.28), "ll_leg": (0.24, -0.92, -0.30), "l_foot": (0.12, -0.46, 0.88),
+}
+POSE_STRAFE_R_18 = {
+    **POSE_READY,
+    "hips_yaw": -10, "spine_pitch": 16, "spine_roll": -4,
+    "ru_leg": (-0.38, -0.78, 0.48), "rl_leg": (-0.20, -0.88, -0.42), "r_foot": (-0.12, -0.44, 0.89),
+    "lu_leg": (0.16, -0.88, 0.44), "ll_leg": (0.10, -0.94, -0.32), "l_foot": (0.06, -0.36, 0.93),
 }
 
 def key_all_bones(arm, frame):
