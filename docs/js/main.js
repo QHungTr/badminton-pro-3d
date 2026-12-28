@@ -12,16 +12,17 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=55';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=55';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=55';
-import { SoundBank } from './audio.js?v=55';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=55';
-import { AthleteActor } from './athlete.js?v=55';
-import { SocialMultiManager } from './multiplayer.js?v=55';
-import { getLang, setLang, t } from './i18n.js?v=55';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=55';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=55';
+} from './constants.js?v=56';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=56';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=56';
+import { SoundBank } from './audio.js?v=56';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=56';
+import { AthleteActor } from './athlete.js?v=56';
+import { SocialMultiManager } from './multiplayer.js?v=56';
+import { getLang, setLang, t } from './i18n.js?v=56';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=56';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=56';
+import { TutorialManager } from './tutorial.js?v=56';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -183,8 +184,16 @@ class BadmintonGame {
     this.lastPreviewShot = 'Clear';
     this.camPreset = +(localStorage.getItem('bp_cam') ?? 0) % 3;
     this.arenaThemeIdx = +(localStorage.getItem('bp_arena') ?? 4) % ARENA_THEMES.length;
-    // Default Move Assist = OFF (0): player model NEVER moves unless user presses WASD / drags Joystick!
-    this.footworkAssist = +(localStorage.getItem('bp_assist_v3') ?? 0);
+    this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    // Mobile touch defaults to Easy Touch Mode (forgiving timing & wider hitbox) + Medium Move Assist (only when dragging stick!)
+    const savedCtrlEasy = localStorage.getItem('bp_ctrl_easy');
+    this.easyTouchMode = savedCtrlEasy !== null ? savedCtrlEasy === '1' : this.isTouchDevice;
+    this.swapHands = (localStorage.getItem('bp_swap_hands') ?? '0') === '1';
+    this.btnScale = Math.max(80, Math.min(135, +(localStorage.getItem('bp_btn_scale') ?? 100)));
+    const savedAssist = localStorage.getItem('bp_assist_v4');
+    this.footworkAssist = savedAssist !== null ? +savedAssist : (this.isTouchDevice ? 0.55 : 0);
+    this._btnServeMode = null;
+    this.tutorial = new TutorialManager(this);
     // Point-Winner Broadcast Slow-Mo Replay: DEFAULT ON (toggleable in Settings & Pause!)
     this.pointReplayEnabled = (localStorage.getItem('bp_replay') ?? '1') === '1';
     this.replayFrames = [];
@@ -554,6 +563,11 @@ class BadmintonGame {
     // Pre-compile WebGL shaders before revealing scene -> eliminates first-serve / first-Jump-Smash frame stutter!
     try { this.renderer.compile(this.scene, this.camera); } catch {}
     document.getElementById('loading-screen').classList.remove('active');
+    // First-time onboarding prompt (60-second interactive tutorial, skippable with 1 tap!)
+    if (!localStorage.getItem('bp_tut_done') && !localStorage.getItem('bp_tut_dismissed')) {
+      const wEl = document.getElementById('tutorial-welcome-screen');
+      if (wEl) wEl.classList.add('active');
+    }
     this.lastTime = performance.now();
     requestAnimationFrame(t => this.loop(t));
   }
@@ -806,14 +820,54 @@ class BadmintonGame {
     setTimeout(() => this.updateViewportAndCamera(), 180);
   }
 
+  vibrate(ms = 14) {
+    if (this.isTouchDevice && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch {}
+    }
+  }
+
   cycleMoveAssist() {
     if (this.footworkAssist <= 0.05) this.footworkAssist = 0.55;
     else if (this.footworkAssist < 0.80) this.footworkAssist = 0.85;
     else this.footworkAssist = 0;
-    localStorage.setItem('bp_assist_v3', this.footworkAssist);
+    localStorage.setItem('bp_assist_v4', this.footworkAssist);
     this.refreshSettingsUI();
     const label = this.footworkAssist <= 0.05 ? 'TẮT (Tự điều khiển 100%)' : (this.footworkAssist > 0.80 ? 'MẠNH (chỉ hỗ trợ khi bấm di chuyển)' : 'VỪA (chỉ hỗ trợ khi bấm di chuyển)');
     this.showToast(`Move Assist: ${label}`);
+  }
+
+  toggleControlMode() {
+    this.easyTouchMode = !this.easyTouchMode;
+    localStorage.setItem('bp_ctrl_easy', this.easyTouchMode ? '1' : '0');
+    this.refreshSettingsUI();
+    const en = this.lang === 'en';
+    this.showToast(this.easyTouchMode
+      ? (en ? 'Easy Touch Mode ON (wider reach & sweet-spot tap!)' : 'Chế độ Dễ chơi Mobile: BẬT (tầm với rộng, bấm dễ trúng!)')
+      : (en ? 'Pro Simulation Mode ON (tight hitbox & full manual power)' : 'Chế độ Chuẩn Pro: BẬT (hitbox chuẩn thi đấu)'));
+  }
+
+  toggleSwapHands() {
+    this.swapHands = !this.swapHands;
+    localStorage.setItem('bp_swap_hands', this.swapHands ? '1' : '0');
+    document.body.classList.toggle('swap-hands', this.swapHands);
+    this.refreshSettingsUI();
+    const en = this.lang === 'en';
+    this.showToast(this.swapHands
+      ? (en ? 'Left-Handed Layout (Joystick Right, Buttons Left)' : 'Đã đảo bố cục: Thuận tay trái (Joystick phải)')
+      : (en ? 'Right-Handed Layout (Joystick Left, Buttons Right)' : 'Bố cục mặc định: Thuận tay phải (Joystick trái)'));
+  }
+
+  setButtonScale(pct) {
+    const clamped = Math.max(80, Math.min(135, Math.round(pct)));
+    this.btnScale = clamped;
+    localStorage.setItem('bp_btn_scale', clamped);
+    document.documentElement.style.setProperty('--btn-scale', (clamped / 100).toFixed(2));
+    ['btn-size-settings', 'btn-size-pause'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = clamped;
+      const vl = document.getElementById(id + '-val');
+      if (vl) vl.textContent = `${clamped}%`;
+    });
   }
 
   bindUI() {
@@ -881,6 +935,31 @@ class BadmintonGame {
     });
     $('btn-career').onclick = () => { this.sound.play('click'); this.renderCareer(); showOnly('career-screen'); };
     $('btn-training').onclick = () => { this.sound.play('click'); showOnly('training-screen'); };
+    if ($('btn-tutorial')) $('btn-tutorial').onclick = () => { this.sound.play('click'); this.tutorial.start(); };
+    if ($('btn-settings-tutorial')) $('btn-settings-tutorial').onclick = () => { this.sound.play('click'); this.tutorial.start(); };
+    if ($('btn-pause-tutorial')) $('btn-pause-tutorial').onclick = () => { this.sound.play('click'); this.setPaused(false); this.tutorial.start(); };
+    if ($('btn-tut-skip')) $('btn-tut-skip').onclick = (e) => { e.stopPropagation(); this.tutorial.skipStep(); };
+    if ($('btn-tut-exit')) $('btn-tut-exit').onclick = (e) => { e.stopPropagation(); this.sound.play('click'); this.tutorial.stop(true); };
+    if ($('btn-tut-welcome-start')) $('btn-tut-welcome-start').onclick = () => {
+      this.sound.play('click');
+      localStorage.setItem('bp_tut_dismissed', '1');
+      $('tutorial-welcome-screen').classList.remove('active');
+      this.tutorial.start();
+    };
+    if ($('btn-tut-welcome-skip')) $('btn-tut-welcome-skip').onclick = () => {
+      this.sound.play('click');
+      localStorage.setItem('bp_tut_dismissed', '1');
+      $('tutorial-welcome-screen').classList.remove('active');
+    };
+    if ($('btn-tut-done-play')) $('btn-tut-done-play').onclick = () => {
+      this.sound.play('click');
+      $('tutorial-complete-screen').classList.remove('active');
+      this.startMatch('Singles', 0, 0);
+    };
+    if ($('btn-tut-done-menu')) $('btn-tut-done-menu').onclick = () => {
+      this.sound.play('click');
+      this.tutorial.stop(true);
+    };
     $('btn-shop').onclick = () => { this.sound.play('click'); this.renderShop(); showOnly('shop-screen'); };
     $('btn-settings').onclick = () => { this.sound.play('click'); this.refreshSettingsUI(); showOnly('settings-screen'); };
     if ($('btn-menu-lang')) $('btn-menu-lang').onclick = (e) => { e.stopPropagation(); this.sound.play('click'); this.toggleLanguage(); };
@@ -918,8 +997,10 @@ class BadmintonGame {
     $('btn-pause-cam').onclick = () => { $('btn-hud-cam').click(); };
     $('btn-pause-replay').onclick = () => { this.togglePointReplay(); };
     $('btn-pause-assist').onclick = () => { this.sound.play('click'); this.cycleMoveAssist(); };
+    if ($('btn-pause-ctrlmode')) $('btn-pause-ctrlmode').onclick = () => { this.sound.play('click'); this.toggleControlMode(); };
+    if ($('btn-pause-swaphands')) $('btn-pause-swaphands').onclick = () => { this.sound.play('click'); this.toggleSwapHands(); };
     $('btn-pause-sfx').onclick = () => { $('btn-toggle-sfx').click(); };
-    $('btn-pause-menu').onclick = () => { this.sound.play('click'); this.setPaused(false); this.showMenu(); };
+    $('btn-pause-menu').onclick = () => { this.sound.play('click'); this.setPaused(false); if (this.tutorial.active) this.tutorial.stop(false); this.showMenu(); };
     $('btn-skip-replay').addEventListener('click', e => { e.stopPropagation(); this.finishPointReplay(); });
     $('btn-hud-cam').onclick = () => {
       this.camPreset = (this.camPreset + 1) % 3;
@@ -991,6 +1072,9 @@ class BadmintonGame {
       this.sound.play('click');
       this.cycleMoveAssist();
     };
+    if ($('btn-toggle-ctrlmode')) $('btn-toggle-ctrlmode').onclick = () => { this.sound.play('click'); this.toggleControlMode(); };
+    if ($('btn-toggle-swaphands')) $('btn-toggle-swaphands').onclick = () => { this.sound.play('click'); this.toggleSwapHands(); };
+    document.body.classList.toggle('swap-hands', this.swapHands);
     $('btn-toggle-sfx').onclick = () => {
       this.sound.enabled = !this.sound.enabled;
       localStorage.setItem('bp_sfx', this.sound.enabled ? '1' : '0');
@@ -1013,7 +1097,7 @@ class BadmintonGame {
     bindSlider('vol-court', 'vol-court-val', 'volCourt', 'bp_vol_court');
     bindSlider('vol-crowd', 'vol-crowd-val', 'volCrowd', 'bp_vol_crowd');
 
-    // Synced Joystick Size Sliders (Settings + Pause ESC menu!)
+    // Synced Joystick & Action Button Size Sliders (Settings + Pause ESC menu!)
     const bindJoySlider = (id) => {
       const el = $(id);
       if (!el) return;
@@ -1023,37 +1107,64 @@ class BadmintonGame {
     bindJoySlider('joy-size-settings');
     bindJoySlider('joy-size-pause');
     this.setJoystickScale(this.joystickScale);
+
+    const bindBtnSlider = (id) => {
+      const el = $(id);
+      if (!el) return;
+      el.value = this.btnScale;
+      el.addEventListener('input', () => this.setButtonScale(+el.value));
+    };
+    bindBtnSlider('btn-size-settings');
+    bindBtnSlider('btn-size-pause');
+    this.setButtonScale(this.btnScale);
     if ($('btn-test-smash')) $('btn-test-smash').onclick = () => { this.sound.init(); this.sound.playHit('JumpSmash', false, 0, 1.0, false); };
     if ($('btn-test-drop')) $('btn-test-drop').onclick = () => { this.sound.init(); this.sound.playHit('Drop', false, 0, 1.0, false); };
 
-    // SLEEK CIRCULAR BADMINTON 27 ACTION BUTTONS (Zero-Lag Tap <120ms + Dynamic Charge Gauge on Hold!)
+    // ERGONOMIC CIRCULAR ACTION BUTTONS (Instant Serve + Crisp Quick-Tap Sweet-Spot + Clean Drag-Up Jump Smash!)
     const dragHint = $('drag-gesture-hint');
     document.querySelectorAll('.circle-btn').forEach(btn => {
-      let pid = null, sx = 0, sy = 0, isDragUp = false;
+      let pid = null, sx = 0, sy = 0, isDragUp = false, servedOnDown = false;
       btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
         pid = e.pointerId;
         sx = e.clientX; sy = e.clientY;
         isDragUp = false;
-        btn.setPointerCapture(e.pointerId);
+        servedOnDown = false;
+        try { btn.setPointerCapture(e.pointerId); } catch {}
         btn.classList.add('charging');
         this.dragAimBias.set(0, 0);
         this.touchChargeBtn = btn.dataset.shot;
         this.touchChargeDrag = false;
         this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, false);
-        if (this.human && this.isRallyActive && !this.waitingPlayerServe) {
-          this.powerGauge.startCharge(btn.dataset.shot, this.human.stamina);
+        // Zero-lag instant serve on first tap!
+        if (this.waitingPlayerServe && !this.umpireToss) {
+          servedOnDown = true;
+          this.vibrate(14);
+          this.onPlayerCircularShot(btn.dataset.shot, false, null);
+          return;
+        }
+        if (this.human && this.isRallyActive) {
+          this.powerGauge.startCharge(btn.dataset.shot, this.human.stamina, this.easyTouchMode);
         }
       });
       btn.addEventListener('pointermove', e => {
-        if (pid !== e.pointerId) return;
+        if (pid !== e.pointerId || servedOnDown) return;
         e.preventDefault();
         e.stopPropagation();
         const dx = e.clientX - sx;
         const dy = e.clientY - sy;
-        this.dragAimBias.set(THREE.MathUtils.clamp(dx / 60, -1, 1), THREE.MathUtils.clamp(-dy / 60, -1, 1));
-        isDragUp = (dy < -24);
+        const nextDragUp = (dy < -22);
+        if (nextDragUp && !isDragUp) this.vibrate(18);
+        isDragUp = nextDragUp;
+        // CRITICAL MOBILE FIX: Dragging UP to trigger Jump Smash / Net Shot / Dive must NOT corrupt depth aim!
+        if (isDragUp) {
+          this.dragAimBias.set(Math.abs(dx) > 18 ? THREE.MathUtils.clamp(dx / 75, -0.75, 0.75) : 0, 0);
+        } else if (Math.abs(dx) > 16 || Math.abs(dy) > 18) {
+          this.dragAimBias.set(THREE.MathUtils.clamp(dx / 65, -1, 1), THREE.MathUtils.clamp(-dy / 75, -0.65, 0.65));
+        } else {
+          this.dragAimBias.set(0, 0);
+        }
         this.touchChargeDrag = isDragUp;
         this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, isDragUp);
         btn.classList.toggle('drag-up-ready', isDragUp);
@@ -1071,7 +1182,13 @@ class BadmintonGame {
         dragHint.style.display = 'none';
         this.touchChargeBtn = null;
         this.touchChargeDrag = false;
+        if (servedOnDown) {
+          servedOnDown = false;
+          this.dragAimBias.set(0, 0);
+          return;
+        }
         const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
+        this.vibrate(isDragUp ? 22 : 12);
         this.onPlayerCircularShot(btn.dataset.shot, isDragUp, pRes);
         this.dragAimBias.set(0, 0);
       };
@@ -1079,33 +1196,68 @@ class BadmintonGame {
       btn.addEventListener('pointercancel', release);
     });
 
-    // Touch Joystick (Deadzone + Smooth Analog Curve — Zero Teleport!)
+    // FLOATING DYNAMIC TOUCH JOYSTICK (Catches thumb anywhere in lower-left zone — zero missed touches!)
     const jZone = $('joystick-zone');
     const jBg = $('joystick-bg');
     const jKnob = $('joystick-knob');
-    let jPid = null;
+    const jDir = $('joystick-dir');
+    let jPid = null, jOriginX = 0, jOriginY = 0;
     const updateJoy = (cx, cy) => {
       const r = jBg.getBoundingClientRect();
-      const dx = cx - (r.left + r.width / 2);
-      const dy = cy - (r.top + r.height / 2);
-      const maxR = Math.max(36, r.width * 0.42);
+      const maxR = Math.max(36, r.width * 0.44);
+      const dx = cx - jOriginX;
+      const dy = cy - jOriginY;
       const dist = Math.hypot(dx, dy);
       const clampedDist = Math.min(dist, maxR);
       const nx = dist > 0.001 ? dx / dist : 0;
       const ny = dist > 0.001 ? dy / dist : 0;
       jKnob.style.transform = `translate(${nx * clampedDist}px, ${ny * clampedDist}px)`;
+      if (jDir && dist > 6) {
+        const deg = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+        jDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      }
       const rawMag = clampedDist / maxR;
-      const deadzone = 0.12;
+      const deadzone = 0.10;
       if (rawMag <= deadzone) {
         this.joystickVec.set(0, 0);
       } else {
-        const curved = Math.pow((rawMag - deadzone) / (1 - deadzone), 1.35);
+        const curved = Math.pow((rawMag - deadzone) / (1 - deadzone), 1.18);
         this.joystickVec.set(nx * curved, -ny * curved);
       }
     };
-    jZone.addEventListener('pointerdown', e => { e.preventDefault(); jPid = e.pointerId; jZone.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+    jZone.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      jPid = e.pointerId;
+      try { jZone.setPointerCapture(e.pointerId); } catch {}
+      const zr = jZone.getBoundingClientRect();
+      const br = jBg.getBoundingClientRect();
+      const halfW = br.width * 0.5;
+      const halfH = br.height * 0.5;
+      // Snap floating joystick base directly under the player's thumb (clamped cleanly inside touch zone)
+      const lx = THREE.MathUtils.clamp(e.clientX - zr.left, halfW + 6, Math.max(halfW + 6, zr.width - halfW - 6));
+      const ly = THREE.MathUtils.clamp(e.clientY - zr.top, halfH + 6, Math.max(halfH + 6, zr.height - halfH - 6));
+      jBg.style.left = `${lx - halfW}px`;
+      jBg.style.top = `${ly - halfH}px`;
+      jBg.style.right = 'auto';
+      jBg.style.bottom = 'auto';
+      jBg.classList.add('active-touch');
+      jOriginX = zr.left + lx;
+      jOriginY = zr.top + ly;
+      updateJoy(e.clientX, e.clientY);
+    });
     jZone.addEventListener('pointermove', e => { if (jPid === e.pointerId) { e.preventDefault(); updateJoy(e.clientX, e.clientY); } });
-    const endJoy = e => { if (jPid === e.pointerId) { jPid = null; jKnob.style.transform = 'translate(0,0)'; this.joystickVec.set(0, 0); } };
+    const endJoy = e => {
+      if (jPid === e.pointerId) {
+        jPid = null;
+        jBg.classList.remove('active-touch');
+        jBg.style.left = '';
+        jBg.style.top = '';
+        jBg.style.right = '';
+        jBg.style.bottom = '';
+        jKnob.style.transform = 'translate(0,0)';
+        this.joystickVec.set(0, 0);
+      }
+    };
     jZone.addEventListener('pointerup', endJoy);
     jZone.addEventListener('pointercancel', endJoy);
 
@@ -1292,8 +1444,20 @@ class BadmintonGame {
     setT('#btn-knockout .mc-title', 'koTitle'); setT('#btn-knockout .mc-sub', 'koSub');
     setT('#btn-career .mc-title', 'careerTitle'); setT('#btn-career .mc-sub', 'careerSub');
     setT('#btn-training .mc-title', 'trainTitle'); setT('#btn-training .mc-sub', 'trainSub');
+    setT('#btn-tutorial .mc-title', 'tutTitle'); setT('#btn-tutorial .mc-sub', 'tutSub');
     setT('#btn-shop .mc-title', 'shopTitle'); setT('#btn-shop .mc-sub', 'shopSub');
     setT('#btn-settings .mc-title', 'settingsTitle');
+    setT('#btn-settings-tutorial', 'btnPlayTutorial');
+    setT('#tut-welcome-title', 'tutWelcomeTitle');
+    setT('#tut-welcome-sub', 'tutWelcomeSub');
+    setT('#btn-tut-welcome-start', 'tutWelcomeStart');
+    setT('#btn-tut-welcome-skip', 'tutWelcomeSkip');
+    setT('#btn-tut-skip', 'tutSkipStep');
+    setT('#btn-tut-exit', 'tutExit');
+    setT('#tut-done-title', 'tutDoneTitle');
+    setT('#tut-done-sub', 'tutDoneSub');
+    setT('#btn-tut-done-play', 'tutDonePlay');
+    setT('#btn-tut-done-menu', 'tutDoneMenu');
 
     // Modals
     setT('#diff-title', 'diffTitle');
@@ -1336,6 +1500,7 @@ class BadmintonGame {
     const mRows = document.querySelectorAll('.mixer-row span');
     ['volMaster', 'volHit', 'volCourt', 'volCrowd'].forEach((k, idx) => { if (mRows[idx]) mRows[idx].textContent = t(k, l); });
     document.querySelectorAll('.joy-size-lbl').forEach(el => { el.textContent = t('joySize', l); });
+    document.querySelectorAll('.btn-size-lbl').forEach(el => { el.textContent = t('btnSize', l); });
     setT('#btn-test-smash', 'testSmash'); setT('#btn-test-drop', 'testDrop');
     setH('.controls-help', 'controlsHelp');
 
@@ -1355,6 +1520,8 @@ class BadmintonGame {
     setT('.circle-btn.clear .c-title', 'btnClear'); setT('.circle-btn.clear .c-sub', 'btnClearSub');
     setT('.circle-btn.drop .c-title', 'btnDrop'); setT('.circle-btn.drop .c-sub', 'btnDropSub');
     setT('.circle-btn.drive .c-title', 'btnDrive'); setT('.circle-btn.drive .c-sub', 'btnDriveSub');
+    this._btnServeMode = null;
+    if (this.tutorial && this.tutorial.active) this.tutorial.renderBar();
 
     // Pause & End
     setT('#pause-screen .bwf-badge', 'pauseBadge');
@@ -1406,8 +1573,62 @@ class BadmintonGame {
     if (pRep) pRep.textContent = `REPLAY: ${this.pointReplayEnabled ? t('on', l) : t('off', l)}`;
     const pAss = document.getElementById('btn-pause-assist');
     if (pAss) pAss.textContent = `ASSIST: ${assistText}`;
+    const bCtrl = document.getElementById('btn-toggle-ctrlmode');
+    if (bCtrl) bCtrl.textContent = this.easyTouchMode ? t('ctrlModeEasy', l) : t('ctrlModePro', l);
+    const pCtrl = document.getElementById('btn-pause-ctrlmode');
+    if (pCtrl) pCtrl.textContent = l === 'en' ? (this.easyTouchMode ? 'CTRL: EASY' : 'CTRL: PRO') : (this.easyTouchMode ? 'ĐIỀU KHIỂN: DỄ' : 'ĐIỀU KHIỂN: PRO');
+    const bSwap = document.getElementById('btn-toggle-swaphands');
+    if (bSwap) bSwap.textContent = this.swapHands ? t('swapHandsOn', l) : t('swapHandsOff', l);
+    const pSwap = document.getElementById('btn-pause-swaphands');
+    if (pSwap) pSwap.textContent = l === 'en' ? (this.swapHands ? 'HAND: LEFT' : 'HAND: RIGHT') : (this.swapHands ? 'TAY: TRÁI' : 'TAY: PHẢI');
+    const pTut = document.getElementById('btn-pause-tutorial');
+    if (pTut) pTut.textContent = l === 'en' ? '🎓 TUTORIAL' : '🎓 HƯỚNG DẪN';
     const pSfx = document.getElementById('btn-pause-sfx');
     if (pSfx) pSfx.textContent = (l === 'en' ? 'AUDIO: ' : 'ÂM THANH: ') + (this.sound.enabled ? t('on', l) : t('off', l));
+  }
+
+  updateActionPadState(canHitNow, isHighLob) {
+    const l = this.lang || getLang();
+    const isServe = !!this.waitingPlayerServe && !this.umpireToss;
+    if (!this._padBtns) {
+      this._padBtns = {
+        smash: document.querySelector('.circle-btn.smash'),
+        clear: document.querySelector('.circle-btn.clear'),
+        drop:  document.querySelector('.circle-btn.drop'),
+        drive: document.querySelector('.circle-btn.drive')
+      };
+    }
+    if (this._btnServeMode !== isServe) {
+      this._btnServeMode = isServe;
+      const setLbl = (el, tk, sk) => {
+        if (!el) return;
+        const tEl = el.querySelector('.c-title');
+        const sEl = el.querySelector('.c-sub');
+        if (tEl) tEl.textContent = t(tk, l);
+        if (sEl) sEl.textContent = t(sk, l);
+        el.classList.toggle('serve-mode', isServe);
+      };
+      if (isServe) {
+        setLbl(this._padBtns.smash, 'srvFlick', 'srvFlickSub');
+        setLbl(this._padBtns.clear, 'srvHigh', 'srvHighSub');
+        setLbl(this._padBtns.drop,  'srvShort', 'srvShortSub');
+        setLbl(this._padBtns.drive, 'srvDrive', 'srvDriveSub');
+      } else {
+        setLbl(this._padBtns.smash, 'btnSmash', 'btnSmashSub');
+        setLbl(this._padBtns.clear, 'btnClear', 'btnClearSub');
+        setLbl(this._padBtns.drop,  'btnDrop', 'btnDropSub');
+        setLbl(this._padBtns.drive, 'btnDrive', 'btnDriveSub');
+      }
+    }
+    const { smash, clear, drop, drive } = this._padBtns;
+    const ready = !isServe && canHitNow;
+    if (smash) {
+      smash.classList.toggle('hit-ready', ready && !isHighLob);
+      smash.classList.toggle('smash-hot', ready && isHighLob);
+    }
+    if (clear) clear.classList.toggle('hit-ready', ready);
+    if (drop)  drop.classList.toggle('hit-ready', ready);
+    if (drive) drive.classList.toggle('hit-ready', ready);
   }
 
   initKnockout() {
@@ -1482,6 +1703,7 @@ class BadmintonGame {
   showMenu() {
     this.isPaused = false;
     this.isOnlineMatch = false;
+    if (this.tutorial && this.tutorial.active) this.tutorial.stop(false);
     this.pendingImpacts = [];
     const pb = document.getElementById('hud-ping-badge');
     if (pb) pb.style.display = 'none';
@@ -2146,7 +2368,10 @@ class BadmintonGame {
 
     this.refreshSettingsUI();
     this.refreshScoreboard();
-    if (mode === 'Training') this.prepareTraining();
+    if (mode === 'Tutorial') {
+      // TutorialManager orchestrates step-by-step drills directly!
+      return;
+    } else if (mode === 'Training') this.prepareTraining();
     else {
       this.showUmpireCall('0 - 0, LOVE ALL • PLAY!');
       this.prepareServe();
@@ -3168,13 +3393,14 @@ class BadmintonGame {
       this.human.isSwinging = true; this.human.swingTimer = 0.34;
       this.human.playStrokeAnim(srvType === 'ServeHigh' ? 'ServeHigh' : 'ServeShort', false, 1.25, 'serve');
       this.showBanner('', '#fff');
+      if (this.mode === 'Tutorial' && this.tutorial) this.tutorial.onPlayerServe();
       return;
     }
 
     if (!this.isRallyActive || !this.shuttleInFlight) return;
     if (this.shuttleLastTeam === -1) {
       // OFFICIAL BWF DOUBLE-HIT FAULT: swinging a 2nd time at your own shuttle still on your court!
-      if (this.mode !== 'Training' && this.shuttleFlightAge > 0.16 && this.shuttlePos.z < -0.15 &&
+      if (this.mode !== 'Training' && this.mode !== 'Tutorial' && this.shuttleFlightAge > 0.16 && this.shuttlePos.z < -0.15 &&
           this.pendingImpacts.length === 0 && this.human.canReach(this.shuttlePos, 0.22)) {
         this.human.playStrokeAnim('ForehandDrive', false, 1.35, 'forehand');
         this.callRefereeFault(1, 'LỖI ĐÁNH 2 CHẠM (DOUBLE HIT FAULT)!');
@@ -3187,21 +3413,24 @@ class BadmintonGame {
       this.partnerIsClaiming = false;
     }
 
-    // Try hitting immediately; if slightly early (0.40s) queue it — if way too far (>2.65m), anti-spam whiff swing + 0.35s cooldown!
+    // Forgiving Mobile Input Buffer: when shuttle is approaching your side, queue cleanly instead of locking out with a whiff!
     const distToBall = Math.hypot(this.human.root.position.x - this.shuttlePos.x, this.human.root.position.z - this.shuttlePos.z);
     if (this.human.swingCooldown > 0) return;
     if (!this.tryExecuteHumanShot(baseBtn, isDragUp, powerResult)) {
-      if (distToBall > 2.65 || this.shuttlePos.z > 2.2) {
+      const easyMode = this.easyTouchMode || this.mode === 'Tutorial';
+      const approachingMe = this.shuttleVel.z < -0.2 && this.shuttlePos.z < (easyMode ? 4.8 : 2.5);
+      const whiffDist = easyMode ? 4.4 : 2.65;
+      if (!approachingMe && (distToBall > whiffDist || this.shuttlePos.z > (easyMode ? 4.8 : 2.2))) {
         this.human.isSwinging = true;
-        this.human.swingCooldown = 0.35;
-        this.human.swingTimer = 0.30;
+        this.human.swingCooldown = easyMode ? 0.22 : 0.35;
+        this.human.swingTimer = 0.28;
         this.human.playStrokeAnim(baseBtn === 'Drop' ? 'ForehandNetDrop' : 'ForehandDrive', false, 1.45, 'forehand');
         this.sound.playRacketWhoosh(1.0, false);
-        this.showTimingFeedback('HỤT CẦU • BẤM SỚM!', '#ff9a52');
+        this.showTimingFeedback(this.lang === 'en' ? 'TOO EARLY!' : 'BẤM HƠI SỚM!', '#ff9a52');
         return;
       }
       const effAimQ = this._getEffectiveAim();
-      this.queuedShot = { baseBtn, isDragUp, ttl: 0.55, aimX: effAimQ.x, aimY: effAimQ.y, powerResult };
+      this.queuedShot = { baseBtn, isDragUp, ttl: easyMode ? 0.72 : 0.55, aimX: effAimQ.x, aimY: effAimQ.y, powerResult };
       if (baseBtn === 'Smash' && isDragUp && !this.human.isJumping && this.shuttlePos.z < 2.2 && this.shuttlePos.y > 1.7) {
         if (this.human.stamina >= 18) {
           this.human.isJumping = true;
@@ -3216,10 +3445,11 @@ class BadmintonGame {
 
   tryExecuteHumanShot(baseBtn, isDragUp, powerResult = null, overrideAim = null) {
     if (!this.isRallyActive || !this.shuttleInFlight || this.shuttleLastTeam === -1) return false;
-    if (this.shuttlePos.z > 0.35) return false;
+    if (this.shuttlePos.z > (this.easyTouchMode || this.mode === 'Tutorial' ? 0.65 : 0.35)) return false;
 
     const isDiveRescue = (baseBtn === 'Drive' && isDragUp);
-    const reachScale = isDiveRescue ? 1.38 : (baseBtn === 'Smash' && isDragUp ? 1.18 : 1.06);
+    const mobileBoost = this.mode === 'Tutorial' ? 1.32 : (this.easyTouchMode ? 1.22 : 1.0);
+    const reachScale = (isDiveRescue ? 1.38 : (baseBtn === 'Smash' && isDragUp ? 1.18 : 1.06)) * mobileBoost;
     let shotType = this._resolveShotType(baseBtn, isDragUp);
 
     const hitChk = this.human.checkPreciseHitbox(this.shuttlePos, shotType, reachScale);
@@ -3446,6 +3676,7 @@ class BadmintonGame {
 
     if (actor.isHuman) {
       this.lastStrokeDebug = { reqShot, shot, isBackhand, animName, leftOffset: +leftOffset.toFixed(3), y: +sPos.y.toFixed(3), ts: Date.now() };
+      if (this.mode === 'Tutorial' && this.tutorial) this.tutorial.onPlayerStroke(shot, isBackhand);
     }
 
     const stamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
@@ -3579,7 +3810,7 @@ class BadmintonGame {
   }
 
   updateAI(actor, dt) {
-    if (actor.isHuman || !this.isRallyActive || !this.shuttleInFlight) {
+    if (actor.isHuman || this.mode === 'Tutorial' || !this.isRallyActive || !this.shuttleInFlight) {
       actor.moveInput.set(0, 0, 0);
       return;
     }
@@ -3885,6 +4116,11 @@ class BadmintonGame {
     this.lastImpactPos.copy(pos);
     this.impactMarker.position.set(pos.x, 0.019, pos.z);
     this.impactMarker.visible = true;
+
+    if (this.mode === 'Tutorial') {
+      if (this.tutorial) this.tutorial.onShuttleLanded();
+      return;
+    }
 
     if (this.mode === 'Training') {
       if (this.shuttleLastTeam < 0 && pos.z > 0.1) {
@@ -4229,12 +4465,12 @@ class BadmintonGame {
 
   refreshScoreboard() {
     document.getElementById('challenge-dots').textContent = 'CHALLENGE ' + ('●'.repeat(this.challengesLeft) || '0');
-    if (this.mode === 'Training') {
-      document.getElementById('score-player').textContent = this.trainHits;
+    if (this.mode === 'Training' || this.mode === 'Tutorial') {
+      document.getElementById('score-player').textContent = this.mode === 'Tutorial' ? (this.tutorial ? this.tutorial.stepIdx + 1 : 1) : this.trainHits;
       document.getElementById('sets-player').textContent = '★';
       document.getElementById('sets-opp').textContent = '•';
-      document.getElementById('score-sets').textContent = 'DRILL';
-      document.getElementById('score-opp').textContent = this.trainAttempts;
+      document.getElementById('score-sets').textContent = this.mode === 'Tutorial' ? 'TUTORIAL' : 'DRILL';
+      document.getElementById('score-opp').textContent = this.mode === 'Tutorial' ? 6 : this.trainAttempts;
       return;
     }
     document.getElementById('score-player').textContent = this.playerScore;
@@ -4723,6 +4959,10 @@ class BadmintonGame {
       const aimPulse = (isAimLocked || this.powerGauge.isCharging) ? (1.06 + Math.sin(now * 0.015) * 0.08) : 0.92;
       this.aimReticle.scale.setScalar(aimPulse);
 
+      if (this.mode === 'Tutorial' && this.tutorial) {
+        this.tutorial.update(dt);
+      }
+
       if (this.mode === 'Training' && !this.shuttleInFlight) {
         this.trainTimer -= dt;
         if (this.trainTimer <= 0) {
@@ -4925,7 +5165,10 @@ class BadmintonGame {
       const ring = this.dom.ring || (this.dom.ring = document.getElementById('timing-ring'));
       const bhInd = this.dom.bhInd || (this.dom.bhInd = document.getElementById('bh-indicator'));
       const canHit = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== -1 &&
-                     this.human.canReach(this.shuttlePos, 0.48) && this.shuttlePos.z < 0.28;
+                     this.human.canReach(this.shuttlePos, this.easyTouchMode || this.mode === 'Tutorial' ? 0.78 : 0.48) &&
+                     this.shuttlePos.z < (this.easyTouchMode || this.mode === 'Tutorial' ? 0.65 : 0.28);
+      const isHighLobReady = canHit && this.shuttlePos.y > 1.72;
+      this.updateActionPadState(canHit, isHighLobReady);
       const incomingBH = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== -1 &&
                          this.shuttlePos.z < 1.2 &&
                          (this.shuttlePos.x - this.human.root.position.x) > (this.shuttlePos.y > 1.65 ? 0.14 : 0.06);

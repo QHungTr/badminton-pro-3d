@@ -181,6 +181,7 @@ button, input, select, textarea {
 .mode-card.amber   { background: linear-gradient(135deg, rgba(226, 98, 24, 0.92), rgba(154, 52, 10, 0.92)); }
 .mode-card.violet  { background: linear-gradient(135deg, rgba(124, 71, 217, 0.92), rgba(74, 34, 148, 0.92)); }
 .mode-card.crimson { background: linear-gradient(135deg, rgba(224, 55, 40, 0.92), rgba(145, 22, 16, 0.92)); }
+.mode-card.teal-tut { background: linear-gradient(135deg, rgba(13, 148, 136, 0.94), rgba(14, 116, 144, 0.94)); border-color: rgba(94, 240, 255, 0.55); }
 .mode-card.slate   { background: linear-gradient(135deg, rgba(38, 52, 78, 0.88), rgba(22, 32, 50, 0.92)); }
 
 /* MODALS & STANDARD BUTTONS */
@@ -852,39 +853,63 @@ button, input, select, textarea {
   box-shadow: 0 0 16px rgba(53, 245, 198, 0.8); pointer-events: none;
 }
 
-/* LEFT SLEEK VIRTUAL JOYSTICK (Safe-area aware + adjustable 70%-150% scale!) */
+/* LEFT FLOATING DYNAMIC VIRTUAL JOYSTICK (Whole lower-left capture zone — zero missed touches!) */
 .joystick-zone {
   position: absolute;
-  bottom: calc(14px + var(--sab));
-  left: calc(14px + var(--sal));
-  width: calc(clamp(134px, 18vmin, 172px) * var(--joy-scale, 1));
-  height: calc(clamp(134px, 18vmin, 172px) * var(--joy-scale, 1));
+  bottom: 0;
+  left: 0;
+  width: min(44vw, 310px);
+  height: min(56dvh, 290px);
   pointer-events: auto;
-  display: flex; align-items: center; justify-content: center;
-  transition: width 0.1s ease, height 0.1s ease;
+  touch-action: none;
+  z-index: 22;
 }
 .joystick-bg {
-  width: 84%; height: 84%; border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.14) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.30);
-  backdrop-filter: blur(4px);
-  position: relative; display: flex; align-items: center; justify-content: center;
+  position: absolute;
+  left: calc(18px + var(--sal));
+  bottom: calc(18px + var(--sab));
+  width: calc(clamp(112px, 18vmin, 148px) * var(--joy-scale, 1));
+  height: calc(clamp(112px, 18vmin, 148px) * var(--joy-scale, 1));
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,0.04) 44%, rgba(53,245,198,0.16) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  opacity: 0.78;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  pointer-events: none;
 }
+.joystick-bg.active-touch {
+  opacity: 1;
+  border-color: rgba(53, 245, 198, 0.88);
+  box-shadow: 0 0 22px rgba(53, 245, 198, 0.35);
+}
+.joystick-dir {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: conic-gradient(from -25deg, rgba(53,245,198,0.45) 0deg, rgba(53,245,198,0.0) 50deg, transparent 360deg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease;
+}
+.joystick-bg.active-touch .joystick-dir { opacity: 1; }
 .joystick-knob {
-  width: 40%; height: 40%; border-radius: 50%;
-  background: radial-gradient(circle at 35% 32%, rgba(94, 255, 216, 0.92), rgba(16, 168, 123, 0.85));
-  border: 2px solid rgba(255,255,255,0.75);
-  box-shadow: 0 4px 14px rgba(0,0,0,0.42); position: absolute;
+  width: 42%; height: 42%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, rgba(94, 255, 216, 0.96), rgba(16, 168, 123, 0.90));
+  border: 2.5px solid rgba(255,255,255,0.85);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.46); position: absolute;
+  pointer-events: none;
 }
 
-/* RIGHT SLEEK FROSTED CIRCULAR ACTION PAD (Scales smoothly across Portrait & Landscape!) */
+/* RIGHT ERGONOMIC THUMB-ARC CIRCULAR ACTION PAD (Zero overlap, generous touch targets!) */
 .circle-pad {
   position: absolute;
-  bottom: calc(54px + var(--sab));
-  right: calc(14px + var(--sar));
-  width: clamp(188px, 26vmin, 236px);
-  height: clamp(174px, 24vmin, 216px);
+  bottom: calc(18px + var(--sab));
+  right: calc(12px + var(--sar));
+  width: calc(clamp(204px, 31vmin, 256px) * var(--btn-scale, 1));
+  height: calc(clamp(192px, 29vmin, 242px) * var(--btn-scale, 1));
   pointer-events: none;
+  z-index: 23;
 }
 
 .circle-btn {
@@ -894,42 +919,228 @@ button, input, select, textarea {
   border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   cursor: pointer;
-  border: 2px solid rgba(255,255,255,0.42);
+  border: 2.2px solid rgba(255,255,255,0.46);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 8px 22px rgba(0,0,0,0.46), inset 0 1px 4px rgba(255,255,255,0.34);
-  transition: transform 0.08s ease, box-shadow 0.12s ease;
+  transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
   text-align: center; line-height: 1.05;
+  padding: 2px;
+}
+.circle-btn.hit-ready {
+  border-color: #35f5c6;
+  box-shadow: 0 0 22px rgba(53, 245, 198, 0.78), inset 0 1px 6px rgba(255,255,255,0.45);
+  animation: btnReadyPulse 0.65s infinite alternate ease-in-out;
+}
+.circle-btn.smash-hot {
+  border-color: #ffd65a !important;
+  box-shadow: 0 0 28px rgba(255, 180, 36, 0.95), inset 0 1px 8px rgba(255,255,255,0.55) !important;
+  animation: btnReadyPulse 0.50s infinite alternate ease-in-out;
+}
+.circle-btn.serve-mode {
+  border-color: #4ee6ff;
+  box-shadow: 0 0 20px rgba(78, 230, 255, 0.72), inset 0 1px 6px rgba(255,255,255,0.45);
+}
+@keyframes btnReadyPulse {
+  0% { transform: scale(1.0); }
+  100% { transform: scale(1.055); }
 }
 .circle-btn.charging {
-  transform: scale(1.07);
+  animation: none !important;
+  transform: scale(1.08);
   border-color: #ffd65a;
-  box-shadow: 0 0 26px rgba(255, 214, 90, 0.9);
+  box-shadow: 0 0 26px rgba(255, 214, 90, 0.92);
 }
 .circle-btn.drag-up-ready {
-  transform: translateY(-14px) scale(1.13);
+  animation: none !important;
+  transform: translateY(-14px) scale(1.14);
   border-color: #fff;
   box-shadow: 0 0 36px rgba(255, 92, 28, 1);
 }
-.circle-btn .c-glyph { font-size: clamp(12px, 1.8vmin, 16px); font-weight: 800; margin-bottom: 1px; }
-.circle-btn .c-title { font-size: clamp(10px, 1.5vmin, 13px); font-weight: 800; letter-spacing: 0.25px; }
-.circle-btn .c-sub   { font-size: clamp(7.5px, 1.05vmin, 9px); font-weight: 700; opacity: 0.88; margin-top: 1px; }
+.circle-btn .c-glyph { font-size: clamp(12px, 1.9vmin, 17px); font-weight: 800; margin-bottom: 1px; }
+.circle-btn .c-title { font-size: clamp(10.5px, 1.6vmin, 13.5px); font-weight: 800; letter-spacing: 0.2px; }
+.circle-btn .c-sub   { font-size: clamp(7.5px, 1.05vmin, 9.5px); font-weight: 700; opacity: 0.90; margin-top: 1px; }
 
+/* Ergonomic natural thumb-arc (zero overlap between any pair!) */
 .circle-btn.smash {
-  width: 44%; height: 48%; right: 2%; bottom: 32%;
-  background: radial-gradient(circle at 32% 28%, rgba(255, 95, 68, 0.90), rgba(196, 28, 18, 0.88));
+  width: 44%; height: 46%; right: 1%; bottom: 44%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 95, 68, 0.92), rgba(196, 28, 18, 0.90));
 }
 .circle-btn.clear {
-  width: 36%; height: 40%; right: 51%; bottom: 52%;
-  background: radial-gradient(circle at 32% 28%, rgba(56, 166, 255, 0.88), rgba(16, 86, 168, 0.86));
+  width: 37%; height: 39%; right: 51%; bottom: 54%;
+  background: radial-gradient(circle at 32% 28%, rgba(56, 166, 255, 0.90), rgba(16, 86, 168, 0.88));
 }
 .circle-btn.drop {
-  width: 36%; height: 40%; right: 48%; bottom: 4%;
-  background: radial-gradient(circle at 32% 28%, rgba(44, 224, 152, 0.88), rgba(12, 130, 84, 0.86));
+  width: 37%; height: 39%; right: 54%; bottom: 7%;
+  background: radial-gradient(circle at 32% 28%, rgba(44, 224, 152, 0.90), rgba(12, 130, 84, 0.88));
 }
 .circle-btn.drive {
-  width: 34%; height: 37%; right: 7%; bottom: -2%;
-  background: radial-gradient(circle at 32% 28%, rgba(246, 178, 36, 0.90), rgba(176, 98, 10, 0.88));
+  width: 36%; height: 38%; right: 7%; bottom: 0%;
+  background: radial-gradient(circle at 32% 28%, rgba(246, 178, 36, 0.92), rgba(176, 98, 10, 0.90));
+}
+
+/* LEFT-HANDED SWAP LAYOUT (Joystick on Right, Action Pad on Left!) */
+body.swap-hands .joystick-zone { left: auto; right: 0; }
+body.swap-hands .joystick-bg { left: auto; right: calc(18px + var(--sar)); }
+body.swap-hands .circle-pad { right: auto; left: calc(12px + var(--sal)); }
+body.swap-hands .circle-btn.smash { right: auto; left: 1%; }
+body.swap-hands .circle-btn.clear { right: auto; left: 51%; }
+body.swap-hands .circle-btn.drop  { right: auto; left: 54%; }
+body.swap-hands .circle-btn.drive { right: auto; left: 7%; }
+body.swap-hands .drag-hint { right: auto; left: calc(28px + var(--sal)); }
+
+/* Keep BWF Speed Box out of the right thumb's way on mobile/touch screens! */
+@media (hover: none), (pointer: coarse), (max-width: 900px) {
+  .bwf-speed-box {
+    bottom: auto;
+    top: calc(52px + var(--sat));
+    right: calc(10px + var(--sar));
+    padding: 4px 9px;
+    gap: 4px;
+  }
+  .bwf-speed-box .spd-val { font-size: 16px; min-width: 28px; }
+  .bwf-speed-box .spd-lbl { font-size: 9px; }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 560px) {
+  .bwf-speed-box {
+    top: calc(104px + var(--sat));
+    right: calc(10px + var(--sar));
+  }
+  .circle-pad {
+    bottom: calc(18px + var(--sab));
+    right: calc(10px + var(--sar));
+  }
+}
+
+/* INTERACTIVE 6-STEP TUTORIAL COACH BAR & SPOTLIGHTS */
+.tutorial-bar {
+  position: fixed;
+  top: calc(74px + var(--sat));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 92vw);
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: rgba(7, 16, 32, 0.92);
+  border: 1.8px solid rgba(53, 245, 198, 0.72);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 29;
+  pointer-events: auto;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.tutorial-bar.active { display: flex; }
+.tutorial-bar.tut-ok {
+  border-color: #2ef59d;
+  background: rgba(8, 42, 34, 0.94);
+  box-shadow: 0 0 26px rgba(46, 245, 157, 0.55);
+}
+.tut-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tut-step-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #35f5c6;
+  letter-spacing: 0.4px;
+}
+.tut-pips { display: inline-flex; gap: 4px; align-items: center; }
+.tut-pip {
+  width: 14px; height: 5px; border-radius: 99px;
+  background: rgba(255,255,255,0.18);
+  transition: background 0.2s ease;
+}
+.tut-pip.done { background: #2ef59d; }
+.tut-pip.cur  { background: #ffd65a; box-shadow: 0 0 8px #ffd65a; }
+.tut-btn-row { display: inline-flex; gap: 5px; }
+.tut-mini-btn {
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 8px;
+  padding: 3px 8px;
+  background: rgba(255,255,255,0.10);
+  color: #e6f3ff;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tut-mini-btn.danger { background: rgba(208, 48, 48, 0.55); border-color: rgba(255, 120, 105, 0.65); }
+.tut-step-desc {
+  font-size: clamp(12px, 1.7vw, 13.5px);
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.35;
+}
+.tut-step-tip {
+  font-size: 10.5px;
+  color: #9fc5e8;
+  line-height: 1.3;
+}
+.tut-bonus-pill {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 214, 90, 0.16);
+  border: 1.5px solid #ffd65a;
+  color: #ffd65a;
+  font-size: 13px;
+  font-weight: 800;
+}
+.tut-spotlight {
+  outline: 3px solid #ffd65a !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 32px rgba(255, 214, 90, 0.95) !important;
+  animation: tutSpotPulse 0.7s infinite alternate ease-in-out !important;
+}
+#joystick-zone.tut-spotlight {
+  outline: none !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+#joystick-zone.tut-spotlight .joystick-bg {
+  opacity: 1 !important;
+  border-color: #ffd65a !important;
+  box-shadow: 0 0 32px rgba(255, 214, 90, 0.95) !important;
+  animation: tutSpotPulse 0.7s infinite alternate ease-in-out !important;
+}
+@keyframes tutSpotPulse {
+  0% { transform: scale(1.0); }
+  100% { transform: scale(1.09); }
+}
+.tut-swipe-up::after {
+  content: '↑ KÉO LÊN';
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #ffd65a;
+  color: #08101f;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.55);
+  animation: swipeBounce 0.75s infinite alternate ease-in-out;
+  pointer-events: none;
+}
+@keyframes swipeBounce {
+  0% { transform: translate(-50%, 4px); }
+  100% { transform: translate(-50%, -8px); }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 560px) {
+  .tutorial-bar { top: calc(108px + var(--sat)); }
+}
+#hud-screen:has(#tutorial-bar.active) .bwf-speed-box { display: none; }
+@media (max-height: 460px) {
+  .tutorial-bar { top: calc(52px + var(--sat)); width: min(390px, 60vw); padding: 6px 10px; }
+  .tut-step-tip { display: none; }
 }
 
 .end-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COURT, SHUTTLE_RADIUS } from './constants.js?v=55';
-import { getLang } from './i18n.js?v=55';
+import { COURT, SHUTTLE_RADIUS } from './constants.js?v=56';
+import { getLang } from './i18n.js?v=56';
 
 // ============================================================================
 // OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER
@@ -96,45 +96,55 @@ export class ShotPowerGauge {
   constructor() {
     this.isCharging = false;
     this.holdTime = 0;
-    this.currentPower = 0.65;
-    this.chargeSpeed = 3.2;
-    this.tapThreshold = 0.055;
+    this.currentPower = 0.68;
+    this.chargeSpeed = 1.55;
+    this.tapThreshold = 0.15;
     this.activeShot = null;
     this.flashTimer = 0;
+    this.isTouchEasy = false;
   }
-  startCharge(shotType, stamina) {
+  startCharge(shotType, stamina, isTouchEasy = false) {
     this.isCharging = true;
     this.holdTime = 0;
-    this.currentPower = 0.15;
+    this.isTouchEasy = !!isTouchEasy;
+    this.tapThreshold = isTouchEasy ? 0.17 : 0.12;
+    this.currentPower = isTouchEasy ? 0.42 : 0.25;
     this.activeShot = shotType;
-    this.chargeSpeed = stamina < 30 ? 3.9 : 3.2;
+    // Controllable human-paced fill (~0.45s across sweet spot instead of instant 0.2s rocket!)
+    this.chargeSpeed = isTouchEasy ? (stamina < 30 ? 1.55 : 1.35) : (stamina < 30 ? 2.15 : 1.75);
   }
   update(dt) {
     if (this.flashTimer > 0) this.flashTimer -= dt;
     if (!this.isCharging) return;
     this.holdTime += dt;
     if (this.holdTime >= this.tapThreshold) {
-      this.currentPower = Math.min(1.0, this.currentPower + this.chargeSpeed * dt);
+      // Gentle speed inside the green sweet-spot so players can release accurately on phones
+      const inSweet = this.currentPower >= 0.45 && this.currentPower <= 0.86;
+      const spd = inSweet ? this.chargeSpeed * 0.72 : this.chargeSpeed;
+      this.currentPower = Math.min(1.0, this.currentPower + spd * dt);
     }
   }
   releaseCharge(stamina) {
     const wasCharging = this.isCharging;
     const held = this.holdTime;
     const p = this.currentPower;
+    const easy = this.isTouchEasy;
     this.isCharging = false;
     this.holdTime = 0;
+    // Quick tap (<150-170ms): ALWAYS crisp Sweet-Spot power (never punished as WEAK on mobile!)
     if (!wasCharging || held < this.tapThreshold) {
-      return { powerRatio: 0.65, zone: 'SWEET_SPOT', speedMultiplier: 1.03, depthScale: 1.0, errorMargin: 0.0, isQuickTap: true };
+      this.flashTimer = 0.12;
+      return { powerRatio: 0.68, zone: 'SWEET_SPOT', speedMultiplier: 1.04, depthScale: 1.0, errorMargin: 0.0, isQuickTap: true };
     }
-    const sweetMax = stamina > 50 ? 0.88 : 0.78;
+    const sweetMax = easy ? 0.94 : (stamina > 50 ? 0.88 : 0.78);
     if (p < 0.35) {
-      return { powerRatio: p, zone: 'WEAK', speedMultiplier: 0.78 + p * 0.40, depthScale: 0.82, errorMargin: 0.22, isQuickTap: false };
+      return { powerRatio: p, zone: 'WEAK', speedMultiplier: 0.84 + p * 0.35, depthScale: 0.86, errorMargin: easy ? 0.08 : 0.18, isQuickTap: false };
     } else if (p <= sweetMax) {
       this.flashTimer = 0.14;
       return { powerRatio: p, zone: 'SWEET_SPOT', speedMultiplier: 1.02 + (p - 0.35) * 0.32, depthScale: 1.0, errorMargin: 0.0, isQuickTap: false };
     } else {
-      const outRisk = Math.random() < (stamina < 30 ? 0.45 : 0.25);
-      return { powerRatio: p, zone: 'OVERPOWER', speedMultiplier: 1.24, depthScale: 1.07, errorMargin: outRisk ? 0.45 : 0.08, isQuickTap: false };
+      const outRisk = Math.random() < (easy ? 0.12 : (stamina < 30 ? 0.42 : 0.22));
+      return { powerRatio: p, zone: 'OVERPOWER', speedMultiplier: 1.22, depthScale: 1.06, errorMargin: outRisk ? 0.38 : 0.06, isQuickTap: false };
     }
   }
   cancel() { this.isCharging = false; this.holdTime = 0; }
