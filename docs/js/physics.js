@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, GRAVITY } from './constants.js?v=58';
+import { COURT, GRAVITY } from './constants.js?v=59';
 
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER
@@ -81,6 +81,11 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
 
   let peakY, minS, maxS, elevSeed;
   switch (shotType) {
+    case 'JumpDrop':
+      // High-contact 2-beat deceptive fake-smash drop! Slices sharply downward just over net & dies near short line
+      peakY = Math.max(startPos.y + 0.02, 1.61);
+      elevSeed = startPos.y > 2.0 ? -5.8 : 4.0;
+      minS = 11; maxS = 44; break;
     case 'Drop':
       // Crisp downward sliced drop from backcourt (lands tight at net in ~0.72–0.84s -> punishes players stuck deep!)
       peakY = Math.max(startPos.y + 0.04, 1.62);
@@ -91,10 +96,19 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
       elevSeed = 36; minS = 5.5; maxS = 24; break;
     case 'ServeShort':
       peakY = 1.64; elevSeed = 22; minS = 9; maxS = 26; break;
+    case 'JumpDrive':
+      // Flat explosive mid-air intercept drive from high contact
+      peakY = Math.max(startPos.y + 0.02, 1.70);
+      elevSeed = startPos.y > 2.0 ? -2.8 : 4.5;
+      minS = 32; maxS = 84 * powerMult; break;
     case 'Drive':
       peakY = Math.max(startPos.y + 0.04, 1.72);
       elevSeed = startPos.y > 1.65 ? 2.0 : 8.0;
       minS = 28; maxS = 75 * powerMult; break;
+    case 'JumpClear':
+      // Explosive mid-air punch clear over opponent's head (2-beat deception from identical smash arch!)
+      peakY = 3.70;
+      elevSeed = 21; minS = 28; maxS = 84 * powerMult; break;
     case 'AttackClear':
       // Crisp punching clear over a net-hugger (~1.25s from net to deep baseline, arcs high enough past net overhead!)
       peakY = 3.25;
@@ -110,7 +124,7 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
   }
 
   let elevDeg = elevSeed;
-  const margin = (shotType === 'NetShot' || shotType === 'ServeShort' || shotType === 'Drop') ? 0.03 : 0.08;
+  const margin = (shotType === 'NetShot' || shotType === 'ServeShort' || shotType === 'Drop' || shotType === 'JumpDrop') ? 0.03 : 0.08;
   for (let aTry = 0; aTry < 7; aTry++) {
     const rad = elevDeg * Math.PI / 180;
     const ux = dirX * Math.cos(rad);

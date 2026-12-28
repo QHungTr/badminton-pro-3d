@@ -901,13 +901,13 @@ button, input, select, textarea {
   pointer-events: none;
 }
 
-/* RIGHT ERGONOMIC THUMB-ARC CIRCULAR ACTION PAD (Zero overlap, generous touch targets!) */
+/* RIGHT ERGONOMIC 5-BUTTON PRO THUMB-ARC PAD (Dedicated UNIVERSAL JUMP + 4 Strokes, 0px overlap!) */
 .circle-pad {
   position: absolute;
-  bottom: calc(18px + var(--sab));
-  right: calc(12px + var(--sar));
-  width: calc(clamp(204px, 31vmin, 256px) * var(--btn-scale, 1));
-  height: calc(clamp(192px, 29vmin, 242px) * var(--btn-scale, 1));
+  bottom: calc(16px + var(--sab));
+  right: calc(10px + var(--sar));
+  width: calc(clamp(234px, 35.5vmin, 290px) * var(--btn-scale, 1));
+  height: calc(clamp(212px, 32vmin, 262px) * var(--btn-scale, 1));
   pointer-events: none;
   z-index: 23;
 }
@@ -924,13 +924,18 @@ button, input, select, textarea {
   -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 8px 22px rgba(0,0,0,0.46), inset 0 1px 4px rgba(255,255,255,0.34);
   transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
-  text-align: center; line-height: 1.05;
+  text-align: center; line-height: 1.04;
   padding: 2px;
 }
 .circle-btn.hit-ready {
   border-color: #35f5c6;
   box-shadow: 0 0 22px rgba(53, 245, 198, 0.78), inset 0 1px 6px rgba(255,255,255,0.45);
   animation: btnReadyPulse 0.65s infinite alternate ease-in-out;
+}
+.circle-btn.air-ready {
+  border-color: #ffd65a !important;
+  box-shadow: 0 0 26px rgba(255, 214, 90, 0.96), inset 0 1px 8px rgba(255,255,255,0.6) !important;
+  transform: scale(1.06);
 }
 .circle-btn.smash-hot {
   border-color: #ffd65a !important;
@@ -957,36 +962,43 @@ button, input, select, textarea {
   border-color: #fff;
   box-shadow: 0 0 36px rgba(255, 92, 28, 1);
 }
-.circle-btn .c-glyph { font-size: clamp(12px, 1.9vmin, 17px); font-weight: 800; margin-bottom: 1px; }
-.circle-btn .c-title { font-size: clamp(10.5px, 1.6vmin, 13.5px); font-weight: 800; letter-spacing: 0.2px; }
-.circle-btn .c-sub   { font-size: clamp(7.5px, 1.05vmin, 9.5px); font-weight: 700; opacity: 0.90; margin-top: 1px; }
+.circle-btn .c-glyph { font-size: clamp(11px, 1.75vmin, 15px); font-weight: 800; margin-bottom: 1px; }
+.circle-btn .c-title { font-size: clamp(9.5px, 1.45vmin, 12.5px); font-weight: 800; letter-spacing: 0.15px; }
+.circle-btn .c-sub   { font-size: clamp(6.8px, 0.95vmin, 8.8px); font-weight: 700; opacity: 0.92; margin-top: 1px; }
 
-/* Ergonomic natural thumb-arc (zero overlap between any pair!) */
+/* Ergonomic 5-button natural thumb-arc (mathematically verified 8–18px gap between every pair!) */
+.circle-btn.jump {
+  width: 34%; height: 37.6%; right: 2%; bottom: 2%;
+  border-color: rgba(255, 214, 90, 0.85);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 190, 42, 0.95), rgba(210, 92, 12, 0.93));
+  box-shadow: 0 8px 24px rgba(235, 110, 18, 0.48), inset 0 1px 5px rgba(255,255,255,0.45);
+}
 .circle-btn.smash {
-  width: 44%; height: 46%; right: 1%; bottom: 44%;
+  width: 36%; height: 39.8%; right: 2%; bottom: 45%;
   background: radial-gradient(circle at 32% 28%, rgba(255, 95, 68, 0.92), rgba(196, 28, 18, 0.90));
 }
 .circle-btn.clear {
-  width: 37%; height: 39%; right: 51%; bottom: 54%;
+  width: 31%; height: 34.3%; right: 43%; bottom: 58%;
   background: radial-gradient(circle at 32% 28%, rgba(56, 166, 255, 0.90), rgba(16, 86, 168, 0.88));
 }
 .circle-btn.drop {
-  width: 37%; height: 39%; right: 54%; bottom: 7%;
+  width: 31%; height: 34.3%; right: 66%; bottom: 24%;
   background: radial-gradient(circle at 32% 28%, rgba(44, 224, 152, 0.90), rgba(12, 130, 84, 0.88));
 }
 .circle-btn.drive {
-  width: 36%; height: 38%; right: 7%; bottom: 0%;
-  background: radial-gradient(circle at 32% 28%, rgba(246, 178, 36, 0.92), rgba(176, 98, 10, 0.90));
+  width: 30%; height: 33.2%; right: 40%; bottom: 1%;
+  background: radial-gradient(circle at 32% 28%, rgba(168, 96, 255, 0.90), rgba(92, 34, 178, 0.88));
 }
 
-/* LEFT-HANDED SWAP LAYOUT (Joystick on Right, Action Pad on Left!) */
+/* LEFT-HANDED SWAP LAYOUT (Joystick on Right, 5-Button Action Pad on Left!) */
 body.swap-hands .joystick-zone { left: auto; right: 0; }
 body.swap-hands .joystick-bg { left: auto; right: calc(18px + var(--sar)); }
-body.swap-hands .circle-pad { right: auto; left: calc(12px + var(--sal)); }
-body.swap-hands .circle-btn.smash { right: auto; left: 1%; }
-body.swap-hands .circle-btn.clear { right: auto; left: 51%; }
-body.swap-hands .circle-btn.drop  { right: auto; left: 54%; }
-body.swap-hands .circle-btn.drive { right: auto; left: 7%; }
+body.swap-hands .circle-pad { right: auto; left: calc(10px + var(--sal)); }
+body.swap-hands .circle-btn.jump  { right: auto; left: 2%; }
+body.swap-hands .circle-btn.smash { right: auto; left: 2%; }
+body.swap-hands .circle-btn.clear { right: auto; left: 43%; }
+body.swap-hands .circle-btn.drop  { right: auto; left: 66%; }
+body.swap-hands .circle-btn.drive { right: auto; left: 40%; }
 body.swap-hands .drag-hint { right: auto; left: calc(28px + var(--sal)); }
 
 /* Keep BWF Speed Box out of the right thumb's way on mobile/touch screens! */
@@ -1094,11 +1106,11 @@ body.is-touch .pc-action-bar {
   font-size: 10.5px;
   font-weight: 800;
 }
+.pc-key.jump      { border-color: rgba(255, 214, 90, 0.90); background: linear-gradient(135deg, rgba(240, 154, 18, 0.94), rgba(186, 72, 12, 0.94)); box-shadow: 0 0 14px rgba(255, 180, 36, 0.35); }
 .pc-key.clear     { border-color: rgba(56, 166, 255, 0.55); background: linear-gradient(135deg, rgba(24, 108, 200, 0.85), rgba(14, 62, 130, 0.88)); }
 .pc-key.drop      { border-color: rgba(44, 224, 152, 0.55); background: linear-gradient(135deg, rgba(16, 154, 108, 0.85), rgba(10, 96, 68, 0.88)); }
 .pc-key.smash     { border-color: rgba(255, 118, 72, 0.65); background: linear-gradient(135deg, rgba(215, 62, 34, 0.88), rgba(146, 28, 16, 0.90)); }
-.pc-key.jumpsmash { border-color: rgba(255, 214, 90, 0.80); background: linear-gradient(135deg, rgba(235, 92, 24, 0.92), rgba(175, 22, 22, 0.94)); }
-.pc-key.drive     { border-color: rgba(246, 178, 36, 0.58); background: linear-gradient(135deg, rgba(206, 132, 16, 0.85), rgba(140, 78, 8, 0.88)); }
+.pc-key.drive     { border-color: rgba(168, 96, 255, 0.62); background: linear-gradient(135deg, rgba(132, 62, 220, 0.86), rgba(78, 26, 156, 0.88)); }
 .pc-key.dive      { border-color: rgba(78, 230, 255, 0.58); background: linear-gradient(135deg, rgba(14, 134, 176, 0.85), rgba(10, 78, 118, 0.88)); }
 .pc-key.pressed,
 .pc-key:active {
@@ -1109,6 +1121,11 @@ body.is-touch .pc-action-bar {
 .pc-key.hit-ready {
   border-color: #35f5c6;
   box-shadow: 0 0 16px rgba(53, 245, 198, 0.72);
+}
+.pc-key.air-ready {
+  border-color: #ffd65a !important;
+  box-shadow: 0 0 22px rgba(255, 214, 90, 0.95) !important;
+  transform: translateY(-2px);
 }
 .pc-key.smash-hot {
   border-color: #ffd65a !important;

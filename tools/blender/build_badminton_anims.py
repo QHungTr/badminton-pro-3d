@@ -214,75 +214,109 @@ POSE_SPLIT_STEP = {
     "r_arm": (-0.60, -0.58, 0.54),  "r_forearm": (-0.20, 0.14, 0.97), "r_fa_roll": -45,
 }
 
-# Overhead Forehand Clear / Smash: Authentic Trophy Coil -> Elbow Lead -> Full High Contact -> Cross-Body Follow-Through!
+# Overhead Forehand Clear / Smash / Drop:
+# FULL 85-90 DEG SIDEWAYS BODY TURN (left shoulder pointing at net!) -> Elbow Lead -> Scissor-Kick Hip Snap Impact -> Cross-Body Follow!
 POSE_FH_PREP = {
-    "hips_offset": (0.0, -0.06, -0.05), "hips_yaw": -68, "spine_pitch": -5, "spine_yaw": -28, "head_pitch": -24,
-    "lu_leg": (0.18, -0.88, 0.42), "ll_leg": (0.12, -0.96, -0.22),
-    "ru_leg": (-0.26, -0.90, -0.32), "rl_leg": (-0.20, -0.88, -0.42),
-    "l_arm": (0.22, 0.72, 0.66), "l_forearm": (0.04, 0.82, 0.57),
-    "r_arm": (-0.72, 0.48, -0.48), "r_forearm": (-0.22, -0.42, -0.88), "r_fa_roll": 60,
-    "r_hand": (-0.14, -0.50, -0.85), "r_hand_hint": (0, 1, 0), "r_hand_roll": 25,
+    "hips_offset": (0.0, -0.06, -0.06), "hips_yaw": -84, "spine_pitch": -4, "spine_yaw": -18, "head_pitch": -24, "head_yaw": 88,
+    "lu_leg": (0.14, -0.86, 0.48), "ll_leg": (0.10, -0.96, -0.22),
+    "ru_leg": (-0.24, -0.84, -0.48), "rl_leg": (-0.18, -0.88, -0.44),
+    "l_arm": (0.18, 0.78, 0.60), "l_forearm": (0.04, 0.84, 0.54),
+    "r_arm": (-0.74, 0.46, -0.48), "r_forearm": (-0.22, -0.46, -0.86), "r_fa_roll": 64,
+    "r_hand": (-0.14, -0.52, -0.84), "r_hand_hint": (0, 1, 0), "r_hand_roll": 28,
 }
 
 POSE_FH_ELBOW_LEAD = {
-    "hips_offset": (0.0, -0.01, -0.01), "hips_yaw": -22, "spine_pitch": 2, "spine_yaw": -6, "head_pitch": -26,
-    "lu_leg": (0.16, -0.92, 0.32), "ll_leg": (0.12, -0.97, -0.18),
-    "ru_leg": (-0.24, -0.93, -0.24), "rl_leg": (-0.18, -0.92, -0.34),
-    "l_arm": (0.32, 0.10, 0.82), "l_forearm": (0.20, -0.18, 0.92),
-    "r_arm": (-0.42, 0.86, 0.28), "r_forearm": (-0.22, 0.22, -0.94), "r_fa_roll": 40,
-    "r_hand": (-0.15, 0.05, -0.98), "r_hand_hint": (0, 1, 0), "r_hand_roll": 18,
+    "hips_offset": (0.0, -0.02, -0.01), "hips_yaw": -34, "spine_pitch": 4, "spine_yaw": -10, "head_pitch": -26, "head_yaw": 40,
+    "lu_leg": (0.15, -0.90, 0.38), "ll_leg": (0.10, -0.97, -0.18),
+    "ru_leg": (-0.22, -0.92, -0.30), "rl_leg": (-0.16, -0.92, -0.34),
+    "l_arm": (0.34, 0.08, 0.82), "l_forearm": (0.22, -0.20, 0.90),
+    "r_arm": (-0.42, 0.86, 0.28), "r_forearm": (-0.20, 0.18, -0.95), "r_fa_roll": 44,
+    "r_hand": (-0.14, 0.02, -0.98), "r_hand_hint": (0, 1, 0), "r_hand_roll": 20,
 }
 
 POSE_FH_IMPACT = {
-    "hips_offset": (0.0, 0.04, 0.03), "hips_yaw": 16, "spine_pitch": 11, "spine_yaw": 16, "head_pitch": -26,
-    "lu_leg": (0.15, -0.95, 0.24), "ll_leg": (0.12, -0.98, -0.12),
-    "ru_leg": (-0.22, -0.95, -0.20), "rl_leg": (-0.18, -0.94, -0.26),
-    "l_arm": (0.40, -0.68, -0.28), "l_forearm": (0.28, -0.52, 0.50),
-    "r_arm": (-0.24, 0.92, 0.30), "r_forearm": (-0.10, 0.93, 0.34), "r_fa_roll": -68,
-    "r_hand": (-0.04, 0.86, 0.50), "r_hand_hint": (1, 0, 0), "r_hand_roll": -28,
+    "hips_offset": (0.0, 0.04, 0.05), "hips_yaw": 22, "spine_pitch": 13, "spine_yaw": 18, "head_pitch": -25, "head_yaw": -34,
+    "lu_leg": (0.14, -0.92, -0.32), "ll_leg": (0.10, -0.94, -0.30),
+    "ru_leg": (-0.18, -0.88, 0.44), "rl_leg": (-0.14, -0.96, -0.22),
+    "l_arm": (0.44, -0.70, -0.32), "l_forearm": (0.30, -0.54, 0.48),
+    "r_arm": (-0.22, 0.93, 0.28), "r_forearm": (-0.08, 0.93, 0.34), "r_fa_roll": -72,
+    "r_hand": (-0.04, 0.84, 0.54), "r_hand_hint": (1, 0, 0), "r_hand_roll": -30,
 }
 
 POSE_FH_FOLLOW = {
-    "hips_offset": (0.0, -0.06, 0.07), "hips_yaw": 36, "spine_pitch": 20, "spine_yaw": 22, "head_pitch": -14,
-    "lu_leg": (0.18, -0.90, -0.28), "ll_leg": (0.14, -0.95, -0.28),
-    "ru_leg": (-0.18, -0.88, 0.42), "rl_leg": (-0.14, -0.96, -0.20),
-    "l_arm": (0.48, -0.62, -0.35), "l_forearm": (0.38, -0.38, 0.42),
-    "r_arm": (0.34, -0.18, 0.92), "r_forearm": (0.64, -0.48, 0.59), "r_fa_roll": -80,
-    "r_hand": (0.62, -0.58, 0.52), "r_hand_hint": (0, 1, 0), "r_hand_roll": -20,
+    "hips_offset": (0.0, -0.06, 0.09), "hips_yaw": 44, "spine_pitch": 22, "spine_yaw": 20, "head_pitch": -14, "head_yaw": -54,
+    "lu_leg": (0.18, -0.88, -0.40), "ll_leg": (0.14, -0.92, -0.34),
+    "ru_leg": (-0.16, -0.82, 0.54), "rl_leg": (-0.12, -0.96, -0.20),
+    "l_arm": (0.50, -0.62, -0.36), "l_forearm": (0.40, -0.38, 0.40),
+    "r_arm": (0.36, -0.18, 0.91), "r_forearm": (0.66, -0.48, 0.57), "r_fa_roll": -82,
+    "r_hand": (0.64, -0.58, 0.50), "r_hand_hint": (0, 1, 0), "r_hand_roll": -22,
 }
 
-# Jump Smash (explosive crouch -> arched mid-air coil -> full scissor kick + steep smash whip -> cushioned landing!)
+# Universal Mid-Air Trophy Coil (shared by JumpSmash, JumpDrop, JumpClear, JumpDrive -> true 2-beat deception!)
 POSE_JS_CROUCH = {
-    "hips_offset": (0.0, -0.19, -0.04), "hips_yaw": -50, "spine_pitch": 26, "spine_yaw": -22, "head_pitch": -28,
-    "lu_leg": (0.22, -0.75, 0.62), "ll_leg": (0.14, -0.80, -0.58),
-    "ru_leg": (-0.24, -0.75, 0.62), "rl_leg": (-0.16, -0.80, -0.58),
-    "l_arm": (0.26, 0.48, 0.84), "l_forearm": (0.10, 0.74, 0.66),
-    "r_arm": (-0.68, 0.36, -0.48), "r_forearm": (-0.24, -0.46, -0.85), "r_fa_roll": 55,
-    "r_hand": (-0.18, -0.52, -0.83), "r_hand_roll": 20,
+    "hips_offset": (0.0, -0.20, -0.04), "hips_yaw": -68, "spine_pitch": 26, "spine_yaw": -20, "head_pitch": -28, "head_yaw": 78,
+    "lu_leg": (0.20, -0.74, 0.64), "ll_leg": (0.14, -0.80, -0.58),
+    "ru_leg": (-0.22, -0.74, 0.64), "rl_leg": (-0.16, -0.80, -0.58),
+    "l_arm": (0.24, 0.50, 0.82), "l_forearm": (0.10, 0.74, 0.66),
+    "r_arm": (-0.70, 0.36, -0.48), "r_forearm": (-0.24, -0.46, -0.85), "r_fa_roll": 58,
+    "r_hand": (-0.18, -0.52, -0.83), "r_hand_roll": 22,
 }
 
 POSE_JS_APEX_PREP = {
     "airborne": True,
-    "hips_offset": (0.0, 0.44, -0.02), "hips_yaw": -62, "spine_pitch": -16, "spine_yaw": -28, "head_pitch": -22,
-    "lu_leg": (0.18, -0.72, 0.66), "ll_leg": (0.12, -0.76, -0.62),
-    "ru_leg": (-0.22, -0.70, -0.68), "rl_leg": (-0.16, -0.76, -0.62),
-    "l_arm": (0.22, 0.76, 0.61), "l_forearm": (0.10, 0.64, 0.76),
-    "r_arm": (-0.58, 0.76, -0.30), "r_forearm": (-0.22, -0.44, -0.87), "r_fa_roll": 78,
+    "hips_offset": (0.0, 0.44, -0.02), "hips_yaw": -80, "spine_pitch": -16, "spine_yaw": -24, "head_pitch": -22, "head_yaw": 88,
+    "lu_leg": (0.16, -0.70, 0.68), "ll_leg": (0.12, -0.76, -0.62),
+    "ru_leg": (-0.20, -0.68, -0.70), "rl_leg": (-0.16, -0.76, -0.62),
+    "l_arm": (0.20, 0.78, 0.58), "l_forearm": (0.10, 0.64, 0.76),
+    "r_arm": (-0.60, 0.76, -0.30), "r_forearm": (-0.22, -0.44, -0.87), "r_fa_roll": 78,
     "r_hand": (-0.12, -0.56, -0.82), "r_hand_roll": 28,
 }
 
 POSE_JS_APEX_STRIKE = {
     "airborne": True,
-    "hips_offset": (0.0, 0.47, 0.06), "hips_yaw": 22, "spine_pitch": 20, "spine_yaw": 20, "head_pitch": -22,
-    "lu_leg": (0.16, -0.76, -0.60), "ll_leg": (0.12, -0.82, -0.55),
-    "ru_leg": (-0.18, -0.68, 0.70), "rl_leg": (-0.14, -0.92, 0.36),
+    "hips_offset": (0.0, 0.47, 0.06), "hips_yaw": 26, "spine_pitch": 20, "spine_yaw": 20, "head_pitch": -22, "head_yaw": -40,
+    "lu_leg": (0.16, -0.74, -0.64), "ll_leg": (0.12, -0.80, -0.56),
+    "ru_leg": (-0.18, -0.66, 0.72), "rl_leg": (-0.14, -0.92, 0.36),
     "l_arm": (0.48, -0.74, -0.36), "l_forearm": (0.38, -0.76, 0.16),
-    "r_arm": (-0.22, 0.88, 0.42), "r_forearm": (-0.06, 0.80, 0.59), "r_fa_roll": -75,
+    "r_arm": (-0.22, 0.88, 0.42), "r_forearm": (-0.06, 0.80, 0.59), "r_fa_roll": -76,
     "r_hand": (0.06, 0.60, 0.80), "r_hand_hint": (1, 0, 0), "r_hand_roll": -32,
 }
 
+# Deceptive Mid-Air Fake-Smash Drop (same arched apex coil -> soft checked wrist slice over net!)
+POSE_JDROP_STRIKE = {
+    "airborne": True,
+    "hips_offset": (0.0, 0.44, 0.04), "hips_yaw": -8, "spine_pitch": 10, "spine_yaw": 8, "head_pitch": -20, "head_yaw": 0,
+    "lu_leg": (0.16, -0.78, -0.56), "ll_leg": (0.12, -0.84, -0.50),
+    "ru_leg": (-0.18, -0.72, 0.66), "rl_leg": (-0.14, -0.94, 0.28),
+    "l_arm": (0.44, -0.64, -0.26), "l_forearm": (0.34, -0.52, 0.36),
+    "r_arm": (-0.26, 0.90, 0.34), "r_forearm": (-0.06, 0.86, 0.50), "r_fa_roll": -38,
+    "r_hand": (0.12, 0.78, 0.61), "r_hand_hint": (1, 0, 0), "r_hand_roll": -14,
+}
+
+# Mid-Air Jump Punch Clear (same coil -> crisp high upward punch extension!)
+POSE_JCLEAR_STRIKE = {
+    "airborne": True,
+    "hips_offset": (0.0, 0.46, 0.04), "hips_yaw": 14, "spine_pitch": 2, "spine_yaw": 14, "head_pitch": -28, "head_yaw": -22,
+    "lu_leg": (0.16, -0.78, -0.54), "ll_leg": (0.12, -0.84, -0.48),
+    "ru_leg": (-0.18, -0.70, 0.68), "rl_leg": (-0.14, -0.94, 0.28),
+    "l_arm": (0.44, -0.68, -0.30), "l_forearm": (0.34, -0.60, 0.28),
+    "r_arm": (-0.20, 0.96, 0.16), "r_forearm": (-0.08, 0.98, 0.18), "r_fa_roll": -68,
+    "r_hand": (-0.04, 0.96, 0.26), "r_hand_hint": (1, 0, 0), "r_hand_roll": -26,
+}
+
+# Mid-Air Jump Flat Drive / Net Tap
+POSE_JDRIVE_STRIKE = {
+    "airborne": True,
+    "hips_offset": (0.0, 0.34, 0.08), "hips_yaw": 18, "spine_pitch": 18, "spine_yaw": 16, "head_pitch": -18, "head_yaw": -28,
+    "lu_leg": (0.18, -0.82, -0.52), "ll_leg": (0.12, -0.86, -0.46),
+    "ru_leg": (-0.18, -0.72, 0.66), "rl_leg": (-0.14, -0.94, 0.28),
+    "l_arm": (0.46, -0.62, -0.28), "l_forearm": (0.36, -0.48, 0.38),
+    "r_arm": (-0.42, 0.38, 0.82), "r_forearm": (0.06, 0.42, 0.90), "r_fa_roll": -52,
+    "r_hand": (0.24, 0.44, 0.86), "r_hand_hint": (1, 0, 0), "r_hand_roll": -22,
+}
+
 POSE_JS_LAND = {
-    "hips_offset": (0.0, -0.14, 0.12), "hips_yaw": 30, "spine_pitch": 24, "spine_yaw": 18, "head_pitch": -15,
+    "hips_offset": (0.0, -0.14, 0.12), "hips_yaw": 30, "spine_pitch": 24, "spine_yaw": 18, "head_pitch": -15, "head_yaw": -42,
     "lu_leg": (0.18, -0.80, -0.56), "ll_leg": (0.14, -0.88, -0.44),
     "ru_leg": (-0.18, -0.74, 0.62), "rl_leg": (-0.12, -0.96, -0.24),
     "l_arm": (0.48, -0.65, -0.35), "l_forearm": (0.40, -0.45, 0.35),
@@ -290,60 +324,92 @@ POSE_JS_LAND = {
     "r_hand": (0.56, -0.62, 0.54), "r_hand_roll": -22,
 }
 
-# Forehand Drive (mid-court flat fast exchange)
+# Forehand Drive (authentic sideways rotation to right -> snap forward!)
 POSE_FH_DRIVE_PREP = {
-    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": -35, "spine_pitch": 16, "spine_yaw": -15, "head_pitch": -14,
-    "lu_leg": (0.22, -0.88, 0.42), "ll_leg": (0.16, -0.94, -0.30),
-    "ru_leg": (-0.28, -0.88, 0.36), "rl_leg": (-0.20, -0.94, -0.30),
-    "l_arm": (0.35, -0.45, 0.82), "l_forearm": (-0.10, 0.25, 0.96),
-    "r_arm": (-0.82, 0.08, -0.56), "r_forearm": (-0.42, 0.48, 0.77), "r_fa_roll": 35,
+    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": -64, "spine_pitch": 16, "spine_yaw": -16, "head_pitch": -14, "head_yaw": 72,
+    "lu_leg": (0.20, -0.86, 0.46), "ll_leg": (0.14, -0.94, -0.30),
+    "ru_leg": (-0.28, -0.86, -0.40), "rl_leg": (-0.20, -0.92, -0.34),
+    "l_arm": (0.32, -0.42, 0.84), "l_forearm": (-0.10, 0.25, 0.96),
+    "r_arm": (-0.84, 0.08, -0.54), "r_forearm": (-0.42, 0.48, 0.77), "r_fa_roll": 40,
     "r_hand": (-0.20, 0.55, 0.81),
 }
 
 POSE_FH_DRIVE_HIT = {
-    "hips_offset": (0.0, -0.08, 0.03), "hips_yaw": 10, "spine_pitch": 18, "spine_yaw": 14, "head_pitch": -16,
-    "lu_leg": (0.22, -0.88, 0.42), "ll_leg": (0.16, -0.94, -0.30),
-    "ru_leg": (-0.28, -0.86, 0.40), "rl_leg": (-0.20, -0.94, -0.28),
+    "hips_offset": (0.0, -0.08, 0.04), "hips_yaw": 18, "spine_pitch": 18, "spine_yaw": 14, "head_pitch": -16, "head_yaw": -28,
+    "lu_leg": (0.20, -0.88, -0.32), "ll_leg": (0.14, -0.94, -0.30),
+    "ru_leg": (-0.26, -0.84, 0.46), "rl_leg": (-0.18, -0.94, -0.26),
     "l_arm": (0.45, -0.55, 0.55), "l_forearm": (0.20, -0.25, 0.85),
-    "r_arm": (-0.55, 0.05, 0.83), "r_forearm": (0.15, 0.22, 0.96), "r_fa_roll": -40,
+    "r_arm": (-0.52, 0.06, 0.85), "r_forearm": (0.15, 0.22, 0.96), "r_fa_roll": -46,
     "r_hand": (0.38, 0.28, 0.88),
 }
 
-# Backhand Drive & Backhand Clear
+# Backhand Drive (full sideways turn to left +82 deg -> right shoulder leading -> explosive snap!)
 POSE_BH_PREP = {
-    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": 48, "spine_pitch": 18, "spine_yaw": 24, "head_pitch": -16,
-    "lu_leg": (0.22, -0.88, -0.36), "ll_leg": (0.16, -0.94, -0.32),
-    "ru_leg": (-0.20, -0.86, 0.46), "rl_leg": (-0.14, -0.95, -0.26),
+    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": 84, "spine_pitch": 18, "spine_yaw": 20, "head_pitch": -16, "head_yaw": -90,
+    "lu_leg": (0.22, -0.86, -0.42), "ll_leg": (0.16, -0.94, -0.30),
+    "ru_leg": (-0.18, -0.82, 0.54), "rl_leg": (-0.12, -0.95, -0.26),
     "l_arm": (0.42, -0.58, -0.52), "l_forearm": (0.35, -0.40, 0.55),
-    "r_arm": (0.65, -0.20, 0.73), "r_forearm": (0.35, 0.52, -0.78), "r_fa_roll": -45,
+    "r_arm": (0.68, -0.18, 0.71), "r_forearm": (0.35, 0.52, -0.78), "r_fa_roll": -50,
     "r_hand": (0.25, 0.65, -0.72),
 }
 
 POSE_BH_HIT = {
-    "hips_offset": (0.0, -0.07, 0.04), "hips_yaw": 12, "spine_pitch": 16, "spine_yaw": -12, "head_pitch": -14,
+    "hips_offset": (0.0, -0.07, 0.04), "hips_yaw": 34, "spine_pitch": 16, "spine_yaw": -14, "head_pitch": -14, "head_yaw": -20,
     "lu_leg": (0.22, -0.88, -0.36), "ll_leg": (0.16, -0.94, -0.32),
-    "ru_leg": (-0.25, -0.85, 0.48), "rl_leg": (-0.18, -0.96, -0.22),
+    "ru_leg": (-0.25, -0.84, 0.50), "rl_leg": (-0.18, -0.96, -0.22),
     "l_arm": (0.45, -0.75, -0.35), "l_forearm": (0.38, -0.45, 0.45),
-    "r_arm": (-0.52, 0.12, 0.84), "r_forearm": (-0.68, 0.25, 0.68), "r_fa_roll": 55,
+    "r_arm": (-0.52, 0.14, 0.84), "r_forearm": (-0.68, 0.25, 0.68), "r_fa_roll": 62,
     "r_hand": (-0.65, 0.35, 0.67),
 }
 
+# TAUFIK HIDAYAT SIGNATURE 180-DEGREE BACK-TO-NET BACKHAND (Clear / Smash / Drop!)
+# 1. Plant right foot deep across to back-left, turn ENTIRE BACK to net (+152 deg!), compact 90-deg elbow coil!
 POSE_BH_CLEAR_PREP = {
-    "hips_offset": (0.0, -0.09, -0.04), "hips_yaw": 128, "spine_pitch": 12, "spine_yaw": 28, "head_pitch": -20, "head_yaw": -78,
-    "lu_leg": (0.20, -0.88, -0.36), "ll_leg": (0.14, -0.94, -0.30),
-    "ru_leg": (-0.25, -0.82, 0.50), "rl_leg": (-0.18, -0.95, -0.25),
-    "l_arm": (0.40, -0.65, -0.45), "l_forearm": (0.35, -0.35, 0.50),
-    "r_arm": (0.35, 0.25, 0.88), "r_forearm": (0.72, -0.25, 0.65), "r_fa_roll": -65,
-    "r_hand": (0.75, -0.32, 0.58),
+    "hips_offset": (0.0, -0.11, -0.04), "hips_yaw": 146, "spine_pitch": 14, "spine_yaw": 22, "head_pitch": -22, "head_yaw": -118,
+    "lu_leg": (0.22, -0.86, -0.44), "ll_leg": (0.16, -0.92, -0.34),
+    "ru_leg": (-0.26, -0.76, 0.60), "rl_leg": (-0.18, -0.94, -0.26),
+    "l_arm": (0.42, -0.68, -0.42), "l_forearm": (0.36, -0.38, 0.48),
+    "r_arm": (0.38, 0.18, 0.90), "r_forearm": (0.76, -0.26, 0.58), "r_fa_roll": -70,
+    "r_hand": (0.78, -0.32, 0.52),
 }
 
+# 2. Elbow drives sharply UP & back-outward while back still faces net (+138 deg)
+POSE_BH_CLEAR_ELBOW = {
+    "hips_offset": (0.0, -0.04, 0.0), "hips_yaw": 134, "spine_pitch": 10, "spine_yaw": 16, "head_pitch": -25, "head_yaw": -108,
+    "lu_leg": (0.20, -0.88, -0.38), "ll_leg": (0.14, -0.94, -0.28),
+    "ru_leg": (-0.24, -0.82, 0.52), "rl_leg": (-0.16, -0.95, -0.24),
+    "l_arm": (0.46, -0.68, -0.42), "l_forearm": (0.40, -0.40, 0.36),
+    "r_arm": (-0.10, 0.72, 0.68), "r_forearm": (0.35, 0.12, 0.92), "r_fa_roll": -20,
+    "r_hand": (0.42, 0.05, 0.90),
+}
+
+# 3. Explosive Taufik forearm supination (+80 deg) + high snap punch while back faces net (+112 deg)!
 POSE_BH_CLEAR_HIT = {
-    "hips_offset": (0.0, 0.04, 0.02), "hips_yaw": 105, "spine_pitch": 6, "spine_yaw": 12, "head_pitch": -26, "head_yaw": -65,
+    "hips_offset": (0.0, 0.04, 0.02), "hips_yaw": 112, "spine_pitch": 6, "spine_yaw": 10, "head_pitch": -26, "head_yaw": -86,
     "lu_leg": (0.18, -0.92, -0.30), "ll_leg": (0.14, -0.96, -0.22),
-    "ru_leg": (-0.22, -0.88, 0.42), "rl_leg": (-0.16, -0.96, -0.20),
+    "ru_leg": (-0.22, -0.88, 0.44), "rl_leg": (-0.16, -0.96, -0.20),
     "l_arm": (0.48, -0.68, -0.42), "l_forearm": (0.42, -0.40, 0.35),
-    "r_arm": (-0.28, 0.86, 0.42), "r_forearm": (-0.18, 0.94, 0.28), "r_fa_roll": 78,
-    "r_hand": (-0.12, 0.95, 0.26), "r_hand_hint": (1, 0, 0),
+    "r_arm": (-0.30, 0.88, 0.36), "r_forearm": (-0.18, 0.95, 0.24), "r_fa_roll": 82,
+    "r_hand": (-0.12, 0.94, 0.30), "r_hand_hint": (1, 0, 0), "r_hand_roll": 28,
+}
+
+# TAUFIK HIDAYAT JUMPING BACKHAND SMASH (Mid-air 150-deg back-to-net leap + high whip!)
+POSE_JBH_APEX_PREP = {
+    **POSE_BH_CLEAR_PREP,
+    "airborne": True,
+    "hips_offset": (0.0, 0.38, -0.02), "hips_yaw": 152, "head_yaw": -120,
+    "lu_leg": (0.20, -0.74, -0.62), "ll_leg": (0.14, -0.76, -0.62),
+    "ru_leg": (-0.22, -0.68, 0.68), "rl_leg": (-0.16, -0.78, -0.60),
+}
+
+POSE_JBH_APEX_HIT = {
+    **POSE_BH_CLEAR_HIT,
+    "airborne": True,
+    "hips_offset": (0.0, 0.42, 0.02), "hips_yaw": 118, "head_yaw": -92,
+    "lu_leg": (0.20, -0.78, 0.56), "ll_leg": (0.14, -0.84, -0.50),
+    "ru_leg": (-0.20, -0.76, -0.60), "rl_leg": (-0.16, -0.84, -0.52),
+    "r_arm": (-0.28, 0.86, 0.42), "r_forearm": (-0.14, 0.84, 0.52), "r_fa_roll": 84,
+    "r_hand": (-0.08, 0.72, 0.68), "r_hand_hint": (1, 0, 0), "r_hand_roll": 30,
 }
 
 POSE_DIVE_RESCUE = {
@@ -425,117 +491,129 @@ POSE_SERVE_HIGH_FOLLOW = {
 }
 
 # ============================================================================
-# AUTHENTIC PHASE-LOCKED 24-FRAME (0.80s) GROUNDED BADMINTON FOOTWORK CYCLES
-# All 4 cycles share exact F0/F6/F12/F18/F24 stride phases + auto_ground_feet()
-# so feet stay 100% planted on court (ZERO floating, ZERO sideways skating)!
+# AUTHENTIC TAUFIK HIDAYAT / BWF BADMINTON FOOTWORK CYCLES (24-FRAME, 0.80s)
+# Real badminton footwork uses CHASSE + RACKET-LEG LUNGE LEAD + SIDEWAYS RETREAT
+# (NEVER stiff treadmill jogging squarely facing the net!) + auto_ground_feet()!
 # ============================================================================
 
-# 1. RUN FORWARD (Explosive athletic sprint toward net: crisp knee drive + rear push-off!)
+# 1. RUN FORWARD (Taufik Net Approach: angled hips -24 deg, right racket-leg leads forward chasse-lunge, racket held UP!)
 POSE_RUN_FWD_0 = {
     **POSE_READY,
-    "hips_yaw": -12, "spine_pitch": 24, "spine_yaw": 12, "head_pitch": -18,
-    "ru_leg": (-0.14, -0.68, 0.72), "rl_leg": (-0.10, -0.96, 0.24), "r_foot": (-0.06, 0.08, 0.99),
-    "lu_leg": (0.14, -0.80, -0.58), "ll_leg": (0.10, -0.52, -0.84), "l_foot": (0.06, -0.74, 0.66),
-    "l_arm": (0.40, -0.55, 0.72), "l_forearm": (0.20, -0.18, 0.96),
+    "hips_yaw": -26, "spine_pitch": 24, "spine_yaw": 16, "head_pitch": -18, "head_yaw": 12,
+    "ru_leg": (-0.18, -0.56, 0.81), "rl_leg": (-0.12, -0.96, 0.24), "r_foot": (-0.08, 0.06, 0.99),
+    "lu_leg": (0.18, -0.76, -0.62), "ll_leg": (0.12, -0.58, -0.80), "l_foot": (0.08, -0.76, 0.64),
+    "l_arm": (0.46, -0.48, -0.72), "l_forearm": (0.42, -0.28, -0.84),
+    "r_arm": (-0.42, -0.34, 0.84), "r_forearm": (-0.14, 0.16, 0.98), "r_fa_roll": -35,
 }
 POSE_RUN_FWD_6 = {
     **POSE_READY,
-    "hips_yaw": 2, "spine_pitch": 22, "spine_yaw": 0, "head_pitch": -16,
-    "ru_leg": (-0.14, -0.94, 0.28), "rl_leg": (-0.10, -0.96, -0.24), "r_foot": (-0.06, -0.35, 0.93),
-    "lu_leg": (0.16, -0.48, 0.86), "ll_leg": (0.12, -0.86, -0.49), "l_foot": (0.08, -0.55, 0.83),
-    "l_arm": (0.44, -0.78, 0.34), "l_forearm": (0.28, -0.45, 0.84),
+    "hips_yaw": -22, "spine_pitch": 22, "spine_yaw": 14, "head_pitch": -16, "head_yaw": 10,
+    "ru_leg": (-0.18, -0.88, 0.44), "rl_leg": (-0.12, -0.96, -0.24), "r_foot": (-0.08, -0.34, 0.93),
+    "lu_leg": (0.20, -0.72, 0.66), "ll_leg": (0.14, -0.88, -0.45), "l_foot": (0.08, -0.48, 0.87),
+    "l_arm": (0.44, -0.62, -0.52), "l_forearm": (0.38, -0.42, 0.62),
+    "r_arm": (-0.44, -0.38, 0.81), "r_forearm": (-0.16, 0.18, 0.97), "r_fa_roll": -38,
 }
 POSE_RUN_FWD_12 = {
     **POSE_READY,
-    "hips_yaw": 12, "spine_pitch": 24, "spine_yaw": -12, "head_pitch": -18,
-    "lu_leg": (0.14, -0.68, 0.72), "ll_leg": (0.10, -0.96, 0.24), "l_foot": (0.06, 0.08, 0.99),
-    "ru_leg": (-0.14, -0.80, -0.58), "rl_leg": (-0.10, -0.52, -0.84), "r_foot": (-0.06, -0.74, 0.66),
-    "l_arm": (0.46, -0.78, -0.38), "l_forearm": (0.34, -0.60, 0.72),
+    "hips_yaw": -28, "spine_pitch": 26, "spine_yaw": 18, "head_pitch": -18, "head_yaw": 12,
+    "ru_leg": (-0.16, -0.48, 0.86), "rl_leg": (-0.10, -0.98, 0.16), "r_foot": (-0.06, 0.02, 0.99),
+    "lu_leg": (0.20, -0.72, -0.66), "ll_leg": (0.14, -0.62, -0.76), "l_foot": (0.08, -0.72, 0.68),
+    "l_arm": (0.48, -0.42, -0.76), "l_forearm": (0.48, -0.22, -0.84),
+    "r_arm": (-0.38, -0.26, 0.88), "r_forearm": (-0.12, 0.20, 0.97), "r_fa_roll": -32,
 }
 POSE_RUN_FWD_18 = {
     **POSE_READY,
-    "hips_yaw": -2, "spine_pitch": 22, "spine_yaw": 0, "head_pitch": -16,
-    "lu_leg": (0.14, -0.94, 0.28), "ll_leg": (0.10, -0.96, -0.24), "l_foot": (0.06, -0.35, 0.93),
-    "ru_leg": (-0.16, -0.48, 0.86), "rl_leg": (-0.12, -0.86, -0.49), "r_foot": (-0.08, -0.55, 0.83),
-    "l_arm": (0.44, -0.78, 0.34), "l_forearm": (0.28, -0.45, 0.84),
+    "hips_yaw": -20, "spine_pitch": 20, "spine_yaw": 12, "head_pitch": -16, "head_yaw": 10,
+    "ru_leg": (-0.18, -0.84, 0.50), "rl_leg": (-0.12, -0.94, -0.30), "r_foot": (-0.08, -0.36, 0.92),
+    "lu_leg": (0.18, -0.82, 0.54), "ll_leg": (0.12, -0.90, -0.40), "l_foot": (0.08, -0.42, 0.90),
+    "l_arm": (0.44, -0.66, -0.42), "l_forearm": (0.34, -0.44, 0.72),
+    "r_arm": (-0.46, -0.44, 0.76), "r_forearm": (-0.16, 0.16, 0.97), "r_fa_roll": -42,
 }
 
-# 2. RUN BACKWARD (Pro badminton quick backward chasse/retreat — alternating deep back-stepping knees!)
+# 2. RUN BACKWARD (Taufik Sideways Chasse / China-Step Retreat: body turns sideways -62 deg, rapid low chasse back loading scissor-kick!)
 POSE_RUN_BWD_0 = {
     **POSE_READY,
-    "hips_yaw": -24, "spine_pitch": 13, "spine_yaw": 16, "head_pitch": -12,
-    "ru_leg": (-0.20, -0.76, -0.62), "rl_leg": (-0.14, -0.98, -0.10), "r_foot": (-0.08, -0.60, 0.79),
-    "lu_leg": (0.20, -0.68, 0.70), "ll_leg": (0.14, -0.92, -0.36), "l_foot": (0.08, -0.25, 0.96),
+    "hips_yaw": -64, "spine_pitch": 12, "spine_yaw": -10, "head_pitch": -16, "head_yaw": 68,
+    "lu_leg": (0.20, -0.74, 0.64), "ll_leg": (0.14, -0.94, -0.28), "l_foot": (0.08, -0.30, 0.95),
+    "ru_leg": (-0.28, -0.72, -0.64), "rl_leg": (-0.20, -0.94, -0.26), "r_foot": (-0.12, -0.58, 0.80),
+    "l_arm": (0.28, 0.18, 0.94), "l_forearm": (0.16, 0.42, 0.89),
+    "r_arm": (-0.64, -0.10, -0.76), "r_forearm": (-0.34, 0.52, -0.78), "r_fa_roll": 35,
 }
 POSE_RUN_BWD_6 = {
     **POSE_READY,
-    "hips_yaw": -14, "spine_pitch": 12, "spine_yaw": 10, "head_pitch": -12,
-    "ru_leg": (-0.18, -0.92, -0.34), "rl_leg": (-0.14, -0.94, -0.30), "r_foot": (-0.08, -0.36, 0.92),
-    "lu_leg": (0.20, -0.78, 0.58), "ll_leg": (0.14, -0.66, -0.74), "l_foot": (0.08, -0.56, 0.82),
+    "hips_yaw": -58, "spine_pitch": 14, "spine_yaw": -8, "head_pitch": -16, "head_yaw": 62,
+    "lu_leg": (0.18, -0.84, -0.48), "ll_leg": (0.14, -0.86, -0.46), "l_foot": (0.08, -0.50, 0.86),
+    "ru_leg": (-0.24, -0.84, 0.48), "rl_leg": (-0.16, -0.92, -0.34), "r_foot": (-0.10, -0.36, 0.92),
+    "l_arm": (0.30, 0.10, 0.94), "l_forearm": (0.18, 0.34, 0.92),
+    "r_arm": (-0.62, -0.02, -0.78), "r_forearm": (-0.32, 0.58, -0.74), "r_fa_roll": 42,
 }
 POSE_RUN_BWD_12 = {
     **POSE_READY,
-    "hips_yaw": 8, "spine_pitch": 13, "spine_yaw": -8, "head_pitch": -12,
-    "lu_leg": (0.20, -0.76, -0.62), "ll_leg": (0.14, -0.98, -0.10), "l_foot": (0.08, -0.60, 0.79),
-    "ru_leg": (-0.20, -0.68, 0.70), "rl_leg": (-0.14, -0.92, -0.36), "r_foot": (-0.08, -0.25, 0.96),
+    "hips_yaw": -68, "spine_pitch": 11, "spine_yaw": -12, "head_pitch": -18, "head_yaw": 74,
+    "lu_leg": (0.22, -0.70, 0.68), "ll_leg": (0.14, -0.94, -0.30), "l_foot": (0.08, -0.28, 0.95),
+    "ru_leg": (-0.28, -0.68, -0.68), "rl_leg": (-0.20, -0.96, -0.18), "r_foot": (-0.12, -0.62, 0.77),
+    "l_arm": (0.26, 0.24, 0.93), "l_forearm": (0.14, 0.48, 0.86),
+    "r_arm": (-0.66, 0.08, -0.74), "r_forearm": (-0.32, 0.62, -0.72), "r_fa_roll": 48,
 }
 POSE_RUN_BWD_18 = {
     **POSE_READY,
-    "hips_yaw": -4, "spine_pitch": 12, "spine_yaw": 4, "head_pitch": -12,
-    "lu_leg": (0.18, -0.92, -0.34), "ll_leg": (0.14, -0.94, -0.30), "l_foot": (0.08, -0.36, 0.92),
-    "ru_leg": (-0.20, -0.78, 0.58), "rl_leg": (-0.14, -0.66, -0.74), "r_foot": (-0.08, -0.56, 0.82),
+    "hips_yaw": -54, "spine_pitch": 14, "spine_yaw": -6, "head_pitch": -16, "head_yaw": 58,
+    "lu_leg": (0.20, -0.86, 0.44), "ll_leg": (0.14, -0.90, -0.40), "l_foot": (0.08, -0.40, 0.91),
+    "ru_leg": (-0.26, -0.84, -0.46), "rl_leg": (-0.18, -0.88, -0.42), "r_foot": (-0.10, -0.48, 0.87),
+    "l_arm": (0.30, 0.08, 0.94), "l_forearm": (0.18, 0.30, 0.93),
+    "r_arm": (-0.60, -0.12, -0.78), "r_forearm": (-0.34, 0.48, -0.80), "r_fa_roll": 30,
 }
 
-# 3. STRAFE LEFT (Badminton lateral chasse toward +X left court!)
+# 3. STRAFE LEFT (Backhand-Side Chasse & Crossover Step toward +X left corner — hips angle +38 deg ready to pivot back!)
 POSE_STRAFE_L_0 = {
     **POSE_READY,
-    "hips_yaw": 6, "spine_pitch": 18, "spine_roll": 6,
-    "lu_leg": (0.64, -0.72, 0.26), "ll_leg": (0.34, -0.92, -0.20), "l_foot": (0.22, -0.30, 0.92),
-    "ru_leg": (-0.22, -0.92, 0.30), "rl_leg": (-0.14, -0.84, -0.52), "r_foot": (-0.06, -0.52, 0.85),
+    "hips_yaw": 38, "spine_pitch": 18, "spine_roll": 6, "head_yaw": -34,
+    "lu_leg": (0.64, -0.70, 0.30), "ll_leg": (0.34, -0.92, -0.20), "l_foot": (0.22, -0.30, 0.92),
+    "ru_leg": (-0.18, -0.88, 0.42), "rl_leg": (-0.12, -0.84, -0.52), "r_foot": (-0.06, -0.52, 0.85),
 }
 POSE_STRAFE_L_6 = {
     **POSE_READY,
-    "hips_yaw": 0, "spine_pitch": 16, "spine_roll": 4,
-    "lu_leg": (0.26, -0.86, 0.44), "ll_leg": (0.16, -0.92, -0.36), "l_foot": (0.10, -0.36, 0.92),
-    "ru_leg": (0.04, -0.76, 0.64), "rl_leg": (0.02, -0.88, -0.46), "r_foot": (0.00, -0.48, 0.87),
+    "hips_yaw": 26, "spine_pitch": 16, "spine_roll": 4, "head_yaw": -24,
+    "lu_leg": (0.26, -0.84, 0.46), "ll_leg": (0.16, -0.92, -0.36), "l_foot": (0.10, -0.36, 0.92),
+    "ru_leg": (0.12, -0.74, 0.66), "rl_leg": (0.06, -0.88, -0.46), "r_foot": (0.04, -0.48, 0.87),
 }
 POSE_STRAFE_L_12 = {
     **POSE_READY,
-    "hips_yaw": -6, "spine_pitch": 19, "spine_roll": 7,
-    "lu_leg": (0.58, -0.76, 0.28), "ll_leg": (0.28, -0.94, -0.20), "l_foot": (0.18, -0.32, 0.93),
-    "ru_leg": (-0.42, -0.86, 0.28), "rl_leg": (-0.24, -0.92, -0.30), "r_foot": (-0.12, -0.46, 0.88),
+    "hips_yaw": 44, "spine_pitch": 19, "spine_roll": 7, "head_yaw": -40,
+    "lu_leg": (0.60, -0.74, 0.30), "ll_leg": (0.28, -0.94, -0.20), "l_foot": (0.18, -0.32, 0.93),
+    "ru_leg": (-0.36, -0.86, 0.34), "rl_leg": (-0.22, -0.92, -0.30), "r_foot": (-0.12, -0.46, 0.88),
 }
 POSE_STRAFE_L_18 = {
     **POSE_READY,
-    "hips_yaw": 2, "spine_pitch": 16, "spine_roll": 4,
+    "hips_yaw": 28, "spine_pitch": 16, "spine_roll": 4, "head_yaw": -26,
     "lu_leg": (0.38, -0.78, 0.48), "ll_leg": (0.20, -0.88, -0.42), "l_foot": (0.12, -0.44, 0.89),
-    "ru_leg": (-0.16, -0.88, 0.44), "rl_leg": (-0.10, -0.94, -0.32), "r_foot": (-0.06, -0.36, 0.93),
+    "ru_leg": (-0.14, -0.88, 0.46), "rl_leg": (-0.08, -0.94, -0.32), "r_foot": (-0.06, -0.36, 0.93),
 }
 
-# 4. STRAFE RIGHT (Badminton lateral chasse toward -X forehand court!)
+# 4. STRAFE RIGHT (Forehand-Side Chasse Step toward -X right court — hips angle -38 deg opening forehand side!)
 POSE_STRAFE_R_0 = {
     **POSE_READY,
-    "hips_yaw": -14, "spine_pitch": 18, "spine_roll": -6,
-    "ru_leg": (-0.64, -0.72, 0.26), "rl_leg": (-0.34, -0.92, -0.20), "r_foot": (-0.22, -0.30, 0.92),
-    "lu_leg": (0.22, -0.92, 0.30), "ll_leg": (0.14, -0.84, -0.52), "l_foot": (0.06, -0.52, 0.85),
+    "hips_yaw": -38, "spine_pitch": 18, "spine_roll": -6, "head_yaw": 34,
+    "ru_leg": (-0.64, -0.70, 0.30), "rl_leg": (-0.34, -0.92, -0.20), "r_foot": (-0.22, -0.30, 0.92),
+    "lu_leg": (0.18, -0.88, 0.42), "ll_leg": (0.12, -0.84, -0.52), "l_foot": (0.06, -0.52, 0.85),
 }
 POSE_STRAFE_R_6 = {
     **POSE_READY,
-    "hips_yaw": -8, "spine_pitch": 16, "spine_roll": -4,
-    "ru_leg": (-0.26, -0.86, 0.44), "rl_leg": (-0.16, -0.92, -0.36), "r_foot": (-0.10, -0.36, 0.92),
-    "lu_leg": (-0.04, -0.76, 0.64), "ll_leg": (-0.02, -0.88, -0.46), "l_foot": (0.00, -0.48, 0.87),
+    "hips_yaw": -26, "spine_pitch": 16, "spine_roll": -4, "head_yaw": 24,
+    "ru_leg": (-0.26, -0.84, 0.46), "rl_leg": (-0.16, -0.92, -0.36), "r_foot": (-0.10, -0.36, 0.92),
+    "lu_leg": (-0.12, -0.74, 0.66), "ll_leg": (-0.06, -0.88, -0.46), "l_foot": (-0.04, -0.48, 0.87),
 }
 POSE_STRAFE_R_12 = {
     **POSE_READY,
-    "hips_yaw": -2, "spine_pitch": 19, "spine_roll": -7,
-    "ru_leg": (-0.58, -0.76, 0.28), "rl_leg": (-0.28, -0.94, -0.20), "r_foot": (-0.18, -0.32, 0.93),
-    "lu_leg": (0.42, -0.86, 0.28), "ll_leg": (0.24, -0.92, -0.30), "l_foot": (0.12, -0.46, 0.88),
+    "hips_yaw": -44, "spine_pitch": 19, "spine_roll": -7, "head_yaw": 40,
+    "ru_leg": (-0.60, -0.74, 0.30), "rl_leg": (-0.28, -0.94, -0.20), "r_foot": (-0.18, -0.32, 0.93),
+    "lu_leg": (0.36, -0.86, 0.34), "ll_leg": (0.22, -0.92, -0.30), "l_foot": (0.12, -0.46, 0.88),
 }
 POSE_STRAFE_R_18 = {
     **POSE_READY,
-    "hips_yaw": -10, "spine_pitch": 16, "spine_roll": -4,
+    "hips_yaw": -28, "spine_pitch": 16, "spine_roll": -4, "head_yaw": 26,
     "ru_leg": (-0.38, -0.78, 0.48), "rl_leg": (-0.20, -0.88, -0.42), "r_foot": (-0.12, -0.44, 0.89),
-    "lu_leg": (0.16, -0.88, 0.44), "ll_leg": (0.10, -0.94, -0.32), "l_foot": (0.06, -0.36, 0.93),
+    "lu_leg": (0.14, -0.88, 0.46), "ll_leg": (0.08, -0.94, -0.32), "l_foot": (0.06, -0.36, 0.93),
 }
 
 def key_all_bones(arm, frame):

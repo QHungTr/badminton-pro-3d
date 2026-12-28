@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=58';
+export const ASSET_VERSION = 'v=59';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -59,32 +59,38 @@ export const TOURNAMENTS = [
 export const ARENA_THEMES = [
   {
     id: 's100', label: 'SUPER 100 • VIETNAM OPEN', banner: 'BWF TOUR SUPER 100  •  VIETNAM OPEN  •  BADMINTON PRO',
-    bgHex: 0x050a14, wallHex: 0x0b1526, courtTint: 0x9bd6be, crowdTint: 0x3b4860,
+    bgHex: 0x050a14, wallHex: 0x0b1526, carpetHex: 0x731826, trimHex: 0x25e6a8, spotlightHex: 0xd2f4ff,
+    courtTint: 0x9bd6be, crowdTint: 0x263144,
     ledBg: '#09182e', ledAccent: '#25e6a8', ledText: '#ffffff', keyInt: 1.55
   },
   {
     id: 's300', label: 'SUPER 300 • THAILAND MASTERS', banner: 'BWF WORLD TOUR SUPER 300  •  THAILAND MASTERS  •  HSBC',
-    bgHex: 0x050918, wallHex: 0x0a1129, courtTint: 0x8fd2c8, crowdTint: 0x384266,
+    bgHex: 0x050918, wallHex: 0x0a1129, carpetHex: 0x15356e, trimHex: 0x38bdf8, spotlightHex: 0xc2e6ff,
+    courtTint: 0x8fd2c8, crowdTint: 0x242c46,
     ledBg: '#0c1230', ledAccent: '#38bdf8', ledText: '#ffd65a', keyInt: 1.55
   },
   {
     id: 's500', label: 'SUPER 500 • MALAYSIA MASTERS', banner: 'BWF WORLD TOUR SUPER 500  •  MALAYSIA OPEN  •  PRO TOUR',
-    bgHex: 0x060812, wallHex: 0x0d1222, courtTint: 0x8cccae, crowdTint: 0x3d3f58,
+    bgHex: 0x060812, wallHex: 0x0d1222, carpetHex: 0x7e1c1c, trimHex: 0xf97316, spotlightHex: 0xffe6cc,
+    courtTint: 0x8cccae, crowdTint: 0x292b3d,
     ledBg: '#1a0c18', ledAccent: '#f97316', ledText: '#ffffff', keyInt: 1.52
   },
   {
     id: 's750', label: 'SUPER 750 • DENMARK OPEN', banner: 'BWF WORLD TOUR SUPER 750  •  DENMARK OPEN  •  VICTOR',
-    bgHex: 0x040711, wallHex: 0x081020, courtTint: 0x86c0d4, crowdTint: 0x323d59,
+    bgHex: 0x040711, wallHex: 0x081020, carpetHex: 0x122b54, trimHex: 0x00d4ff, spotlightHex: 0xd0f0ff,
+    courtTint: 0x86c0d4, crowdTint: 0x21293d,
     ledBg: '#08182e', ledAccent: '#00d4ff', ledText: '#e6f9ff', keyInt: 1.50
   },
   {
     id: 's1000', label: 'SUPER 1000 • ALL ENGLAND', banner: 'YONEX ALL ENGLAND OPEN  •  BWF SUPER 1000  •  ARENA',
-    bgHex: 0x070514, wallHex: 0x110c26, courtTint: 0x8dc9bc, crowdTint: 0x41385e,
+    bgHex: 0x070514, wallHex: 0x110c26, carpetHex: 0x2d1659, trimHex: 0xffd65a, spotlightHex: 0xf2e4ff,
+    courtTint: 0x8dc9bc, crowdTint: 0x2a2440,
     ledBg: '#190f36', ledAccent: '#ffd65a', ledText: '#ffffff', keyInt: 1.50
   },
   {
     id: 'finals', label: 'BWF WORLD TOUR FINALS', banner: 'HSBC BWF WORLD TOUR FINALS  •  CHAMPIONSHIP COURT',
-    bgHex: 0x100409, wallHex: 0x1d0912, courtTint: 0x8ec6b2, crowdTint: 0x4d2f3c,
+    bgHex: 0x100409, wallHex: 0x1d0912, carpetHex: 0x751126, trimHex: 0xff3b4d, spotlightHex: 0xffdede,
+    courtTint: 0x8ec6b2, crowdTint: 0x331f28,
     ledBg: '#2b0914', ledAccent: '#ff3b4d', ledText: '#ffd65a', keyInt: 1.52
   }
 ];
@@ -116,15 +122,19 @@ export const ATHLETE_KEYS = ['Athlete_Male_Red', 'Athlete_Male_Blue', 'Athlete_F
 export const ATHLETE_NAMES = ['Nam Á (Đỏ)', 'Nam Pro (Xanh)', 'Nữ Tóc Búi', 'Nữ Tóc Ngọc'];
 
 export const SWING_TIMING = {
-  Drive:       { clipImpactRatio: 0.55, desiredImpactTime: 0.11, followThrough: 1.25 },
-  Drop:        { clipImpactRatio: 0.28, desiredImpactTime: 0.13, followThrough: 1.05 },
-  NetShot:     { clipImpactRatio: 0.28, desiredImpactTime: 0.12, followThrough: 1.05 },
-  Clear:       { clipImpactRatio: 0.42, desiredImpactTime: 0.16, followThrough: 1.12 },
-  AttackClear: { clipImpactRatio: 0.42, desiredImpactTime: 0.14, followThrough: 1.18 },
-  Lift:        { clipImpactRatio: 0.54, desiredImpactTime: 0.15, followThrough: 1.15 },
-  Smash:       { clipImpactRatio: 0.42, desiredImpactTime: 0.14, followThrough: 1.22 },
-  JumpSmash:   { clipImpactRatio: 0.48, desiredImpactTime: 0.20, followThrough: 1.15 },
-  DiveRescue:  { clipImpactRatio: 0.30, desiredImpactTime: 0.13, followThrough: 1.10 }
+  Drive:        { clipImpactRatio: 0.55, desiredImpactTime: 0.11, followThrough: 1.25 },
+  Drop:         { clipImpactRatio: 0.28, desiredImpactTime: 0.13, followThrough: 1.05 },
+  NetShot:      { clipImpactRatio: 0.28, desiredImpactTime: 0.12, followThrough: 1.05 },
+  Clear:        { clipImpactRatio: 0.42, desiredImpactTime: 0.16, followThrough: 1.12 },
+  AttackClear:  { clipImpactRatio: 0.42, desiredImpactTime: 0.14, followThrough: 1.18 },
+  Lift:         { clipImpactRatio: 0.54, desiredImpactTime: 0.15, followThrough: 1.15 },
+  Smash:        { clipImpactRatio: 0.42, desiredImpactTime: 0.14, followThrough: 1.22 },
+  JumpSmash:    { clipImpactRatio: 0.48, desiredImpactTime: 0.18, followThrough: 1.15 },
+  JumpDrop:     { clipImpactRatio: 0.44, desiredImpactTime: 0.14, followThrough: 1.08 },
+  JumpClear:    { clipImpactRatio: 0.46, desiredImpactTime: 0.15, followThrough: 1.16 },
+  JumpDrive:    { clipImpactRatio: 0.44, desiredImpactTime: 0.13, followThrough: 1.24 },
+  JumpBackhand: { clipImpactRatio: 0.46, desiredImpactTime: 0.15, followThrough: 1.15 },
+  DiveRescue:   { clipImpactRatio: 0.30, desiredImpactTime: 0.13, followThrough: 1.10 }
 };
 
 export const AI_PROFILES = [

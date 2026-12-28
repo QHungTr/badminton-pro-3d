@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=58';
-import { stepShuttle } from './physics.js?v=58';
-import { createSoftBlobShadow } from './vfx.js?v=58';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=59';
+import { stepShuttle } from './physics.js?v=59';
+import { createSoftBlobShadow } from './vfx.js?v=59';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -355,6 +355,9 @@ export class AthleteActor {
     this.verticalY = 0;
     this.verticalVel = 0;
     this.isJumping = false;
+    this.isAirborneCoiling = false;
+    this.airJumpStartTime = 0;
+    this.airStrokeFired = false;
     this.isSwinging = false;
     this.swingCooldown = 0;
     this.swingTimer = 0;
@@ -578,7 +581,7 @@ export class AthleteActor {
     this.targetGripQuat.copy(q);
   }
 
-  playStrokeAnim(name, fullBody = false, timeScale = 1.38, gripMode = 'forehand', shotKey = null) {
+  playStrokeAnim(name, fullBody = false, timeScale = 1.38, gripMode = 'forehand', shotKey = null, startFromAirApex = false) {
     this.setGrip(gripMode);
     let act = null;
     let impactDelay = 0.14;
@@ -592,8 +595,14 @@ export class AthleteActor {
         impactDelay = prof.desiredImpactTime;
       }
       const clipDur = act ? (act.getClip().duration / Math.max(0.5, timeScale)) : 0.56;
-      this.fullBodyTimer = THREE.MathUtils.clamp(clipDur * 0.92, 0.44, 0.68);
-      this.playAnim(name, 0.06, timeScale);
+      this.fullBodyTimer = THREE.MathUtils.clamp(clipDur * 0.92, 0.44, 0.72);
+      this.playAnim(name, startFromAirApex ? 0.04 : 0.06, timeScale);
+      if (startFromAirApex && act) {
+        // Player already leaped via JumpPrepCoil -> skip ground crouch and strike straight from mid-air apex!
+        act.time = act.getClip().duration * 0.24;
+        impactDelay = Math.max(0.065, impactDelay * 0.56);
+        this.fullBodyTimer = Math.max(0.32, this.fullBodyTimer * 0.72);
+      }
     } else {
       this.isFullBodyAnim = false;
       act = this.upperActions[name] || this.upperActions['ReadyIdle'];
@@ -638,11 +647,12 @@ export class AthleteActor {
     let diff = raw - this.baseRotY;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    const maxTurn = THREE.MathUtils.degToRad(35);
+    // Blender v59 clips natively encode authentic -84° sideways Forehand & +146°/+152° Taufik Back-to-Net Backhand hips!
+    // Keep root yaw subtle (±24°) toward shot line so we never over-rotate or fight the authentic footwork turn.
+    const maxTurn = THREE.MathUtils.degToRad(24);
     const clamped = THREE.MathUtils.clamp(diff, -maxTurn, maxTurn);
-    const bhBias = isBackhand ? THREE.MathUtils.degToRad(-46) : THREE.MathUtils.degToRad(10);
-    this.targetBodyRotY = this.baseRotY + clamped + bhBias;
-    this.targetSpineTwistY = isBackhand ? THREE.MathUtils.degToRad(-20) : clamped * 0.5;
+    this.targetBodyRotY = this.baseRotY + clamped;
+    this.targetSpineTwistY = isBackhand ? clamped * 0.25 : clamped * 0.40;
   }
 
   resetBodyOrientation(shuttlePos) {
@@ -741,10 +751,12 @@ export class AthleteActor {
     this.shaftFlexTimer = 0.28;
     if (shotType === 'JumpSmash') this.shaftFlexAmp = 18;
     else if (shotType === 'Smash') this.shaftFlexAmp = 13;
+    else if (shotType === 'JumpClear' || shotType === 'JumpDrive') this.shaftFlexAmp = 11;
     else if (shotType === 'Drive' || shotType === 'Clear' || shotType === 'AttackClear') this.shaftFlexAmp = 8;
+    else if (shotType === 'JumpDrop') this.shaftFlexAmp = 6;
     else this.shaftFlexAmp = 3.5;
     if (this.stringBedMat) {
-      this.stringBedMat.emissive.setHex(shotType === 'JumpSmash' ? 0xff7b29 : (shotType === 'Smash' ? 0xffd65a : 0x35f5c6));
+      this.stringBedMat.emissive.setHex(shotType === 'JumpSmash' ? 0xff7b29 : (shotType === 'Smash' || shotType === 'JumpClear' ? 0xffd65a : 0x35f5c6));
       this.stringBedMat.emissiveIntensity = 2.6;
     }
   }
@@ -822,6 +834,9 @@ export class AthleteActor {
     this.verticalY = 0;
     this.verticalVel = 0;
     this.isJumping = false;
+    this.isAirborneCoiling = false;
+    this.airJumpStartTime = 0;
+    this.airStrokeFired = false;
     this.isSwinging = false;
     this.isFullBodyAnim = false;
     this.fullBodyTimer = 0;
@@ -866,15 +881,15 @@ export class AthleteActor {
     // Realistic close-body / hip-depth reach (still hittable near torso, no free 2.5m teleport!)
     const maxBackZ = -0.46 * reachScale;
     const withinXZ = Math.abs(lx) <= maxSideX && lz <= maxFrontZ && lz >= maxBackZ;
-    // Standing overhead reach ≈ 2.65m; airborne Jump Smash reach ≈ 3.25m (prevents intercepting high lobs overhead at the net!)
-    const maxHitY = this.isJumping ? 3.25 : 2.62;
+    // Standing overhead reach ≈ 2.65m; airborne Jump reach ≈ 3.35m (enables JumpSmash, JumpDrop, JumpClear, JumpDrive, JumpBackhand!)
+    const maxHitY = this.isJumping ? 3.35 : 2.62;
     if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > maxHitY) {
       return { canHit: false, resolvedShot: requestedShot, localOffset };
     }
     let finalShot = requestedShot;
     if (requestedShot === 'Smash' || requestedShot === 'JumpSmash') {
       const isLeftBH = lx > 0.14;
-      const minSmashY = isLeftBH ? 1.45 : 1.62;
+      const minSmashY = this.isJumping ? 1.35 : (isLeftBH ? 1.45 : 1.62);
       if (shuttleWorldPos.y < minSmashY) {
         finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
       }
@@ -957,12 +972,16 @@ export class AthleteActor {
     nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
 
     if (this.isJumping) {
-      this.verticalVel -= 20.5 * dt;
+      // Athletic apex hang-time (~0.55s airtime) at realistic 0.78-0.85m BWF leap height (combining root lift + Blender tuck!)
+      const gEff = Math.abs(this.verticalVel) < 1.55 ? 9.8 : 15.8;
+      this.verticalVel -= gEff * dt;
       this.verticalY += this.verticalVel * dt;
       if (this.verticalY <= 0) {
         this.verticalY = 0;
         this.verticalVel = 0;
         this.isJumping = false;
+        this.isAirborneCoiling = false;
+        this.airStrokeFired = false;
       }
     }
     const speedRatio = this.vel.length() / Math.max(0.1, this.attrs.moveSpeed);

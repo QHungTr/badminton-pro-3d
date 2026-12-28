@@ -12,17 +12,17 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=58';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=58';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=58';
-import { SoundBank } from './audio.js?v=58';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=58';
-import { AthleteActor } from './athlete.js?v=58';
-import { SocialMultiManager } from './multiplayer.js?v=58';
-import { getLang, setLang, t } from './i18n.js?v=58';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=58';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=58';
-import { TutorialManager } from './tutorial.js?v=58';
+} from './constants.js?v=59';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=59';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=59';
+import { SoundBank } from './audio.js?v=59';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=59';
+import { AthleteActor } from './athlete.js?v=59';
+import { SocialMultiManager } from './multiplayer.js?v=59';
+import { getLang, setLang, t } from './i18n.js?v=59';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=59';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=59';
+import { TutorialManager } from './tutorial.js?v=59';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -518,6 +518,7 @@ class BadmintonGame {
     });
     this.scene.add(arena);
     this.buildStadiumOfficialsAndCrowd();
+    this.buildBadminton27StadiumProps();
 
     // Realistic Tournament Feather Shuttlecock: matte warm cream cork + green/gold BWF band + pearl-white feathers!
     this.shuttleObj = new THREE.Group();
@@ -671,21 +672,22 @@ class BadmintonGame {
     }
 
     const count = seats.length;
-    const bodyMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.0 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263c5e, roughness: 0.88, metalness: 0.0 });
-    const headMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, metalness: 0.0 });
-    const hairMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.0 });
-    const seatMat  = new THREE.MeshStandardMaterial({ color: 0x1a4ea8, roughness: 0.55, metalness: 0.05 });
+    const bodyMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.0 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x141d2e, roughness: 0.92, metalness: 0.0 });
+    const headMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.0 });
+    const hairMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0 });
+    // Sleek dark BWF theater seats (inspired by Badminton 27 dark arena bowl — never bright plastic!)
+    const seatMat  = new THREE.MeshStandardMaterial({ color: 0x151e30, roughness: 0.72, metalness: 0.04 });
     const bodyInst  = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
     const pantsInst = pantsGeo ? new THREE.InstancedMesh(pantsGeo, pantsMat, count) : null;
     const headInst  = new THREE.InstancedMesh(headGeo, headMat, count);
     const hairInst  = new THREE.InstancedMesh(hairGeo, hairMat, count);
     const seatInst  = seatGeo ? new THREE.InstancedMesh(seatGeo, seatMat, count) : null;
 
-    // Cozy realistic casual fan shirts (inspired by Meshy crowd palette, toned cleanly for dark BWF theater!)
-    const clothes = [0xd96b52, 0x3b7a6c, 0x5084b8, 0xc8a962, 0x9b7bb8, 0xd4d0c5, 0x344663, 0xb85c6f, 0x456b4d, 0x566278, 0xc47e43, 0x2b3a54];
-    const skins   = [0xf0c29e, 0xe4b089, 0xd09568, 0xf2caa8, 0xc28a60];
-    const hairs   = [0x151210, 0x241c17, 0x35251a, 0x1c1918, 0x4b3626, 0x9ca3af];
+    // Realistic muted theater-lit stadium crowd wardrobe (court, carpet & athletes pop dramatically!)
+    const clothes = [0x9e3e34, 0x2a544c, 0x355880, 0x8f7744, 0x624d78, 0x8a8c92, 0x25324a, 0x7d3b4b, 0x304a38, 0x3a4354, 0x8a5830, 0x1e293d];
+    const skins   = [0xd6a682, 0xc99672, 0xb8825a, 0xd8ae8d, 0xa8754e];
+    const hairs   = [0x110e0d, 0x1c1512, 0x2a1e15, 0x151313, 0x38281c, 0x6b7280];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
@@ -704,9 +706,9 @@ class BadmintonGame {
         dummy.updateMatrix();
         seatInst.setMatrixAt(i, dummy.matrix);
       }
-      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.72 + Math.random() * 0.24);
+      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.46 + Math.random() * 0.20);
       bodyInst.setColorAt(i, col);
-      col.setHex(skins[i % skins.length]).multiplyScalar(0.84);
+      col.setHex(skins[i % skins.length]).multiplyScalar(0.62);
       headInst.setColorAt(i, col);
       col.setHex(hairs[i % hairs.length]);
       hairInst.setColorAt(i, col);
@@ -727,10 +729,10 @@ class BadmintonGame {
     ctx.fillStyle = theme.ledBg;
     ctx.fillRect(0, 0, 2048, 256);
     ctx.fillStyle = theme.ledAccent;
-    ctx.fillRect(0, 0, 2048, 18);
-    ctx.fillRect(0, 238, 2048, 18);
+    ctx.fillRect(0, 0, 2048, 16);
+    ctx.fillRect(0, 240, 2048, 16);
     ctx.fillStyle = theme.ledText;
-    ctx.font = '900 78px "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '900 76px "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(theme.banner, 1024, 130);
@@ -740,6 +742,358 @@ class BadmintonGame {
     tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
     tex.needsUpdate = true;
     return tex;
+  }
+
+  // Crisp multi-brand segmented courtside sponsor A-boards (Badminton 27 / BWF World Tour aesthetic — ZERO stretched text!)
+  buildSponsorBoardTexture(theme, panels) {
+    const c = document.createElement('canvas');
+    c.width = 2048; c.height = 256;
+    const ctx = c.getContext('2d');
+    const n = panels.length;
+    const pw = 2048 / n;
+    panels.forEach((p, idx) => {
+      const x0 = idx * pw;
+      const g = ctx.createLinearGradient(x0, 0, x0 + pw, 256);
+      g.addColorStop(0, p.bg0);
+      g.addColorStop(1, p.bg1);
+      ctx.fillStyle = g;
+      ctx.fillRect(x0, 0, pw, 256);
+      // Crisp top & bottom LED accent bar
+      ctx.fillStyle = p.accent || theme.ledAccent;
+      ctx.fillRect(x0, 0, pw, 12);
+      ctx.fillRect(x0, 244, pw, 12);
+      // Panel divider seam
+      ctx.fillStyle = 'rgba(0,0,0,0.68)';
+      ctx.fillRect(x0, 0, 6, 256);
+      // Geometric brand emblem mark on left of each tile
+      const cx = x0 + 78, cy = 128;
+      ctx.fillStyle = p.accent || '#ffffff';
+      ctx.beginPath();
+      if (idx % 3 === 0) {
+        ctx.moveTo(cx, cy - 38); ctx.lineTo(cx + 38, cy); ctx.lineTo(cx, cy + 38); ctx.lineTo(cx - 38, cy);
+      } else if (idx % 3 === 1) {
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(cx - 34, cy + 32); ctx.lineTo(cx, cy - 36); ctx.lineTo(cx + 34, cy + 32);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = p.bg0;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fill();
+      // Main sponsor brand wordmark + subtitle
+      ctx.fillStyle = p.fg || '#ffffff';
+      ctx.font = '900 66px "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.title, x0 + 132, 112);
+      ctx.fillStyle = p.subCol || 'rgba(255,255,255,0.78)';
+      ctx.font = '700 28px "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(p.sub, x0 + 134, 174);
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // BADMINTON 27-INSPIRED PREMIUM 3D STADIUM PROPS:
+  // Multi-brand courtside A-boards, court carpet border trim, towel/gear boxes + water bottles,
+  // shuttlecock dispenser stand, giant live-updating 3D Jumbotron, lit staircase aisle LEDs,
+  // upper concourse LED fascia ribbon, hanging country flags & subtle overhead spotlight cones!
+  buildBadminton27StadiumProps() {
+    if (this.b27StadiumGroup) return;
+    const grp = new THREE.Group();
+    grp.name = 'Badminton27StadiumProps';
+    this.b27StadiumGroup = grp;
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x0c111c, roughness: 0.55, metalness: 0.45 });
+
+    // 1. CRISP MULTI-BRAND COURTSIDE SPONSOR A-BOARDS (Zero stretched UVs!)
+    this.b27BackBoardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.62 });
+    this.b27SideBoardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.58 });
+
+    const addBoard = (w, h, x, y, z, rotY, mat) => {
+      const wrap = new THREE.Group();
+      wrap.position.set(x, y, z);
+      wrap.rotation.y = rotY;
+      // Sleek A-board housing angled gently like real BWF LED boards
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.06, 0.14), frameMat);
+      chassis.position.z = -0.08;
+      chassis.rotation.x = -0.10;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      face.rotation.x = -0.10;
+      wrap.add(chassis, face);
+      grp.add(wrap);
+    };
+    // Back baseline A-boards (3 crisp 5.7m panels facing camera)
+    addBoard(5.70, 0.86, -5.82, 0.44, 9.35, Math.PI, this.b27BackBoardMat);
+    addBoard(5.70, 0.86,  0.00, 0.44, 9.35, Math.PI, this.b27BackBoardMat);
+    addBoard(5.70, 0.86,  5.82, 0.44, 9.35, Math.PI, this.b27BackBoardMat);
+    // Left sideline A-boards (with clean gap around Chair Umpire at z=0!)
+    addBoard(5.60, 0.82, -5.95, 0.42, -4.65,  Math.PI / 2, this.b27SideBoardMat);
+    addBoard(5.60, 0.82, -5.95, 0.42,  4.85,  Math.PI / 2, this.b27SideBoardMat);
+    // Right sideline A-boards (with clean gap around Service Judge at z=0!)
+    addBoard(5.60, 0.82,  5.95, 0.42, -4.65, -Math.PI / 2, this.b27SideBoardMat);
+    addBoard(5.60, 0.82,  5.95, 0.42,  4.85, -Math.PI / 2, this.b27SideBoardMat);
+
+    // 2. BADMINTON 27 SIGNATURE TOURNAMENT CARPET SURROUND + CRISP COURT TRIM FRAME!
+    // Covers the dark baked apron + dull wood border with rich matte crimson/blue/purple BWF carpet!
+    this.b27CarpetMat = new THREE.MeshStandardMaterial({ color: 0x851829, roughness: 0.86, metalness: 0.0 });
+    const cw = 7.12, cl = 14.52; // exact emerald playing mat outer edges
+    const outerW = 12.6, outerL = 19.6;
+    const sideW = (outerW - cw) * 0.5;
+    const endL = (outerL - cl) * 0.5;
+    const addCarpet = (w, l, x, z) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), this.b27CarpetMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.009, z);
+      m.receiveShadow = true;
+      grp.add(m);
+    };
+    addCarpet(sideW, outerL, -(cw * 0.5 + sideW * 0.5), 0); // Left carpet apron
+    addCarpet(sideW, outerL,  (cw * 0.5 + sideW * 0.5), 0); // Right carpet apron
+    addCarpet(cw, endL, 0, -(cl * 0.5 + endL * 0.5));       // Player baseline carpet apron
+    addCarpet(cw, endL, 0,  (cl * 0.5 + endL * 0.5));       // Far baseline carpet apron
+
+    this.b27TrimMat = new THREE.MeshBasicMaterial({ color: 0x25e6a8 });
+    const trimW = 0.065;
+    const tFront = new THREE.Mesh(new THREE.PlaneGeometry(cw + trimW * 2, trimW), this.b27TrimMat);
+    tFront.rotation.x = -Math.PI / 2; tFront.position.set(0, 0.013, -cl * 0.5);
+    const tBack = tFront.clone(); tBack.position.z = cl * 0.5;
+    const tLeft = new THREE.Mesh(new THREE.PlaneGeometry(trimW, cl), this.b27TrimMat);
+    tLeft.rotation.x = -Math.PI / 2; tLeft.position.set(-cw * 0.5, 0.013, 0);
+    const tRight = tLeft.clone(); tRight.position.x = cw * 0.5;
+    grp.add(tFront, tBack, tLeft, tRight);
+
+    // 3. COURTSIDE TOWEL / GEAR BOXES WITH FOLDED TOWELS & WATER BOTTLES (Signature Badminton 27 / BWF detail!)
+    const boxRedMat   = new THREE.MeshStandardMaterial({ color: 0xb91c2c, roughness: 0.48, metalness: 0.10 });
+    const boxDarkMat  = new THREE.MeshStandardMaterial({ color: 0x162033, roughness: 0.55, metalness: 0.15 });
+    const towelWhite  = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.92 });
+    const bottleBlue  = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.30, metalness: 0.15 });
+    const bottleGold  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.30, metalness: 0.15 });
+    const capMat      = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
+
+    const boxSpots = [
+      [-4.45, -4.75, 0.15, true],
+      [ 4.45, -4.75, -0.15, false],
+      [-4.45,  4.75, -0.15, false],
+      [ 4.45,  4.75, 0.15, true]
+    ];
+    boxSpots.forEach(([bx, bz, ry, isRed]) => {
+      const boxG = new THREE.Group();
+      boxG.position.set(bx, 0, bz);
+      boxG.rotation.y = ry;
+      const bin = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.38), isRed ? boxRedMat : boxDarkMat);
+      bin.position.y = 0.18;
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.42), frameMat);
+      rim.position.y = 0.37;
+      // Folded athlete towel draped over edge
+      const towel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.24), towelWhite);
+      towel.position.set(-0.08, 0.40, 0.04);
+      towel.rotation.z = 0.08;
+      // Two sport hydration bottles standing inside
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.24, 10), bottleBlue);
+      b1.position.set(0.14, 0.42, -0.05);
+      const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.04, 8), capMat);
+      c1.position.set(0.14, 0.55, -0.05);
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.21, 10), bottleGold);
+      b2.position.set(0.18, 0.40, 0.07);
+      const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.04, 8), capMat);
+      c2.position.set(0.18, 0.52, 0.07);
+      boxG.add(bin, rim, towel, b1, c1, b2, c2);
+      grp.add(boxG);
+    });
+
+    // 4. SHUTTLECOCK DISPENSER TUBE STAND BESIDE SERVICE JUDGE
+    const standG = new THREE.Group();
+    standG.position.set(3.98, 0, 0.78);
+    const sBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 14), frameMat);
+    sBase.position.y = 0.02;
+    const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.86, 10), frameMat);
+    sPole.position.y = 0.45;
+    const sTube = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.42, 14), towelWhite);
+    sTube.position.set(0, 0.92, 0);
+    const sRing = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 14), boxRedMat);
+    sRing.position.set(0, 1.04, 0);
+    standG.add(sBase, sPole, sTube, sRing);
+    grp.add(standG);
+
+    // 5. GIANT SUSPENDED 3D LIVE JUMBOTRON SCOREBOARD ABOVE FAR STANDS
+    this.jumbotronCanvas = document.createElement('canvas');
+    this.jumbotronCanvas.width = 1024;
+    this.jumbotronCanvas.height = 320;
+    this.jumbotronTex = new THREE.CanvasTexture(this.jumbotronCanvas);
+    this.jumbotronTex.colorSpace = THREE.SRGBColorSpace;
+    this.jumbotronMat = new THREE.MeshBasicMaterial({ map: this.jumbotronTex, fog: false, toneMapped: false });
+
+    const jumboG = new THREE.Group();
+    // Framed clearly in the upper-center broadcast view right above the far stands!
+    jumboG.position.set(0, 6.22, 15.1);
+    const jFrame = new THREE.Mesh(new THREE.BoxGeometry(6.9, 2.02, 0.30), frameMat);
+    jFrame.position.z = 0.18;
+    const jScreen = new THREE.Mesh(new THREE.PlaneGeometry(6.62, 1.82), this.jumbotronMat);
+    jScreen.rotation.y = Math.PI;
+    // Suspension cables to ceiling
+    const cableL = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.2, 6), frameMat);
+    cableL.position.set(-2.7, 2.9, 0.18);
+    const cableR = cableL.clone(); cableR.position.x = 2.7;
+    jumboG.add(jFrame, jScreen, cableL, cableR);
+    grp.add(jumboG);
+
+    // 6. ILLUMINATED STADIUM STAIRCASE AISLE LEDs + UPPER CONCOURSE LED FASCIA RIBBON (Iconic Badminton 27 depth!)
+    this.b27AisleMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, fog: false });
+    [-6.2, -2.05, 2.05, 6.2].forEach(ax => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 4.4), this.b27AisleMat);
+      strip.position.set(ax, 2.45, 13.15);
+      strip.rotation.x = -0.68;
+      grp.add(strip);
+    });
+    this.b27FasciaMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false });
+    const fascia = new THREE.Mesh(new THREE.PlaneGeometry(23.5, 0.58), this.b27FasciaMat);
+    fascia.position.set(0, 4.82, 15.65);
+    fascia.rotation.y = Math.PI;
+    grp.add(fascia);
+
+    // 7. HANGING CHAMPIONSHIP COUNTRY FLAGS UNDER ROOF TRUSS
+    const flagSpecs = [
+      { bg: '#da251d', type: 'star', fg: '#ffff00' },          // Vietnam
+      { bg: '#ce1126', type: 'bicol', fg: '#ffffff' },         // Indonesia
+      { bg: '#ffffff', type: 'dot', fg: '#bc002d' },           // Japan
+      { bg: '#c8102e', type: 'cross', fg: '#ffffff' },         // Denmark
+      { bg: '#010066', type: 'stripe', fg: '#cc0001' },        // Malaysia
+      { bg: '#de2910', type: 'star', fg: '#ffde00' },          // China
+      { bg: '#ffffff', type: 'dot', fg: '#0047a0' },           // Korea
+      { bg: '#a51931', type: 'tricol', fg: '#2d2a4a' }         // Thailand
+    ];
+    flagSpecs.forEach((fs, idx) => {
+      const fc = document.createElement('canvas');
+      fc.width = 128; fc.height = 84;
+      const fctx = fc.getContext('2d');
+      fctx.fillStyle = fs.bg;
+      fctx.fillRect(0, 0, 128, 84);
+      if (fs.type === 'bicol') {
+        fctx.fillStyle = fs.fg; fctx.fillRect(0, 42, 128, 42);
+      } else if (fs.type === 'dot') {
+        fctx.fillStyle = fs.fg; fctx.beginPath(); fctx.arc(64, 42, 22, 0, Math.PI * 2); fctx.fill();
+      } else if (fs.type === 'cross') {
+        fctx.fillStyle = fs.fg; fctx.fillRect(36, 0, 16, 84); fctx.fillRect(0, 34, 128, 16);
+      } else if (fs.type === 'stripe') {
+        for (let r = 0; r < 6; r++) { fctx.fillStyle = r % 2 === 0 ? fs.fg : '#fff'; fctx.fillRect(0, r * 14, 128, 14); }
+        fctx.fillStyle = fs.bg; fctx.fillRect(0, 0, 56, 46);
+      } else if (fs.type === 'tricol') {
+        fctx.fillStyle = '#ffffff'; fctx.fillRect(0, 14, 128, 56);
+        fctx.fillStyle = fs.fg; fctx.fillRect(0, 26, 128, 32);
+      } else if (fs.type === 'star') {
+        fctx.fillStyle = fs.fg; fctx.beginPath(); fctx.arc(64, 42, 16, 0, Math.PI * 2); fctx.fill();
+      }
+      const ftex = new THREE.CanvasTexture(fc);
+      ftex.colorSpace = THREE.SRGBColorSpace;
+      const flag = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.18, 0.78),
+        new THREE.MeshBasicMaterial({ map: ftex, side: THREE.DoubleSide, fog: false })
+      );
+      const fx = -7.0 + idx * 2.0;
+      flag.position.set(fx, 9.75, 12.6);
+      grp.add(flag);
+    });
+
+    // 8. SUBTLE VOLUMETRIC OVERHEAD SPOTLIGHT CONES (Cinematic BWF TV broadcast atmosphere!)
+    this.b27SpotConeMat = new THREE.MeshBasicMaterial({
+      color: 0xd2f4ff,
+      transparent: true,
+      opacity: 0.022,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false
+    });
+    const coneGeo = new THREE.ConeGeometry(4.8, 12.0, 20, 1, true);
+    [[-3.8, -2.5], [3.8, -2.5], [-3.8, 3.2], [3.8, 3.2]].forEach(([sx, sz]) => {
+      const cone = new THREE.Mesh(coneGeo, this.b27SpotConeMat);
+      cone.position.set(sx * 0.74, 7.1, sz * 0.74);
+      cone.rotation.z = sx > 0 ? 0.14 : -0.14;
+      cone.rotation.x = sz > 0 ? -0.10 : 0.10;
+      grp.add(cone);
+    });
+
+    grp.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+    this.scene.add(grp);
+    this.updateJumbotronScore();
+  }
+
+  updateJumbotronScore() {
+    if (!this.jumbotronCanvas || !this.jumbotronTex) return;
+    const theme = ARENA_THEMES[this.arenaThemeIdx] || ARENA_THEMES[0];
+    const ctx = this.jumbotronCanvas.getContext('2d');
+    const w = 1024, h = 320;
+    ctx.fillStyle = '#070e1c';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = theme.ledAccent;
+    ctx.fillRect(0, 0, w, 12);
+    ctx.fillRect(0, h - 12, w, 12);
+    // Header tournament badge
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(24, 24, w - 48, 52);
+    ctx.fillStyle = theme.ledAccent;
+    ctx.font = '800 28px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`BWF WORLD TOUR  •  ${theme.label}`, w / 2, 50);
+
+    const p1Lbl = (document.querySelector('.bwf-team.p1 .team-code')?.textContent || 'YOU').slice(0, 12);
+    const p2Lbl = (document.getElementById('label-opp')?.textContent || 'OPP').slice(0, 12);
+    const s1 = this.isMenuDemo ? 18 : (this.playerScore || 0);
+    const s2 = this.isMenuDemo ? 16 : (this.oppScore || 0);
+    const set1 = this.isMenuDemo ? 1 : (this.playerSets || 0);
+    const set2 = this.isMenuDemo ? 1 : (this.oppSets || 0);
+
+    // Left Team Card
+    ctx.fillStyle = 'rgba(22, 163, 74, 0.22)';
+    ctx.fillRect(36, 98, 410, 186);
+    ctx.fillStyle = '#35f5c6';
+    ctx.fillRect(36, 98, 10, 186);
+    ctx.fillStyle = '#e2f1ff';
+    ctx.font = '800 34px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(p1Lbl, 66, 145);
+    ctx.fillStyle = '#ffd65a';
+    ctx.font = '800 26px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.fillText(`SET: ${set1}`, 66, 192);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 108px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(s1), 426, 200);
+
+    // Center VS / Set
+    ctx.fillStyle = theme.ledAccent;
+    ctx.font = '900 32px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`SET ${set1 + set2 + 1}`, w / 2, 166);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '800 24px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.fillText('LIVE', w / 2, 212);
+
+    // Right Team Card
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.fillRect(w - 446, 98, 410, 186);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(w - 46, 98, 10, 186);
+    ctx.fillStyle = '#e2f1ff';
+    ctx.font = '800 34px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(p2Lbl, w - 66, 145);
+    ctx.fillStyle = '#ffd65a';
+    ctx.font = '800 26px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.fillText(`SET: ${set2}`, w - 66, 192);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 108px "Be Vietnam Pro", "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(String(s2), w - 426, 200);
+
+    this.jumbotronTex.needsUpdate = true;
   }
 
   ensureArenaBackdrop() {
@@ -796,36 +1150,64 @@ class BadmintonGame {
     }
 
     const ledTex = this.buildLedBannerTexture(theme);
+    // Update Badminton 27 segmented sponsor A-boards, court carpet surround, aisle LEDs & Jumbotron!
+    if (this.b27BackBoardMat && this.b27SideBoardMat) {
+      const backSponsorTex = this.buildSponsorBoardTexture(theme, [
+        { title: 'YONEX', sub: 'PRO TOUR OFFICIAL', bg0: '#0a1f44', bg1: '#123873', accent: '#38bdf8', fg: '#ffffff' },
+        { title: 'BWF TOUR', sub: theme.label.split('•')[0].trim(), bg0: theme.ledBg, bg1: '#18243c', accent: theme.ledAccent, fg: theme.ledText },
+        { title: 'HSBC', sub: 'WORLD TOUR PARTNER', bg0: '#4a0b16', bg1: '#7d1324', accent: '#ff3b4d', fg: '#ffffff' }
+      ]);
+      const sideSponsorTex = this.buildSponsorBoardTexture(theme, [
+        { title: 'VICTOR', sub: 'READY TO WIN', bg0: '#0d1a2e', bg1: '#183052', accent: '#25e6a8', fg: '#ffffff' },
+        { title: 'LI-NING', sub: 'BADMINTON PRO 3D', bg0: '#3b0c12', bg1: '#6e1622', accent: '#ffd65a', fg: '#ffffff' },
+        { title: 'PRO 3D', sub: 'CHAMPIONSHIP', bg0: '#091f24', bg1: '#11404a', accent: theme.ledAccent, fg: '#ffffff' }
+      ]);
+      this.b27BackBoardMat.map = backSponsorTex;
+      this.b27BackBoardMat.emissiveMap = backSponsorTex;
+      this.b27BackBoardMat.needsUpdate = true;
+      this.b27SideBoardMat.map = sideSponsorTex;
+      this.b27SideBoardMat.emissiveMap = sideSponsorTex;
+      this.b27SideBoardMat.needsUpdate = true;
+    }
+    if (this.b27CarpetMat) this.b27CarpetMat.color.setHex(theme.carpetHex || 0x731826);
+    if (this.b27TrimMat) this.b27TrimMat.color.setHex(theme.trimHex || 0x25e6a8);
+    if (this.b27AisleMat) this.b27AisleMat.color.setHex(theme.trimHex || 0x38bdf8);
+    if (this.b27SpotConeMat) this.b27SpotConeMat.color.setHex(theme.spotlightHex || 0xd2f4ff);
+    if (this.b27FasciaMat) {
+      this.b27FasciaMat.map = ledTex;
+      this.b27FasciaMat.needsUpdate = true;
+    }
+    this.updateJumbotronScore();
+
     if (this.arenaScene) {
       this.arenaScene.traverse(o => {
         if (!o.isMesh || !o.material) return;
         const m = o.material;
         const name = (m.name || o.name || '').toLowerCase();
-        // Hide the old flat blurry dark back wall so the real championship stadium photo shines behind the stands!
-        if (o.name === 'Cube.009' || o.name === 'Crowd_Back_Upper') {
+        // Hide old flat back wall & old UV-stretched GLB AdBoards (replaced by crisp Badminton 27 segmented A-boards!)
+        if (o.name === 'Cube.009' || o.name === 'Crowd_Back_Upper' || o.name.startsWith('AdBoard_')) {
           o.visible = false;
           return;
         }
-        if (name.includes('arenawall') || o.name === 'Arena_OuterFloor') {
+        if (o.name === 'Arena_OuterFloor') {
+          // Rich Badminton 27 tournament-colored court surround carpet (crimson / royal blue / All England purple)!
+          m.color = new THREE.Color(theme.carpetHex || 0x731826);
+          m.roughness = 0.88;
+          m.metalness = 0.0;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.14;
+        } else if (name.includes('arenawall')) {
           m.color = new THREE.Color(theme.wallHex);
           m.roughness = 0.96;
           m.metalness = 0.0;
           if ('envMapIntensity' in m) m.envMapIntensity = 0.08;
         } else if (name.includes('stadiumcrowd') || o.name.startsWith('Crowd_')) {
           m.color = new THREE.Color(theme.crowdTint);
-          m.roughness = 0.95;
-          if ('envMapIntensity' in m) m.envMapIntensity = 0.12;
+          m.roughness = 0.96;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.08;
         } else if (name.includes('courtsurface') || o.name === 'Court_Floor') {
           m.color = new THREE.Color(theme.courtTint);
           m.roughness = 0.72;
           if ('envMapIntensity' in m) m.envMapIntensity = 0.22;
-        } else if (name.includes('adboardled') || o.name.startsWith('AdBoard_')) {
-          m.map = ledTex;
-          m.color = new THREE.Color(0xffffff);
-          m.emissiveMap = ledTex;
-          m.emissive = new THREE.Color(0xffffff);
-          m.emissiveIntensity = 0.78;
-          m.needsUpdate = true;
         } else if (name.includes('rooftruss')) {
           m.color = new THREE.Color(0x0b101d);
           m.roughness = 0.9;
@@ -1155,9 +1537,26 @@ class BadmintonGame {
     document.body.classList.toggle('swap-hands', this.swapHands);
     this.applyControlUIMode();
 
-    // Mouse-clickable PC Keycap Action Bar buttons (also synced with keyboard press visuals!)
+    // Mouse-clickable PC Keycap Action Bar buttons (SPACE = Universal Jump for 2-beat deception on ALL strokes!)
     document.querySelectorAll('.pc-key').forEach(btn => {
-      let pid = null, servedOnDown = false;
+      if (btn.dataset.pcAction === 'Jump') {
+        btn.addEventListener('pointerdown', e => {
+          e.preventDefault(); e.stopPropagation();
+          if (this.umpireToss) return;
+          btn.classList.add('pressed');
+          if (this.waitingPlayerServe) {
+            this.onPlayerCircularShot('Smash', true, null);
+          } else {
+            this.triggerPlayerJump();
+          }
+        });
+        const relJ = () => btn.classList.remove('pressed');
+        btn.addEventListener('pointerup', relJ);
+        btn.addEventListener('pointercancel', relJ);
+        btn.addEventListener('pointerleave', relJ);
+        return;
+      }
+      let pid = null, servedOnDown = false, firedInAir = false;
       const baseShot = btn.dataset.pcShot;
       const dragFlag = btn.dataset.pcDrag === '1';
       btn.addEventListener('pointerdown', e => {
@@ -1166,10 +1565,19 @@ class BadmintonGame {
         if (this.umpireToss) return;
         pid = e.pointerId;
         servedOnDown = false;
+        firedInAir = false;
         btn.classList.add('pressed');
         if (this.waitingPlayerServe) {
           servedOnDown = true;
           this.onPlayerCircularShot(baseShot, dragFlag, null);
+          return;
+        }
+        // If already airborne via SPACE / JUMP, fire mid-air stroke INSTANTLY on press for razor-sharp 2-beat timing!
+        const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+        if (localA && (localA.isJumping || localA.verticalY > 0.14) && !dragFlag) {
+          firedInAir = true;
+          const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+          this.onPlayerCircularShot(baseShot, false, airP);
           return;
         }
         this.lastPreviewShot = this._resolveShotType(baseShot, dragFlag);
@@ -1181,7 +1589,7 @@ class BadmintonGame {
         if (pid !== e.pointerId) return;
         pid = null;
         btn.classList.remove('pressed');
-        if (servedOnDown) { servedOnDown = false; return; }
+        if (servedOnDown || firedInAir) { servedOnDown = false; firedInAir = false; return; }
         const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
         this.onPlayerCircularShot(baseShot, dragFlag, pRes);
       };
@@ -1233,10 +1641,27 @@ class BadmintonGame {
     if ($('btn-test-smash')) $('btn-test-smash').onclick = () => { this.sound.init(); this.sound.playHit('JumpSmash', false, 0, 1.0, false); };
     if ($('btn-test-drop')) $('btn-test-drop').onclick = () => { this.sound.init(); this.sound.playHit('Drop', false, 0, 1.0, false); };
 
-    // ERGONOMIC CIRCULAR ACTION BUTTONS (Instant Serve + Crisp Quick-Tap Sweet-Spot + Clean Drag-Up Jump Smash!)
+    // ERGONOMIC 5-BUTTON PRO THUMB-ARC (Dedicated ⬆ NHẢY Universal Jump + 4 Strokes with instant mid-air 2-beat fire!)
     const dragHint = $('drag-gesture-hint');
     document.querySelectorAll('.circle-btn').forEach(btn => {
-      let pid = null, sx = 0, sy = 0, isDragUp = false, servedOnDown = false;
+      if (btn.dataset.action === 'Jump') {
+        btn.addEventListener('pointerdown', e => {
+          e.preventDefault(); e.stopPropagation();
+          btn.classList.add('charging');
+          if (this.waitingPlayerServe && !this.umpireToss) {
+            this.vibrate(14);
+            this.onPlayerCircularShot('Smash', true, null);
+          } else {
+            this.triggerPlayerJump();
+          }
+        });
+        const relJump = () => btn.classList.remove('charging');
+        btn.addEventListener('pointerup', relJump);
+        btn.addEventListener('pointercancel', relJump);
+        btn.addEventListener('pointerleave', relJump);
+        return;
+      }
+      let pid = null, sx = 0, sy = 0, isDragUp = false, servedOnDown = false, firedInAir = false;
       btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -1244,6 +1669,7 @@ class BadmintonGame {
         sx = e.clientX; sy = e.clientY;
         isDragUp = false;
         servedOnDown = false;
+        firedInAir = false;
         try { btn.setPointerCapture(e.pointerId); } catch {}
         btn.classList.add('charging');
         this.dragAimBias.set(0, 0);
@@ -1257,12 +1683,21 @@ class BadmintonGame {
           this.onPlayerCircularShot(btn.dataset.shot, false, null);
           return;
         }
+        // Instant zero-lag mid-air strike when player already leaped with ⬆ NHẢY (razor-sharp 2-beat deception!)
+        const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+        if (localA && (localA.isJumping || localA.verticalY > 0.14)) {
+          firedInAir = true;
+          this.vibrate(18);
+          const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+          this.onPlayerCircularShot(btn.dataset.shot, false, airP);
+          return;
+        }
         if (this.human && this.isRallyActive) {
           this.powerGauge.startCharge(btn.dataset.shot, this.human.stamina, this.easyTouchMode);
         }
       });
       btn.addEventListener('pointermove', e => {
-        if (pid !== e.pointerId || servedOnDown) return;
+        if (pid !== e.pointerId || servedOnDown || firedInAir) return;
         e.preventDefault();
         e.stopPropagation();
         const dx = e.clientX - sx;
@@ -1295,8 +1730,9 @@ class BadmintonGame {
         dragHint.style.display = 'none';
         this.touchChargeBtn = null;
         this.touchChargeDrag = false;
-        if (servedOnDown) {
+        if (servedOnDown || firedInAir) {
           servedOnDown = false;
+          firedInAir = false;
           this.dragAimBias.set(0, 0);
           return;
         }
@@ -1408,13 +1844,23 @@ class BadmintonGame {
       this.keys[code] = true;
       if (!document.getElementById('hud-screen').classList.contains('active')) return;
       if (e.repeat) return;
-      // Dedicated 1-press PC keys (NO drag-up needed on PC!):
-      // J=Clear, K=Drop, L=Smash, SPACE=JumpSmash, I=Drive, U/H=DiveRescue!
+      // Dedicated 1-press PC keys (UNIVERSAL JUMP + 2-BEAT DECEPTION!):
+      // SPACE = Universal Jump (press J/K/L/I mid-air for Jump Clear/Fake Drop/Jump Smash/Jump Drive!)
+      // J=Clear, K=Drop, L=Smash, I=Drive, U/H=DiveRescue!
+      if (code === 'Space') {
+        const pcEl = document.querySelector('.pc-key[data-pc-code="Space"]');
+        if (pcEl) pcEl.classList.add('pressed');
+        if (this.waitingPlayerServe) {
+          this.onPlayerCircularShot('Smash', true, null);
+        } else {
+          this.triggerPlayerJump();
+        }
+        return;
+      }
       let btnType = null, dragUp = e.shiftKey, pcKeyCode = code;
       if (code === 'KeyJ' || code === 'Digit1') { btnType = 'Clear'; pcKeyCode = 'KeyJ'; }
       else if (code === 'KeyK' || code === 'Digit2') { btnType = 'Drop'; pcKeyCode = 'KeyK'; }
       else if (code === 'KeyL' || code === 'Digit3') { btnType = 'Smash'; pcKeyCode = 'KeyL'; }
-      else if (code === 'Space') { btnType = 'Smash'; dragUp = true; pcKeyCode = 'Space'; }
       else if (code === 'KeyI' || code === 'Digit4') { btnType = 'Drive'; pcKeyCode = 'KeyI'; }
       else if (code === 'KeyU' || code === 'KeyH' || code === 'Digit5') { btnType = 'Drive'; dragUp = true; pcKeyCode = 'KeyU'; }
       if (btnType) {
@@ -1423,6 +1869,13 @@ class BadmintonGame {
         if (this.waitingPlayerServe) {
           this.onPlayerCircularShot(btnType, dragUp, null);
         } else {
+          // If player is already airborne from SPACE, fire mid-air stroke IMMEDIATELY on keydown (0ms release delay)!
+          const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+          if (localA && (localA.isJumping || localA.verticalY > 0.14) && !dragUp) {
+            const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+            this.onPlayerCircularShot(btnType, false, airP);
+            return;
+          }
           this.kbChargeKey = code;
           this.kbChargeBtn = btnType;
           this.kbChargeDrag = dragUp;
@@ -1666,11 +2119,12 @@ class BadmintonGame {
     const repPill = document.querySelector('.replay-pill');
     if (repPill) repPill.innerHTML = `<span class="rec-dot"></span> ${t('replayPill', l)}`;
     setT('#btn-skip-replay', 'skipReplay');
+    setT('.circle-btn.jump .c-title', 'btnJump'); setT('.circle-btn.jump .c-sub', 'btnJumpSub');
     setT('.circle-btn.smash .c-title', 'btnSmash'); setT('.circle-btn.smash .c-sub', 'btnSmashSub');
     setT('.circle-btn.clear .c-title', 'btnClear'); setT('.circle-btn.clear .c-sub', 'btnClearSub');
     setT('.circle-btn.drop .c-title', 'btnDrop'); setT('.circle-btn.drop .c-sub', 'btnDropSub');
     setT('.circle-btn.drive .c-title', 'btnDrive'); setT('.circle-btn.drive .c-sub', 'btnDriveSub');
-    this._btnServeMode = null;
+    this._btnPadStateKey = null;
     if (this.tutorial && this.tutorial.active) this.tutorial.renderBar();
 
     // Pause & End
@@ -1744,30 +2198,34 @@ class BadmintonGame {
   updateActionPadState(canHitNow, isHighLob) {
     const l = this.lang || getLang();
     const isServe = !!this.waitingPlayerServe && !this.umpireToss;
+    const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+    const isAir = !isServe && !!(localA && (localA.isJumping || localA.verticalY > 0.14));
     if (!this._padBtns) {
       this._padBtns = {
+        jump:  document.querySelector('.circle-btn.jump'),
         smash: document.querySelector('.circle-btn.smash'),
         clear: document.querySelector('.circle-btn.clear'),
         drop:  document.querySelector('.circle-btn.drop'),
         drive: document.querySelector('.circle-btn.drive')
       };
       this._pcBtns = {
-        clear:     document.querySelector('.pc-key.clear'),
-        drop:      document.querySelector('.pc-key.drop'),
-        smash:     document.querySelector('.pc-key.smash'),
-        jumpsmash: document.querySelector('.pc-key.jumpsmash'),
-        drive:     document.querySelector('.pc-key.drive'),
-        dive:      document.querySelector('.pc-key.dive')
+        jump:  document.querySelector('.pc-key.jump'),
+        clear: document.querySelector('.pc-key.clear'),
+        drop:  document.querySelector('.pc-key.drop'),
+        smash: document.querySelector('.pc-key.smash'),
+        drive: document.querySelector('.pc-key.drive'),
+        dive:  document.querySelector('.pc-key.dive')
       };
     }
-    if (this._btnServeMode !== isServe) {
-      this._btnServeMode = isServe;
+    const stateKey = `${l}_${isServe ? 'S' : (isAir ? 'A' : 'G')}`;
+    if (this._btnPadStateKey !== stateKey) {
+      this._btnPadStateKey = stateKey;
       const setLbl = (el, tk, sk) => {
         if (!el) return;
         const tEl = el.querySelector('.c-title');
         const sEl = el.querySelector('.c-sub');
         if (tEl) tEl.textContent = t(tk, l);
-        if (sEl) sEl.textContent = t(sk, l);
+        if (sEl && sk) sEl.textContent = t(sk, l);
         el.classList.toggle('serve-mode', isServe);
       };
       const setPc = (el, tk) => {
@@ -1777,46 +2235,59 @@ class BadmintonGame {
         el.classList.toggle('serve-mode', isServe);
       };
       if (isServe) {
+        setLbl(this._padBtns.jump,  'srvFlick', 'srvFlickSub');
         setLbl(this._padBtns.smash, 'srvFlick', 'srvFlickSub');
         setLbl(this._padBtns.clear, 'srvHigh', 'srvHighSub');
         setLbl(this._padBtns.drop,  'srvShort', 'srvShortSub');
         setLbl(this._padBtns.drive, 'srvDrive', 'srvDriveSub');
+        setPc(this._pcBtns.jump,  'srvFlick');
         setPc(this._pcBtns.clear, 'srvHigh');
-        setPc(this._pcBtns.drop, 'srvShort');
+        setPc(this._pcBtns.drop,  'srvShort');
         setPc(this._pcBtns.smash, 'srvFlick');
-        setPc(this._pcBtns.jumpsmash, 'srvFlick');
         setPc(this._pcBtns.drive, 'srvDrive');
-        setPc(this._pcBtns.dive, 'srvFlick');
+        setPc(this._pcBtns.dive,  'srvFlick');
+      } else if (isAir) {
+        // Dynamic mid-air labels: teaches 2-beat deception visually the instant you jump!
+        setLbl(this._padBtns.jump,  'airJump',  'btnJumpSub');
+        setLbl(this._padBtns.smash, 'airSmash', 'btnJumpSub');
+        setLbl(this._padBtns.clear, 'airClear', 'btnJumpSub');
+        setLbl(this._padBtns.drop,  'airDrop',  'btnJumpSub');
+        setLbl(this._padBtns.drive, 'airDrive', 'btnJumpSub');
+        setPc(this._pcBtns.jump,  'airJump');
+        setPc(this._pcBtns.clear, 'airClear');
+        setPc(this._pcBtns.drop,  'airDrop');
+        setPc(this._pcBtns.smash, 'airSmash');
+        setPc(this._pcBtns.drive, 'airDrive');
+        setPc(this._pcBtns.dive,  'pcDive');
       } else {
+        setLbl(this._padBtns.jump,  'btnJump',  'btnJumpSub');
         setLbl(this._padBtns.smash, 'btnSmash', 'btnSmashSub');
         setLbl(this._padBtns.clear, 'btnClear', 'btnClearSub');
-        setLbl(this._padBtns.drop,  'btnDrop', 'btnDropSub');
+        setLbl(this._padBtns.drop,  'btnDrop',  'btnDropSub');
         setLbl(this._padBtns.drive, 'btnDrive', 'btnDriveSub');
+        setPc(this._pcBtns.jump,  'pcJump');
         setPc(this._pcBtns.clear, 'btnClear');
-        setPc(this._pcBtns.drop, 'btnDrop');
+        setPc(this._pcBtns.drop,  'btnDrop');
         setPc(this._pcBtns.smash, 'btnSmash');
-        setPc(this._pcBtns.jumpsmash, 'pcJumpSmash');
         setPc(this._pcBtns.drive, 'btnDrive');
-        setPc(this._pcBtns.dive, 'pcDive');
+        setPc(this._pcBtns.dive,  'pcDive');
       }
     }
-    const { smash, clear, drop, drive } = this._padBtns;
+    const { jump, smash, clear, drop, drive } = this._padBtns;
     const ready = !isServe && canHitNow;
-    if (smash) {
-      smash.classList.toggle('hit-ready', ready && !isHighLob);
-      smash.classList.toggle('smash-hot', ready && isHighLob);
-    }
-    if (clear) clear.classList.toggle('hit-ready', ready);
-    if (drop)  drop.classList.toggle('hit-ready', ready);
-    if (drive) drive.classList.toggle('hit-ready', ready);
+    if (jump)  { jump.classList.toggle('smash-hot', ready && isHighLob && !isAir); jump.classList.toggle('air-ready', isAir); }
+    if (smash) { smash.classList.toggle('hit-ready', ready && !isHighLob && !isAir); smash.classList.toggle('smash-hot', ready && isHighLob && !isAir); smash.classList.toggle('air-ready', isAir); }
+    if (clear) { clear.classList.toggle('hit-ready', ready && !isAir); clear.classList.toggle('air-ready', isAir); }
+    if (drop)  { drop.classList.toggle('hit-ready', ready && !isAir); drop.classList.toggle('air-ready', isAir); }
+    if (drive) { drive.classList.toggle('hit-ready', ready && !isAir); drive.classList.toggle('air-ready', isAir); }
     if (this._pcBtns) {
-      const { clear: pc, drop: pd, smash: ps, jumpsmash: pjs, drive: pdr, dive: pdv } = this._pcBtns;
-      if (pc)  pc.classList.toggle('hit-ready', ready);
-      if (pd)  pd.classList.toggle('hit-ready', ready);
-      if (pdr) pdr.classList.toggle('hit-ready', ready);
-      if (pdv) pdv.classList.toggle('hit-ready', ready);
-      if (ps)  { ps.classList.toggle('hit-ready', ready && !isHighLob); ps.classList.toggle('smash-hot', ready && isHighLob); }
-      if (pjs) { pjs.classList.toggle('hit-ready', ready && !isHighLob); pjs.classList.toggle('smash-hot', ready && isHighLob); }
+      const { jump: pj, clear: pc, drop: pd, smash: ps, drive: pdr, dive: pdv } = this._pcBtns;
+      if (pj)  { pj.classList.toggle('smash-hot', ready && isHighLob && !isAir); pj.classList.toggle('air-ready', isAir); }
+      if (pc)  { pc.classList.toggle('hit-ready', ready && !isAir); pc.classList.toggle('air-ready', isAir); }
+      if (pd)  { pd.classList.toggle('hit-ready', ready && !isAir); pd.classList.toggle('air-ready', isAir); }
+      if (pdr) { pdr.classList.toggle('hit-ready', ready && !isAir); pdr.classList.toggle('air-ready', isAir); }
+      if (pdv) pdv.classList.toggle('hit-ready', ready && !isAir);
+      if (ps)  { ps.classList.toggle('hit-ready', ready && !isHighLob && !isAir); ps.classList.toggle('smash-hot', ready && isHighLob && !isAir); ps.classList.toggle('air-ready', isAir); }
     }
   }
 
@@ -2992,11 +3463,7 @@ class BadmintonGame {
     }
     rewindMs = THREE.MathUtils.clamp(rewindMs, 0, NET_MAX_REWIND_MS);
 
-    let shotType = cmd.baseBtn || 'Clear';
-    if (cmd.baseBtn === 'Smash') shotType = cmd.isDragUp ? 'JumpSmash' : 'Smash';
-    else if (cmd.baseBtn === 'Clear') shotType = cmd.isDragUp ? 'AttackClear' : 'Clear';
-    else if (cmd.baseBtn === 'Drop') shotType = cmd.isDragUp ? 'NetShot' : 'Drop';
-    else if (cmd.baseBtn === 'Drive') shotType = cmd.isDragUp ? 'DiveRescue' : 'Drive';
+    let shotType = this._resolveShotType(cmd.baseBtn || 'Clear', !!cmd.isDragUp, !!cmd.isAirborne);
 
     // Check rewound state first for lag compensation, then bounded reported pose, then bounded high-ping client contact, then live state
     let hitChk = null;
@@ -3476,11 +3943,8 @@ class BadmintonGame {
       const stick = this.getScreenStick();
       const flip = this.onlineSlot >= 2 ? -1 : 1;
       const myAct = this._getActorBySlot(this.onlineSlot);
-      let reqShot = baseBtn || 'Clear';
-      if (baseBtn === 'Smash') reqShot = isDragUp ? 'JumpSmash' : 'Smash';
-      else if (baseBtn === 'Clear') reqShot = isDragUp ? 'AttackClear' : 'Clear';
-      else if (baseBtn === 'Drop') reqShot = isDragUp ? 'NetShot' : 'Drop';
-      else if (baseBtn === 'Drive') reqShot = isDragUp ? 'DiveRescue' : 'Drive';
+      const isAirNet = !!(myAct && (myAct.isJumping || myAct.verticalY > 0.14));
+      let reqShot = this._resolveShotType(baseBtn || 'Clear', isDragUp, isAirNet);
 
       const shotId = this.social.nextShotId();
       const viewDelayMs = this._getGuestInterpDelayMs();
@@ -3538,7 +4002,7 @@ class BadmintonGame {
       const sentSeq = this.social.sendGuestInput(
         this.isAtLandingAimLock ? 0 : -stick.x * flip,
         this.isAtLandingAimLock ? 0 : stick.y * flip,
-        { shotId, baseBtn, isDragUp, aimX: effAimNet.x * flip, aimY: effAimNet.y, powerResult, rallyId, viewDelayMs, actorPos, actorRotY, shuttlePos },
+        { shotId, baseBtn, isDragUp, isAirborne: isAirNet, aimX: effAimNet.x * flip, aimY: effAimNet.y, powerResult, rallyId, viewDelayMs, actorPos, actorRotY, shuttlePos },
         null,
         posState
       );
@@ -3670,11 +4134,35 @@ class BadmintonGame {
     return true;
   }
 
-  _resolveShotType(baseBtn, isDragUp = false) {
-    if (baseBtn === 'Smash') return isDragUp ? 'JumpSmash' : 'Smash';
-    if (baseBtn === 'Clear') return isDragUp ? 'AttackClear' : 'Clear';
-    if (baseBtn === 'Drop') return isDragUp ? 'NetShot' : 'Drop';
-    if (baseBtn === 'Drive') return isDragUp ? 'DiveRescue' : 'Drive';
+  // UNIVERSAL MID-AIR JUMP (Allows jumping FIRST into an identical arched coil, then firing ANY stroke mid-air for 2-beat deception!)
+  triggerPlayerJump() {
+    if (this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive || this.umpireToss || this.waitingPlayerServe) return;
+    const act = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+    if (!act || act.isJumping || act.verticalY > 0.08) return;
+    if (act.stamina < 12) {
+      this.showTimingFeedback(this.lang === 'en' ? 'LOW STAMINA!' : 'THIẾU THỂ LỰC • KHÔNG THỂ NHẢY!', '#ff5c4d');
+      return;
+    }
+    act.stamina = Math.max(0, act.stamina - 12);
+    act.isJumping = true;
+    act.verticalVel = 3.95;
+    act.isAirborneCoiling = true;
+    act.airJumpStartTime = performance.now();
+    act.airStrokeFired = false;
+    const leftOff = (act.teamSide < 0 ? 1 : -1) * (this.shuttlePos.x - act.root.position.x);
+    const preBH = this.shuttleInFlight && leftOff > 0.22;
+    act.playStrokeAnim('JumpPrepCoil', true, 1.15, preBH ? 'backhand' : 'forehand');
+    this.sound.playSqueak(act.root.position.x, false);
+    this.vibrate(14);
+  }
+
+  _resolveShotType(baseBtn, isDragUp = false, isAirborne = false) {
+    const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+    const air = isAirborne || !!(localA && (localA.isJumping || localA.verticalY > 0.14));
+    if (baseBtn === 'Smash') return (isDragUp || air) ? 'JumpSmash' : 'Smash';
+    if (baseBtn === 'Clear') return air ? 'JumpClear' : (isDragUp ? 'AttackClear' : 'Clear');
+    if (baseBtn === 'Drop') return air ? 'JumpDrop' : (isDragUp ? 'NetShot' : 'Drop');
+    if (baseBtn === 'Drive') return isDragUp ? 'DiveRescue' : (air ? 'JumpDrive' : 'Drive');
     return baseBtn || 'Clear';
   }
 
@@ -3701,14 +4189,21 @@ class BadmintonGame {
     let depth;
     if (shotType === 'NetShot') {
       depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(0.68, 1.72, pNorm) + aimY * 0.32, 0.62, 2.05);
+    } else if (shotType === 'JumpDrop') {
+      // Deceptive high-contact fake-smash drop! Lands sharply just over net
+      depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(0.88, 2.15, pNorm) + aimY * 0.36, 0.80, 2.48);
     } else if (shotType === 'Drop') {
       depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(1.02, 2.65, pNorm) + aimY * 0.45, 0.92, 3.05);
     } else if (shotType === 'JumpSmash') {
       depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(2.35, 5.15, pNorm) + aimY * 0.65, 2.15, 5.85);
     } else if (shotType === 'Smash') {
       depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(2.75, 5.75, pNorm) + aimY * 0.65, 2.45, 6.25);
+    } else if (shotType === 'JumpDrive') {
+      depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(3.55, 6.45, pNorm) + aimY * 0.55, 3.15, 6.70);
     } else if (shotType === 'Drive') {
       depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(3.20, 6.35, pNorm) + aimY * 0.60, 2.90, 6.65);
+    } else if (shotType === 'JumpClear') {
+      depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(5.15, 6.95, pNorm) + aimY * 0.45, 4.85, 7.10);
     } else if (shotType === 'AttackClear') {
       depth = THREE.MathUtils.clamp(THREE.MathUtils.lerp(4.65, 6.95, pNorm) + aimY * 0.50, 4.35, 7.10);
     } else {
@@ -3753,12 +4248,22 @@ class BadmintonGame {
     const balancePenalty = Math.min(0.25, actor.vel.length() / 22);
     const sweetSpot = THREE.MathUtils.clamp(1.0 - Math.max(0, dist - 0.55) * 0.65 - balancePenalty, 0.2, 1.0);
 
+    const alreadyAirborne = !!(actor.isJumping || actor.verticalY > 0.14);
+    const airHoldMs = (alreadyAirborne && actor.isAirborneCoiling && actor.airJumpStartTime > 0)
+      ? (performance.now() - actor.airJumpStartTime) : 0;
+    const isTwoBeatDeception = alreadyAirborne && (reqShot === 'JumpDrop' || reqShot === 'JumpClear' || reqShot === 'JumpDrive') && airHoldMs >= 90;
+    if (alreadyAirborne) {
+      actor.airStrokeFired = true;
+      actor.isAirborneCoiling = false;
+    }
+
     let shot = reqShot;
     let animName = 'ForehandOverhead';
-    let fullBody = false;
+    let fullBody = true; // ALWAYS turn full-body hips & feet sideways (Forehand -84°) or 180° back-to-net (Taufik Backhand +146°)!
     let animSpeed = 1.48;
-    let impactDelay = 0.085; // Synchronized to peak racket contact frame of clip!
+    let impactDelay = 0.085;
     let stamCost = 3.2;
+    let startFromAirApex = false;
     let blockedJumpByStamina = false;
 
     if (shot === 'DiveRescue') {
@@ -3780,50 +4285,79 @@ class BadmintonGame {
         stamCost = 6.0;
         if (actor.isHuman) this.showTimingFeedback('CẠN THỂ LỰC • KHÔNG THỂ BAY CỨU!', '#ff5c4d');
       }
+    } else if (shot === 'JumpDrop') {
+      // UNIVERSAL MID-AIR JUMP DROP (2-Beat Fake-Smash Deception!)
+      animName = isBackhand ? 'JumpBackhand' : 'JumpDrop';
+      fullBody = true;
+      startFromAirApex = alreadyAirborne;
+      impactDelay = 0.085;
+      stamCost = alreadyAirborne ? 4.5 : 14.0;
+      if (!alreadyAirborne && actor.stamina >= 14) { actor.isJumping = true; actor.verticalVel = 3.85; }
+    } else if (shot === 'JumpClear') {
+      // UNIVERSAL MID-AIR JUMP PUNCH CLEAR (2-Beat Deception over net-rushers!)
+      animName = isBackhand ? 'JumpBackhand' : 'JumpClear';
+      fullBody = true;
+      startFromAirApex = alreadyAirborne;
+      impactDelay = 0.09;
+      stamCost = alreadyAirborne ? 5.5 : 15.0;
+      if (!alreadyAirborne && actor.stamina >= 15) { actor.isJumping = true; actor.verticalVel = 3.90; }
+    } else if (shot === 'JumpDrive') {
+      // UNIVERSAL MID-AIR JUMP DRIVE (High flat intercept!)
+      animName = isBackhand ? 'JumpBackhand' : 'JumpDrive';
+      fullBody = true;
+      startFromAirApex = alreadyAirborne;
+      impactDelay = 0.08;
+      stamCost = alreadyAirborne ? 5.0 : 14.0;
+      if (!alreadyAirborne && actor.stamina >= 14) { actor.isJumping = true; actor.verticalVel = 3.70; }
     } else if (shot === 'JumpSmash') {
-      if (sPos.y >= 1.55 && !isBackhand && actor.stamina >= 18) {
+      if (isBackhand && (sPos.y >= 1.38 || alreadyAirborne)) {
+        // TAUFIK HIDAYAT LEGENDARY JUMPING BACKHAND SMASH (152° back-to-net pivot mid-air!)
+        animName = 'JumpBackhand';
+        fullBody = true;
+        startFromAirApex = alreadyAirborne;
+        impactDelay = 0.09;
+        stamCost = alreadyAirborne ? 6.0 : 16.0;
+        if (!alreadyAirborne && actor.stamina >= 16) { actor.isJumping = true; actor.verticalVel = 3.95; }
+      } else if ((sPos.y >= 1.45 || alreadyAirborne) && (alreadyAirborne || actor.stamina >= 18)) {
         animName = 'JumpSmash';
         fullBody = true;
+        startFromAirApex = alreadyAirborne;
         impactDelay = 0.10;
-        stamCost = 18.0;
-        if (!actor.isJumping) { actor.isJumping = true; actor.verticalVel = 5.2; }
-      } else if (isBackhand && sPos.y >= 1.45) {
-        // Authentic Pro Backhand Smash (steep snap down with backhand pivot!)
-        shot = 'Smash';
-        animName = 'BackhandClear';
-        fullBody = actor.vel.length() < 2.2;
-        animSpeed = 1.72;
-        impactDelay = 0.085;
-        stamCost = 11.0;
+        stamCost = alreadyAirborne ? 6.5 : 18.0;
+        if (!alreadyAirborne) { actor.isJumping = true; actor.verticalVel = 4.05; }
       } else if (sPos.y >= 1.55 && !isBackhand && actor.stamina < 18) {
         blockedJumpByStamina = true;
         shot = 'Smash';
         animName = 'ForehandOverhead';
+        fullBody = true;
         impactDelay = 0.09;
         stamCost = 9.5;
       } else {
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        fullBody = actor.vel.length() < 4.4;
         impactDelay = 0.075;
         stamCost = 4.2;
       }
     } else if (shot === 'Smash') {
-      if (isBackhand && sPos.y >= 1.45) {
-        // Backhand Smash (Đập trái tay!)
+      if (isBackhand && sPos.y >= 1.42) {
+        // Authentic Taufik Back-to-Net Backhand Smash (Full 146° body pivot!)
         shot = 'Smash';
         animName = 'BackhandClear';
-        fullBody = actor.vel.length() < 2.2;
+        fullBody = true;
         animSpeed = 1.68;
         impactDelay = 0.085;
         stamCost = 10.5;
       } else if (isHigh) {
+        // Full-body sideways Forehand Overhead Smash (-84° coil -> +22° scissor uncoil!)
         animName = 'ForehandOverhead';
-        fullBody = actor.vel.length() < 1.6;
+        fullBody = true;
         impactDelay = 0.095;
         stamCost = 9.5;
       } else {
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
+        fullBody = actor.vel.length() < 4.4;
         impactDelay = 0.08;
         stamCost = 4.2;
       }
@@ -3831,48 +4365,50 @@ class BadmintonGame {
       if (isLow || (nearNet && !isHigh)) {
         shot = 'NetShot';
         animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
-        fullBody = actor.vel.length() < 3.4;
+        fullBody = true;
         impactDelay = 0.075;
         stamCost = 8.0;
         this.triggerLunge(actor, sPos, 1.0);
       } else if (isHigh) {
-        // Backhand Overhead Drop (Bỏ nhỏ trái tay từ cuối sân!) lands tight at 1.45-2.05m
+        // Full-body Forehand/Backhand Overhead Drop (disguised identical to Clear/Smash!)
         shot = 'Drop';
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
-        fullBody = isBackhand && actor.vel.length() < 2.2;
-        animSpeed = isBackhand ? 1.25 : 1.38;
+        fullBody = true;
+        animSpeed = isBackhand ? 1.28 : 1.38;
         impactDelay = 0.09;
       } else {
         shot = 'Drop';
         animName = isBackhand ? 'BackhandNetDrop' : 'ForehandNetDrop';
-        fullBody = actor.vel.length() < 2.4;
+        fullBody = true;
         impactDelay = 0.08;
       }
     } else if (shot === 'Clear' || shot === 'AttackClear' || shot === 'Lift') {
       if (isLow) {
         shot = 'Lift';
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
-        fullBody = actor.vel.length() < 3.4;
+        fullBody = true;
         impactDelay = 0.08;
         stamCost = 8.0;
         this.triggerLunge(actor, sPos, 0.98);
       } else if (isHigh || isBackhand) {
-        // Backhand Clear (Phông trái tay!) works smoothly from shoulder height up!
+        // Full-body Forehand Clear or Taufik 180° Back-to-Net Backhand Clear!
         animName = isBackhand ? 'BackhandClear' : 'ForehandOverhead';
-        fullBody = (isBackhand && actor.vel.length() < 2.4) || (!isBackhand && actor.vel.length() < 1.5);
+        fullBody = true;
         animSpeed = isBackhand ? 1.56 : 1.48;
         impactDelay = 0.09;
       } else {
         animName = 'ForehandDrive';
+        fullBody = actor.vel.length() < 4.4;
         impactDelay = 0.08;
       }
     } else {
       animName = isLow ? (isBackhand ? 'BackhandNetDrop' : 'UnderhandLift') : (isBackhand ? 'BackhandDrive' : 'ForehandDrive');
+      fullBody = isLow || actor.vel.length() < 4.4;
       impactDelay = 0.08;
     }
 
     if (actor.isHuman) {
-      this.lastStrokeDebug = { reqShot, shot, isBackhand, animName, leftOffset: +leftOffset.toFixed(3), y: +sPos.y.toFixed(3), ts: Date.now() };
+      this.lastStrokeDebug = { reqShot, shot, isBackhand, animName, fullBody, alreadyAirborne, isTwoBeatDeception, leftOffset: +leftOffset.toFixed(3), y: +sPos.y.toFixed(3), ts: Date.now() };
       if (this.mode === 'Tutorial' && this.tutorial) this.tutorial.onPlayerStroke(shot, isBackhand);
     }
 
@@ -3905,7 +4441,11 @@ class BadmintonGame {
     if (actor.isHuman && !this.isMenuDemo) {
       const l = this.lang || getLang();
       let actKey = 'actDrive';
-      if (shot === 'JumpSmash') actKey = 'actJumpSmash';
+      if (animName === 'JumpBackhand') actKey = 'actJumpBh';
+      else if (shot === 'JumpSmash') actKey = 'actJumpSmash';
+      else if (shot === 'JumpDrop') actKey = isTwoBeatDeception ? 'actJumpDropFake' : 'actJumpDrop';
+      else if (shot === 'JumpClear') actKey = 'actJumpClear';
+      else if (shot === 'JumpDrive') actKey = 'actJumpDrive';
       else if (shot === 'Smash') actKey = isBackhand ? 'actBhSmash' : 'actSmash';
       else if (shot === 'Drop') actKey = isBackhand ? 'actBhDrop' : 'actDrop';
       else if (shot === 'NetShot') actKey = isBackhand ? 'actBhNet' : 'actNet';
@@ -3913,9 +4453,10 @@ class BadmintonGame {
       else if (shot === 'AttackClear') actKey = isBackhand ? 'actBhClear' : 'actAtkClear';
       else if (shot === 'Lift') actKey = isBackhand ? 'actBhLift' : 'actLift';
       else if (shot === 'Drive') actKey = isBackhand ? 'actBhDrive' : 'actDrive';
-      const col = isBackhand ? '#4ee6ff'
+      const col = isTwoBeatDeception ? '#ffd65a'
+        : isBackhand ? '#4ee6ff'
         : (shot === 'JumpSmash' || shot === 'Smash') ? '#ff7a3d'
-        : (shot === 'Drop' || shot === 'NetShot') ? '#35f5c6' : '#ffd65a';
+        : (shot === 'Drop' || shot === 'JumpDrop' || shot === 'NetShot') ? '#35f5c6' : '#ffd65a';
       this.showTimingFeedback(t(actKey, l), col);
     }
 
@@ -3944,10 +4485,11 @@ class BadmintonGame {
     if (!this.isMenuDemo && this.mode !== 'Tutorial') {
       actor.triggerRecoveryDelay(sPos, shot, isBackhand);
     }
-    // Rotate athlete body (±35°) & Spine1 twist (±18°) toward target landing spot!
+    // Rotate athlete body (±24°) toward target landing spot (Blender clips supply full -84° FH & +146°/+152° Taufik BH turn!)
     actor.faceShotDirection(targetPos, isBackhand);
-    // 2-Phase Dynamic Swing Animator (Fast explosive wind-up -> Smooth Follow-Through!)
-    const dynDelay = actor.playStrokeAnim(animName, fullBody, animSpeed, isBackhand ? 'backhand' : 'forehand', shot);
+    // 2-Phase Dynamic Swing Animator (Fast explosive wind-up -> Smooth Follow-Through; skips crouch if already mid-air!)
+    const timingKey = (animName === 'JumpBackhand') ? 'JumpBackhand' : shot;
+    const dynDelay = actor.playStrokeAnim(animName, fullBody, animSpeed, isBackhand ? 'backhand' : 'forehand', timingKey, startFromAirApex);
     // Predictive Root-Motion Slide Assist into racket reach (scaled by Move Assist setting!)
     if (actor.isHuman && this.shuttleInFlight) {
       actor.startSwingAssist(this.shuttlePos, this.shuttleVel, this.effectiveVt, dynDelay, this.footworkAssist);
@@ -3956,8 +4498,9 @@ class BadmintonGame {
     this.sound.playRacketWhoosh(shot === 'JumpSmash' || shot === 'Smash' ? 1.25 : 0.92, this.isMenuDemo);
     actor.stamina = Math.max(0, actor.stamina - stamCost);
 
-    // Sweet-Spot Sideline Jump Smash rewards player with +0.12s AI reaction delay!
+    // Sweet-Spot Sideline Jump Smash OR Mid-Air 2-Beat Deception (Fake-Smash Drop / Jump Punch Clear) rewards player with AI freeze!
     this.lastPlayerWasSweetJumpSmash = (actor.isHuman && shot === 'JumpSmash' && (!powerResult || powerResult.zone === 'SWEET_SPOT') && Math.abs(targetPos.x) > 1.75);
+    this.lastPlayerWasDeception = (actor.isHuman && (isTwoBeatDeception || (alreadyAirborne && (shot === 'JumpDrop' || shot === 'JumpClear'))));
 
     // Mark shuttle already claimed so opponent/double-hit can't interfere during wind-up to exact racket contact!
     this.shuttleLastTeam = actor.teamSide;
@@ -3977,9 +4520,10 @@ class BadmintonGame {
   onRacketHitBall(imp) {
     if (!this.isRallyActive && !this.isMenuDemo) return;
     let contactPos = imp.overrideShuttlePos ? imp.overrideShuttlePos.clone() : this.shuttlePos.clone();
-    // Clamp biomechanical contact height per shot type (no hitting a knee-high ball on JumpSmash!)
-    if (imp.shot === 'JumpSmash') contactPos.y = THREE.MathUtils.clamp(contactPos.y, 2.42, 2.75);
-    else if (imp.shot === 'Smash' || imp.shot === 'Clear' || imp.shot === 'AttackClear') {
+    // Clamp biomechanical contact height per shot type (no hitting a knee-high ball on Jump strokes!)
+    if (imp.shot === 'JumpSmash' || imp.shot === 'JumpDrop' || imp.shot === 'JumpClear' || imp.shot === 'JumpDrive') {
+      contactPos.y = THREE.MathUtils.clamp(contactPos.y, 2.36, 2.75);
+    } else if (imp.shot === 'Smash' || imp.shot === 'Clear' || imp.shot === 'AttackClear') {
       if (contactPos.y >= 1.65) contactPos.y = THREE.MathUtils.clamp(contactPos.y, 1.98, 2.28);
     }
     contactPos = imp.actor.getRacketHeadWorldPos(contactPos);
@@ -4100,6 +4644,8 @@ class BadmintonGame {
         const aiStamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
         const fatigueDelay = aiStamRatio < 0.30 ? 0.06 : 0;
         const jsReward = (actor.teamSide > 0 && this.lastPlayerWasSweetJumpSmash) ? 0.09 : 0;
+        // 2-Beat Mid-Air Deception Freeze! Opponent braced for Smash & got fooled by Fake-Smash Jump Drop / Jump Punch Clear!
+        const deceptionFreeze = (!this.isMenuDemo && actor.teamSide > 0 && this.lastPlayerWasDeception) ? ([0.30, 0.24, 0.16, 0.09][this.difficulty]) : 0;
         const isSweetJumpSmash = (this.lastShotType === 'JumpSmash' && this.lastPlayerWasSweetJumpSmash);
         const aiZ = Math.abs(actor.root.position.z);
         const landZ = Math.abs(simInit.pos.z);
@@ -4108,7 +4654,7 @@ class BadmintonGame {
         const trapDelay = (!this.isMenuDemo && trappedFrontBack) ? ([0.24, 0.16, 0.09, 0.03][this.difficulty]) : 0;
         const easyFreeze = (!this.isMenuDemo && this.difficulty === 0 && actor.teamSide > 0 && isSweetJumpSmash && Math.random() < 0.22);
         actor.aiShotHitRadius = this.isMenuDemo ? 1.25 : (easyFreeze ? 0.62 : prof.aiHitRadius);
-        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (easyFreeze ? 0.32 : (prof.reaction + fatigueDelay + jsReward + trapDelay));
+        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (easyFreeze ? 0.32 : (prof.reaction + fatigueDelay + jsReward + trapDelay + deceptionFreeze));
         actor.playAnim('SplitStep', 0.06, 1.3);
       }
       if (actor.aiReactionTimer > 0) {
@@ -4675,6 +5221,7 @@ class BadmintonGame {
     document.getElementById('score-sets').textContent = `SET ${this.playerSets + this.oppSets + 1}`;
     document.getElementById('srv-player').classList.toggle('on', this.servingTeam < 0);
     document.getElementById('srv-opp').classList.toggle('on', this.servingTeam > 0);
+    this.updateJumbotronScore();
   }
 
   showBanner() {

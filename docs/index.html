@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=58" />
+  <link rel="stylesheet" href="style.css?v=59" />
   <script type="importmap">
     {
       "imports": {
@@ -427,11 +427,16 @@
       </div>
     </div>
 
-    <!-- Right Ergonomic Thumb-Arc Circular Action Pad (4 Authentic Badminton Strokes) -->
+    <!-- Right Ergonomic 5-Button Pro Thumb-Arc Pad (Dedicated UNIVERSAL JUMP + 4 Strokes, 0px Overlap!) -->
     <div class="circle-pad">
+      <div class="circle-btn jump" data-action="Jump">
+        <span class="c-glyph">⬆</span>
+        <span class="c-title">NHẢY</span>
+        <span class="c-sub">LỪA 2 NHỊP</span>
+      </div>
       <div class="circle-btn smash" data-shot="Smash" data-drag-label="↑ NHẢY ĐẬP!">
         <span class="c-glyph">▲</span>
-        <span class="c-title">ĐẬP CẦU</span>
+        <span class="c-title">ĐẬP</span>
         <span class="c-sub">KÉO ↑ NHẢY</span>
       </div>
       <div class="circle-btn clear" data-shot="Clear" data-drag-label="↑ PHÔNG NHANH">
@@ -446,18 +451,21 @@
       </div>
       <div class="circle-btn drive" data-shot="Drive" data-drag-label="↑ BAY CỨU CẦU">
         <span class="c-glyph">⚡</span>
-        <span class="c-title">TẠT CẦU</span>
+        <span class="c-title">TẠT</span>
         <span class="c-sub">KÉO ↑ CỨU</span>
       </div>
     </div>
 
-    <!-- PC Dedicated 1-Press Keycap Action Bar (No Drag-Up needed on PC! Also mouse-clickable!) -->
+    <!-- PC Dedicated 1-Press Keycap Action Bar (SPACE = Universal Jump for 2-Beat Deception on ALL strokes!) -->
     <div id="pc-action-bar" class="pc-action-bar">
       <div class="pc-move-hint">
         <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
         <span id="pc-move-lbl">DI CHUYỂN</span>
       </div>
       <div class="pc-key-group">
+        <button class="pc-key jump" data-pc-action="Jump" data-pc-code="Space">
+          <kbd>SPACE</kbd><span class="pk-title">NHẢY (2 NHỊP)</span>
+        </button>
         <button class="pc-key clear" data-pc-shot="Clear" data-pc-drag="0" data-pc-code="KeyJ">
           <kbd>J</kbd><span class="pk-title">PHÔNG</span>
         </button>
@@ -466,9 +474,6 @@
         </button>
         <button class="pc-key smash" data-pc-shot="Smash" data-pc-drag="0" data-pc-code="KeyL">
           <kbd>L</kbd><span class="pk-title">ĐẬP CẦU</span>
-        </button>
-        <button class="pc-key jumpsmash" data-pc-shot="Smash" data-pc-drag="1" data-pc-code="Space">
-          <kbd>SPACE</kbd><span class="pk-title">NHẢY ĐẬP</span>
         </button>
         <button class="pc-key drive" data-pc-shot="Drive" data-pc-drag="0" data-pc-code="KeyI">
           <kbd>I</kbd><span class="pk-title">TẠT CẦU</span>
@@ -569,6 +574,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=58"></script>
+  <script type="module" src="js/main.js?v=59"></script>
 </body>
 </html>

@@ -74,19 +74,19 @@ export const TUTORIAL_STEPS = [
   },
   {
     id: 'smash',
-    highlight: ['.circle-btn.smash'],
-    highlightPc: ['.pc-key.smash', '.pc-key.jumpsmash'],
+    highlight: ['.circle-btn.jump', '.circle-btn.smash', '.circle-btn.drop'],
+    highlightPc: ['.pc-key.jump', '.pc-key.smash', '.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 5/6 • ĐẬP CẦU & NHẢY ĐẬP',
-      mobile: 'Cầu bổng đang tới! Bấm ĐẬP CẦU (hoặc giữ + KÉO LÊN ↑ để NHẢY ĐẬP uy lực)!',
-      pc: 'Cầu bổng đang tới! Bấm L (Đập đứng) hoặc SPACE để NHẢY ĐẬP 1 phím siêu uy lực!',
-      tip: 'Trên PC có phím SPACE riêng cho Nhảy Đập và U riêng cho Bay Cứu — không cần kéo!'
+      title: 'BƯỚC 5/6 • NHẢY ĐA KỸ NĂNG & LỪA 2 NHỊP',
+      mobile: 'Bấm nút ⬆ NHẢY để bật lên không, rồi bấm ĐẬP (Nhảy đập) hoặc BỎ NHỎ (Lừa 2 nhịp)!',
+      pc: 'Bấm SPACE để NHẢY LÊN KHÔNG, rồi bấm L (Nhảy Đập) hoặc K (Lừa Bỏ Nhỏ 2 nhịp)!',
+      tip: 'Bạn có thể NHẢY đánh MỌI kỹ thuật (Đập, Bỏ nhỏ, Phông, Tạt, Trái tay) để đánh lừa đối thủ!'
     },
     en: {
-      title: 'STEP 5/6 • SMASH & JUMP SMASH',
-      mobile: 'High lob incoming! Tap SMASH — or hold & DRAG UP ↑ for a Jump Smash!',
-      pc: 'High lob incoming! Press L (Smash) or SPACE for a 1-press Jump Smash!',
-      tip: 'On PC, SPACE is dedicated to Jump Smash and U to Dive Save — zero dragging!'
+      title: 'STEP 5/6 • UNIVERSAL JUMP & 2-BEAT DECEPTION',
+      mobile: 'Tap ⬆ JUMP to leap mid-air, then tap SMASH (Jump Smash) or DROP (2-Beat Fake Drop)!',
+      pc: 'Press SPACE to JUMP mid-air, then press L (Jump Smash) or K (2-Beat Fake Drop)!',
+      tip: 'Every stroke (Smash, Drop, Clear, Drive, Backhand) can be executed mid-air to fool opponents!'
     }
   },
   {
@@ -332,12 +332,15 @@ export class TutorialManager {
         this.renderBar(en ? 'Try tapping the green DROP button!' : 'Hãy thử bấm nút BỎ NHỎ (xanh lá) nhé!');
       }
     } else if (step.id === 'smash') {
-      if (shotType === 'JumpSmash') {
-        this.markStepDone(en ? '✔🔥 Explosive JUMP SMASH!' : '✔🔥 Quá cháy! Cú NHẢY ĐẬP uy lực chuẩn BWF!');
+      if (shotType === 'JumpSmash' || shotType === 'JumpDrop' || shotType === 'JumpClear' || shotType === 'JumpDrive') {
+        const isFake = shotType === 'JumpDrop' || shotType === 'JumpClear';
+        this.markStepDone(en
+          ? (isFake ? '✔🔥 Masterful 2-Beat Mid-Air Deception!' : '✔🔥 Explosive Mid-Air JUMP SMASH!')
+          : (isFake ? '✔🔥 Quá đẳng cấp! Cú NHẢY LỪA 2 NHỊP chuẩn Taufik!' : '✔🔥 Quá cháy! Cú NHẢY ĐẬP trên không uy lực!'));
       } else if (shotType === 'Smash' || this.missCount >= 1) {
-        this.markStepDone(en ? '✔ Powerful Smash! (Remember: drag ↑ for Jump Smash!)' : '✔ Đập cầu cực mạnh! (Mẹo: giữ + kéo ↑ để Nhảy Đập nhé!)');
+        this.markStepDone(en ? '✔ Powerful Smash! (Remember: tap JUMP / SPACE first to jump-strike ANY shot!)' : '✔ Đập cầu mạnh! (Mẹo: bấm NHẢY / SPACE trước để nhảy đánh MỌI kỹ thuật nhé!)');
       } else {
-        this.renderBar(en ? 'Tap the red SMASH button while shuttle is high!' : 'Bấm nút ĐẬP CẦU (đỏ) khi cầu còn đang ở trên cao nhé!');
+        this.renderBar(en ? 'Tap JUMP / SPACE then tap SMASH or DROP mid-air!' : 'Bấm NHẢY / SPACE rồi bấm ĐẬP hoặc BỎ NHỎ ngay trên không nhé!');
       }
     } else if (step.id === 'backhand') {
       if (isBackhand) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ASSET_VERSION } from './constants.js?v=58';
+import { ASSET_VERSION } from './constants.js?v=59';
 
 // ============================================================================
 // HYBRID PURE BADMINTON AUDIO ENGINE
@@ -127,8 +127,8 @@ export class SoundBank {
     let baseFreq = 260, punchGain = 0.42, snapGain = 0.34, decay = 0.09, fltFreq = 2400;
     if (shot === 'JumpSmash') { baseFreq = 380 + powerRatio * 100; punchGain = 0.62; snapGain = 0.56; decay = 0.15; fltFreq = 4400; }
     else if (shot === 'Smash') { baseFreq = 330 + powerRatio * 85; punchGain = 0.56; snapGain = 0.48; decay = 0.12; fltFreq = 3600; }
-    else if (shot === 'Drive' || shot === 'AttackClear') { baseFreq = 290 + powerRatio * 60; punchGain = 0.45; snapGain = 0.36; decay = 0.075; fltFreq = 2800; }
-    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { baseFreq = 185 + powerRatio * 35; punchGain = 0.25; snapGain = 0.14; decay = 0.055; fltFreq = 1250; }
+    else if (shot === 'Drive' || shot === 'JumpDrive' || shot === 'AttackClear' || shot === 'JumpClear') { baseFreq = 295 + powerRatio * 65; punchGain = 0.46; snapGain = 0.38; decay = 0.08; fltFreq = 2900; }
+    else if (shot === 'Drop' || shot === 'JumpDrop' || shot === 'NetShot' || shot === 'ServeShort') { baseFreq = 185 + powerRatio * 35; punchGain = 0.25; snapGain = 0.14; decay = 0.055; fltFreq = 1250; }
     else if (shot === 'NetClip') { baseFreq = 140; punchGain = 0.22; snapGain = 0.26; decay = 0.04; fltFreq = 900; }
     const rnd = 0.96 + Math.random() * 0.08;
     baseFreq *= rnd;
@@ -169,10 +169,10 @@ export class SoundBank {
     const demoMul = isMenuDemo ? 0.30 : 1.0;
     const pitchBase = 0.96 + sweetSpot * 0.08 + (Math.random() - 0.5) * 0.05;
     let base = 'clear', vol = 0.82;
-    if (shot === 'JumpSmash') { base = 'jumpsmash'; vol = 0.96; }
+    if (shot === 'JumpSmash') { base = isBackhand ? 'backhand' : 'jumpsmash'; vol = 0.96; }
     else if (shot === 'Smash') { base = isBackhand ? 'backhand' : 'smash'; vol = 0.90; }
-    else if (shot === 'Drive' || shot === 'AttackClear') { base = isBackhand ? 'backhand' : 'drive'; vol = 0.84; }
-    else if (shot === 'Drop' || shot === 'NetShot' || shot === 'ServeShort') { base = 'drop'; vol = 0.62; }
+    else if (shot === 'Drive' || shot === 'JumpDrive' || shot === 'AttackClear' || shot === 'JumpClear') { base = isBackhand ? 'backhand' : 'drive'; vol = 0.85; }
+    else if (shot === 'Drop' || shot === 'JumpDrop' || shot === 'NetShot' || shot === 'ServeShort') { base = 'drop'; vol = 0.64; }
     else if (isBackhand) { base = 'backhand'; vol = 0.80; }
     const alt = base + '_2';
     let key = base;
