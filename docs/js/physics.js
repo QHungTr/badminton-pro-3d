@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, GRAVITY } from './constants.js?v=57';
+import { COURT, GRAVITY } from './constants.js?v=58';
 
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER
@@ -82,12 +82,13 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
   let peakY, minS, maxS, elevSeed;
   switch (shotType) {
     case 'Drop':
-      peakY = Math.max(startPos.y + 0.06, 1.66);
-      elevSeed = startPos.y > 1.9 ? 2.5 : 14.0;
-      minS = 8; maxS = 34; break;
+      // Crisp downward sliced drop from backcourt (lands tight at net in ~0.72–0.84s -> punishes players stuck deep!)
+      peakY = Math.max(startPos.y + 0.04, 1.62);
+      elevSeed = startPos.y > 1.9 ? -1.5 : 11.5;
+      minS = 10; maxS = 40; break;
     case 'NetShot':
-      peakY = Math.max(startPos.y + 0.05, 1.66);
-      elevSeed = 40; minS = 5.5; maxS = 24; break;
+      peakY = Math.max(startPos.y + 0.05, 1.64);
+      elevSeed = 36; minS = 5.5; maxS = 24; break;
     case 'ServeShort':
       peakY = 1.64; elevSeed = 22; minS = 9; maxS = 26; break;
     case 'Drive':
@@ -95,16 +96,17 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
       elevSeed = startPos.y > 1.65 ? 2.0 : 8.0;
       minS = 28; maxS = 75 * powerMult; break;
     case 'AttackClear':
-      peakY = 3.35;
-      elevSeed = 26; minS = 24; maxS = 72 * powerMult; break;
+      // Crisp punching clear over a net-hugger (~1.25s from net to deep baseline, arcs high enough past net overhead!)
+      peakY = 3.25;
+      elevSeed = 28; minS = 26; maxS = 78 * powerMult; break;
     case 'ServeFlick':
-      peakY = 3.85; elevSeed = 34; minS = 20; maxS = 54; break;
+      peakY = 3.55; elevSeed = 28; minS = 22; maxS = 58; break;
     case 'Lift':
-      peakY = 4.45; elevSeed = 44; minS = 18; maxS = 65; break;
+      peakY = 4.35; elevSeed = 40; minS = 18; maxS = 68; break;
     case 'ServeHigh':
       peakY = 5.65; elevSeed = 46; minS = 22; maxS = 68; break;
     default:
-      peakY = 5.60; elevSeed = 36; minS = 20; maxS = 75 * powerMult; break;
+      peakY = 5.40; elevSeed = 34; minS = 20; maxS = 76 * powerMult; break;
   }
 
   let elevDeg = elevSeed;

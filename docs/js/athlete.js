@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=57';
-import { stepShuttle } from './physics.js?v=57';
-import { createSoftBlobShadow } from './vfx.js?v=57';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=58';
+import { stepShuttle } from './physics.js?v=58';
+import { createSoftBlobShadow } from './vfx.js?v=58';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -358,6 +358,7 @@ export class AthleteActor {
     this.isSwinging = false;
     this.swingCooldown = 0;
     this.swingTimer = 0;
+    this.recoveryLockTimer = 0;
     this.lungeVel = new THREE.Vector3();
     this.lungeTimer = 0;
     this.aiReactionTimer = 0;
@@ -659,6 +660,22 @@ export class AthleteActor {
     this.targetSpineTwistY = 0;
   }
 
+  // Authentic footwork recovery plant after hitting deep baseline clears, net lunges, backhands, or jump smashes.
+  // Higher moveSpeed (from RPG Speed stat & pro shoes!) significantly shortens recovery time!
+  triggerRecoveryDelay(sPos, shotType, isBackhand = false) {
+    const absZ = Math.abs(sPos.z);
+    let baseDelay = 0.08;
+    if (shotType === 'DiveRescue') baseDelay = 0.36;
+    else if (shotType === 'NetShot' || shotType === 'Lift') baseDelay = 0.24;
+    else if (shotType === 'JumpSmash') baseDelay = 0.28;
+    else if (absZ >= 4.75) baseDelay = 0.24; // deep baseline recovery plant!
+    else if (absZ <= 2.15) baseDelay = 0.18; // tight net lunge recovery!
+    if (isBackhand) baseDelay += 0.06;
+    // Scale down recovery time smoothly as Speed stat / pro shoes grow (4.0 m/s -> 1.0x, 7.2+ m/s -> 0.52x!)
+    const spdFactor = THREE.MathUtils.clamp((this.attrs.moveSpeed - 4.0) / 3.2, 0, 1);
+    this.recoveryLockTimer = Math.max(this.recoveryLockTimer || 0, baseDelay * THREE.MathUtils.lerp(1.0, 0.52, spdFactor));
+  }
+
   startSwingAssist(shuttlePos, shuttleVel, vt, impactDelay, assistLevel = 0.0) {
     const p = { x: shuttlePos.x, y: shuttlePos.y, z: shuttlePos.z };
     const v = { x: shuttleVel.x, y: shuttleVel.y, z: shuttleVel.z };
@@ -670,7 +687,8 @@ export class AthleteActor {
       if (p.y < 0.05) { p.y = 0.05; break; }
       t += step;
     }
-    const maxAssist = THREE.MathUtils.lerp(0.55, 1.65, assistLevel);
+    // Realistic subtle contact snap only (no 1.65m teleport across the court!)
+    const maxAssist = THREE.MathUtils.lerp(0.16, 0.42, assistLevel);
     const reachR = 0.72;
     const cx = this.root.position.x, cz = this.root.position.z;
     const dx = p.x - cx, dz = p.z - cz;
@@ -809,6 +827,7 @@ export class AthleteActor {
     this.fullBodyTimer = 0;
     this.ikTimer = 0;
     this.swingCooldown = 0;
+    this.recoveryLockTimer = 0;
     this.lungeTimer = 0;
     this.setGrip('ready');
     if (this.racketHolder) this.racketHolder.quaternion.copy(this.gripQuats.ready);
@@ -842,12 +861,14 @@ export class AthleteActor {
     const lz = dx * sinY + dz * cosY;
     const ly = shuttleWorldPos.y - actorPos.y;
     const localOffset = new THREE.Vector3(lx, ly, lz);
-    const maxSideX = 1.28 * reachScale;
-    const maxFrontZ = 1.15 * reachScale;
-    // Generous close-body / hip-depth reach so body-shots are ALWAYS hittable!
-    const maxBackZ = -0.58 * reachScale;
+    const maxSideX = 1.08 * reachScale;
+    const maxFrontZ = 0.98 * reachScale;
+    // Realistic close-body / hip-depth reach (still hittable near torso, no free 2.5m teleport!)
+    const maxBackZ = -0.46 * reachScale;
     const withinXZ = Math.abs(lx) <= maxSideX && lz <= maxFrontZ && lz >= maxBackZ;
-    if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > 3.25) {
+    // Standing overhead reach ≈ 2.65m; airborne Jump Smash reach ≈ 3.25m (prevents intercepting high lobs overhead at the net!)
+    const maxHitY = this.isJumping ? 3.25 : 2.62;
+    if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > maxHitY) {
       return { canHit: false, resolvedShot: requestedShot, localOffset };
     }
     let finalShot = requestedShot;
@@ -883,8 +904,14 @@ export class AthleteActor {
     const stamRatio = this.stamina / Math.max(1, this.attrs.maxStamina);
     const stamFactor = stamRatio < 0.28 ? THREE.MathUtils.lerp(0.68, 1.0, stamRatio / 0.28) : 1.0;
     const isStrafing = Math.abs(mx) > Math.abs(mz) * 1.15;
-    const strafeFactor = isStrafing ? 0.85 : 1.0;
-    const maxSpd = this.attrs.moveSpeed * stamFactor * strafeFactor;
+    const strafeFactor = isStrafing ? 0.86 : 1.0;
+    // Realistic plant/recovery brake right after hitting from deep baseline, net lunge, or backhand!
+    let recMulSpd = 1.0;
+    if (this.recoveryLockTimer > 0) {
+      this.recoveryLockTimer = Math.max(0, this.recoveryLockTimer - dt);
+      recMulSpd = 0.28;
+    }
+    const maxSpd = this.attrs.moveSpeed * stamFactor * strafeFactor * recMulSpd;
 
     let targetVx = mx * maxSpd;
     let targetVz = mz * maxSpd;
@@ -896,9 +923,14 @@ export class AthleteActor {
 
     const inputLenSq = mx * mx + mz * mz;
     const isPlayerControlled = this.isHuman || this.isRemoteHuman;
+    const curSpdSq = this.vel.x * this.vel.x + this.vel.z * this.vel.z;
+    const reversing = inputLenSq > 0.05 && curSpdSq > 1.2 && ((mx * this.vel.x + mz * this.vel.z) < -0.25);
+    // Authentic braking inertia when reversing suddenly (e.g. pushed deep back -> sudden tight drop!)
+    const spdStatNorm = THREE.MathUtils.clamp((this.attrs.moveSpeed - 4.0) / 3.2, 0, 1);
+    const revAccel = THREE.MathUtils.lerp(5.2, 9.8, spdStatNorm);
     const accel = inputLenSq > 0.01
-      ? (isPlayerControlled ? 8.8 : this.gripFactor)
-      : (isPlayerControlled ? 13.2 : Math.max(5.5, this.gripFactor * 1.35));
+      ? (reversing ? revAccel : (isPlayerControlled ? 8.2 : this.gripFactor))
+      : (isPlayerControlled ? 11.5 : Math.max(5.0, this.gripFactor * 1.25));
     const blend = Math.min(1, accel * dt);
     this.vel.x = THREE.MathUtils.lerp(this.vel.x, targetVx, blend);
     this.vel.z = THREE.MathUtils.lerp(this.vel.z, targetVz, blend);

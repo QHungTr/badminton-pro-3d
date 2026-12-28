@@ -12,17 +12,17 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=57';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=57';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=57';
-import { SoundBank } from './audio.js?v=57';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=57';
-import { AthleteActor } from './athlete.js?v=57';
-import { SocialMultiManager } from './multiplayer.js?v=57';
-import { getLang, setLang, t } from './i18n.js?v=57';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=57';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=57';
-import { TutorialManager } from './tutorial.js?v=57';
+} from './constants.js?v=58';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=58';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=58';
+import { SoundBank } from './audio.js?v=58';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=58';
+import { AthleteActor } from './athlete.js?v=58';
+import { SocialMultiManager } from './multiplayer.js?v=58';
+import { getLang, setLang, t } from './i18n.js?v=58';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=58';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=58';
+import { TutorialManager } from './tutorial.js?v=58';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -91,7 +91,9 @@ const Save = {
     const ntN = (this.getStat('net') - 1) / 98;
     const stN = (this.getStat('stamina') - 1) / 98;
     return {
-      moveSpeed: 4.45 + spN * 1.95 + (st.speedBonus || 0) + (rt.speedBonus || 0),
+      // Realistic Speed curve: Starter Lv1/basic shoes = 4.05 m/s (gets caught out of position by Clear->Drop or Drop->Clear!),
+      // high Speed stat + pro/mythic shoes = ~7.4–8.1 m/s (explosive BWF court coverage!)
+      moveSpeed: 4.05 + spN * 2.15 + (st.speedBonus || 0) + (rt.speedBonus || 0),
       smashPower: 0.98 + smN * 0.44 + (rt.powerBonus || 0),
       netPrecision: 0.98 + ntN * 0.52 + (rt.precBonus || 0),
       staminaRecovery: 1.0 + (st.stamRecBonus || 0) + stN * 0.35 + (rt.stamRecBonus || 0),
@@ -720,31 +722,78 @@ class BadmintonGame {
 
   buildLedBannerTexture(theme) {
     const c = document.createElement('canvas');
-    c.width = 1024; c.height = 128;
+    c.width = 2048; c.height = 256;
     const ctx = c.getContext('2d');
     ctx.fillStyle = theme.ledBg;
-    ctx.fillRect(0, 0, 1024, 128);
+    ctx.fillRect(0, 0, 2048, 256);
     ctx.fillStyle = theme.ledAccent;
-    ctx.fillRect(0, 0, 1024, 10);
-    ctx.fillRect(0, 118, 1024, 10);
+    ctx.fillRect(0, 0, 2048, 18);
+    ctx.fillRect(0, 238, 2048, 18);
     ctx.fillStyle = theme.ledText;
-    ctx.font = '900 40px "Segoe UI", system-ui, sans-serif';
+    ctx.font = '900 78px "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(theme.banner, 512, 66);
+    ctx.fillText(theme.banner, 1024, 130);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
     tex.needsUpdate = true;
     return tex;
+  }
+
+  ensureArenaBackdrop() {
+    if (this.arenaBackdropMesh) return;
+    // Grand curved real-photo stadium panorama behind the stands (fog:false, toneMapped:false -> razor sharp!)
+    const geo = new THREE.CylinderGeometry(28.0, 28.0, 17.5, 64, 1, true, -Math.PI * 0.60, Math.PI * 1.20);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xd8dce6,
+      side: THREE.BackSide,
+      fog: false,
+      toneMapped: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, 8.6, -2.5);
+    mesh.name = 'ArenaRealPhotoBackdrop';
+    this.scene.add(mesh);
+    this.arenaBackdropMesh = mesh;
+    this._arenaTexLoader = new THREE.TextureLoader();
+    this._arenaBgTextures = {};
   }
 
   applyArenaTheme(idx) {
     this.arenaThemeIdx = ((idx % ARENA_THEMES.length) + ARENA_THEMES.length) % ARENA_THEMES.length;
     const theme = ARENA_THEMES[this.arenaThemeIdx];
     this.scene.background = new THREE.Color(theme.bgHex);
-    this.scene.fog = new THREE.FogExp2(theme.bgHex, 0.015);
+    // Virtually zero fog haze -> razor-sharp court, spectators, LEDs, and real stadium photo backdrop!
+    this.scene.fog = new THREE.FogExp2(theme.bgHex, 0.0018);
     if (this.keyLight) this.keyLight.intensity = theme.keyInt;
+
+    this.ensureArenaBackdrop();
+    const tid = theme.id;
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
+    if (this._arenaBgTextures[tid]) {
+      this.arenaBackdropMesh.material.map = this._arenaBgTextures[tid];
+      this.arenaBackdropMesh.material.needsUpdate = true;
+    } else {
+      const url = `assets/arenas/${tid}.jpg?${ASSET_VERSION}`;
+      this._arenaTexLoader.load(url, tex => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        // Mirror horizontally so the BackSide cylinder displays photo naturally left-to-right!
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.repeat.x = -1;
+        tex.offset.x = 1;
+        tex.needsUpdate = true;
+        this._arenaBgTextures[tid] = tex;
+        if (ARENA_THEMES[this.arenaThemeIdx].id === tid && this.arenaBackdropMesh) {
+          this.arenaBackdropMesh.material.map = tex;
+          this.arenaBackdropMesh.material.needsUpdate = true;
+        }
+      });
+    }
 
     const ledTex = this.buildLedBannerTexture(theme);
     if (this.arenaScene) {
@@ -752,6 +801,11 @@ class BadmintonGame {
         if (!o.isMesh || !o.material) return;
         const m = o.material;
         const name = (m.name || o.name || '').toLowerCase();
+        // Hide the old flat blurry dark back wall so the real championship stadium photo shines behind the stands!
+        if (o.name === 'Cube.009' || o.name === 'Crowd_Back_Upper') {
+          o.visible = false;
+          return;
+        }
         if (name.includes('arenawall') || o.name === 'Arena_OuterFloor') {
           m.color = new THREE.Color(theme.wallHex);
           m.roughness = 0.96;
@@ -763,14 +817,14 @@ class BadmintonGame {
           if ('envMapIntensity' in m) m.envMapIntensity = 0.12;
         } else if (name.includes('courtsurface') || o.name === 'Court_Floor') {
           m.color = new THREE.Color(theme.courtTint);
-          m.roughness = 0.74;
+          m.roughness = 0.72;
           if ('envMapIntensity' in m) m.envMapIntensity = 0.22;
         } else if (name.includes('adboardled') || o.name.startsWith('AdBoard_')) {
           m.map = ledTex;
           m.color = new THREE.Color(0xffffff);
           m.emissiveMap = ledTex;
           m.emissive = new THREE.Color(0xffffff);
-          m.emissiveIntensity = 0.65;
+          m.emissiveIntensity = 0.78;
           m.needsUpdate = true;
         } else if (name.includes('rooftruss')) {
           m.color = new THREE.Color(0x0b101d);
@@ -3591,8 +3645,8 @@ class BadmintonGame {
     if (this.shuttlePos.z > (this.easyTouchMode || this.mode === 'Tutorial' ? 0.65 : 0.35)) return false;
 
     const isDiveRescue = (baseBtn === 'Drive' && isDragUp);
-    const mobileBoost = this.mode === 'Tutorial' ? 1.32 : (this.easyTouchMode ? 1.22 : 1.0);
-    const reachScale = (isDiveRescue ? 1.38 : (baseBtn === 'Smash' && isDragUp ? 1.18 : 1.06)) * mobileBoost;
+    const mobileBoost = this.mode === 'Tutorial' ? 1.24 : (this.easyTouchMode ? 1.10 : 1.0);
+    const reachScale = (isDiveRescue ? 1.24 : (baseBtn === 'Smash' && isDragUp ? 1.12 : 1.02)) * mobileBoost;
     let shotType = this._resolveShotType(baseBtn, isDragUp);
 
     const hitChk = this.human.checkPreciseHitbox(this.shuttlePos, shotType, reachScale);
@@ -3886,6 +3940,10 @@ class BadmintonGame {
     actor.swingTimer = 0.44;
     actor.ikTargetWorld.copy(sPos);
     actor.ikTimer = 0.20;
+    // Realistic recovery plant after deep clears, net lunges, backhands, or jump smashes!
+    if (!this.isMenuDemo && this.mode !== 'Tutorial') {
+      actor.triggerRecoveryDelay(sPos, shot, isBackhand);
+    }
     // Rotate athlete body (±35°) & Spine1 twist (±18°) toward target landing spot!
     actor.faceShotDirection(targetPos, isBackhand);
     // 2-Phase Dynamic Swing Animator (Fast explosive wind-up -> Smooth Follow-Through!)
@@ -4038,14 +4096,19 @@ class BadmintonGame {
             ? THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, 0.48, 7.35)
             : THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, -7.35, -0.48)
         );
-        // 2. Human-like AI Reaction + Fatigue + fair Easy-mode Smash freeze (ONLY 22% on sweet-spot Jump Smash!)
+        // 2. Human-like AI Reaction + Wrong-Foot / Front↔Back Deception Penalty + Fatigue!
         const aiStamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
-        const fatigueDelay = aiStamRatio < 0.30 ? 0.05 : 0;
+        const fatigueDelay = aiStamRatio < 0.30 ? 0.06 : 0;
         const jsReward = (actor.teamSide > 0 && this.lastPlayerWasSweetJumpSmash) ? 0.09 : 0;
         const isSweetJumpSmash = (this.lastShotType === 'JumpSmash' && this.lastPlayerWasSweetJumpSmash);
+        const aiZ = Math.abs(actor.root.position.z);
+        const landZ = Math.abs(simInit.pos.z);
+        // If AI is trapped deep (>=4.7m) and receives a tight drop (<=2.35m), OR hugging net (<=2.35m) and receives a deep clear (>=5.0m)!
+        const trappedFrontBack = (aiZ >= 4.70 && landZ <= 2.35) || (aiZ <= 2.35 && landZ >= 5.00);
+        const trapDelay = (!this.isMenuDemo && trappedFrontBack) ? ([0.24, 0.16, 0.09, 0.03][this.difficulty]) : 0;
         const easyFreeze = (!this.isMenuDemo && this.difficulty === 0 && actor.teamSide > 0 && isSweetJumpSmash && Math.random() < 0.22);
-        actor.aiShotHitRadius = this.isMenuDemo ? 1.35 : (easyFreeze ? 0.68 : prof.aiHitRadius);
-        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (easyFreeze ? 0.30 : (prof.reaction + fatigueDelay + jsReward));
+        actor.aiShotHitRadius = this.isMenuDemo ? 1.25 : (easyFreeze ? 0.62 : prof.aiHitRadius);
+        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (easyFreeze ? 0.32 : (prof.reaction + fatigueDelay + jsReward + trapDelay));
         actor.playAnim('SplitStep', 0.06, 1.3);
       }
       if (actor.aiReactionTimer > 0) {
@@ -4077,8 +4140,8 @@ class BadmintonGame {
 
       this.steerActor(actor, txSteer, tzSteer);
 
-      // Always allow reaching a falling shuttle within body radius (prevents Easy/Normal AI dropping freebies!)
-      const activeReach = Math.max(actor.aiShotHitRadius, (this.shuttlePos.y < 1.85 && this.shuttleVel.y < 1.5 && this.difficulty <= 1) ? 0.98 : 0);
+      // Realistic AI reach: respect difficulty aiHitRadius (do NOT inflate Easy/Normal to 0.98m when wrong-footed!)
+      const activeReach = actor.aiShotHitRadius;
       if (actor.canReachRadius(this.shuttlePos, activeReach) && ((actor.teamSide > 0 && this.shuttlePos.z > -0.15) || (actor.teamSide < 0 && this.shuttlePos.z < 0.15))) {
         this.isServeShotInFlight = false;
         const oppSide = -actor.teamSide;
@@ -4115,10 +4178,14 @@ class BadmintonGame {
       }
     } else {
       actor.aiReacted = false;
-      // Core Badminton Tactical Rule: Always return immediately to Center Base after every shot!
+      // Core Badminton Tactical Rule: Return smoothly to Center Base (depth scaled by AI recovery discipline!)
       const baseX = actor.partner ? (actor.isFrontDoubles ? -1.2 : 1.2) : 0;
       const baseZ = (actor.partner && actor.isFrontDoubles ? 2.1 : 3.55) * actor.teamSide;
-      this.steerActor(actor, baseX, baseZ);
+      if (Math.hypot(actor.root.position.x - baseX, actor.root.position.z - baseZ) > 0.25) {
+        this.steerActor(actor, baseX, baseZ);
+      } else {
+        actor.moveInput.set(0, 0, 0);
+      }
     }
   }
 

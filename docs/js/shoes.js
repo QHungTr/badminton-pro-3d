@@ -9,7 +9,7 @@
 //   MYTHIC  (18000..28000) : ultimate featherweight speed + infinite stamina
 // ============================================================================
 
-import { ASSET_VERSION } from './constants.js?v=57';
+import { ASSET_VERSION } from './constants.js?v=58';
 
 export const SHOE_TIER_ORDER = ['BASIC', 'TOUR', 'PRO', 'LIMITED', 'LEGEND', 'MYTHIC'];
 
