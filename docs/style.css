@@ -1816,7 +1816,7 @@ body.is-pc .bh-indicator {
 }
 #hud-screen:has(#tutorial-bar.active) .bwf-speed-box { display: none; }
 @media (max-height: 460px) {
-  .tutorial-bar { top: calc(52px + var(--sat)); width: min(390px, 60vw); padding: 6px 10px; }
+  .tutorial-bar { top: calc(70px + var(--sat)); width: min(390px, 60vw); padding: 6px 10px; }
   .tut-step-tip { display: none; }
 }
 

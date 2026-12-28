@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=67';
-import { stepShuttle } from './physics.js?v=67';
-import { createSoftBlobShadow } from './vfx.js?v=67';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=68';
+import { stepShuttle } from './physics.js?v=68';
+import { createSoftBlobShadow } from './vfx.js?v=68';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -206,6 +206,7 @@ export class AthleteActor {
     this._xAxis = new THREE.Vector3(1, 0, 0);
     this._qLegTmp = new THREE.Quaternion();
     this._procCoilW = 0;
+    this.isJumpSmashCoil = false;
     this.racketSocket = null;
     this.racketHolder = null;
     this.racketMesh = null;
@@ -371,6 +372,7 @@ export class AthleteActor {
     this.isHoldJump = false;
     this.holdHangTime = 0;
     this._procCoilW = 0;
+    this.isJumpSmashCoil = false;
     this.isAirborneCoiling = false;
     this.airJumpStartTime = 0;
     this.airStrokeFired = false;
@@ -1011,28 +1013,38 @@ export class AthleteActor {
     const localLeft = THREE.MathUtils.clamp((this.vel.x * fwdSign) / maxS, -1.2, 1.2);
     const moveMag = Math.min(1, Math.hypot(localFwd, localLeft));
 
-    // Smooth airborne coil factor (1.0 when coiled rising/hanging, relaxes to 0.42 after mid-air strike!)
-    const tgtCoil = this.isJumping ? (this.airStrokeFired ? 0.42 : 1.0) : 0.0;
+    // Smooth airborne coil factor:
+    //   • DRAMATIC double-knee tuck (78°–86°) ONLY for JUMP SMASH!
+    //   • All other jumps (normal jump / JumpClear / JumpDrop / JumpDrive / JumpBackhand) use a relaxed natural hop!
+    const isSmashAir = this.isJumping && (this.isJumpSmashCoil || this.currentActionName === 'JumpSmash');
+    const tgtCoil = isSmashAir ? (this.airStrokeFired ? 0.42 : 1.0) : 0.0;
     this._procCoilW = THREE.MathUtils.damp(this._procCoilW || 0, tgtCoil, 16, dt);
 
     if (this._procCoilW > 0.02) {
       const cw = this._procCoilW;
-      // Ensure BOTH knees flex sharply back in mid-air (never leave right leg straight 0°!)
-      // Mixamo local X < 0 = backward knee bend; force athletic double-knee tuck!
+      // Ensure BOTH knees flex sharply back ONLY during Jump Smash (natural double-knee tuck!)
       const ensureMinKneeBend = (kneeBone, minRad) => {
         const curBend = -2 * Math.atan2(kneeBone.quaternion.x, kneeBone.quaternion.w);
         const deficit = Math.max(0, minRad - curBend);
         if (deficit > 0.01) addLocalX(kneeBone, -deficit * cw);
       };
-      // Symmetric pro jump coil: left knee ~78° bent, right knee ~86° bent!
       ensureMinKneeBend(this.leftLegBone, deg(78));
       ensureMinKneeBend(this.rightLegBone, deg(86));
-      // Slight athletic thigh forward tuck so BOTH knees lift compactly under hips
       addLocalX(this.leftUpLegBone, -deg(22) * cw);
       addLocalX(this.rightUpLegBone, -deg(26) * cw);
-      // Graceful badminton toe-point in mid-air
       addLocalX(this.leftFootBone, deg(22) * cw);
       addLocalX(this.rightFootBone, deg(24) * cw);
+      return;
+    }
+
+    // Normal non-smash jump: relaxed athletic hop (soft ~34° knees, NO exaggerated tuck!)
+    if (this.isJumping) {
+      const ensureSoftKnee = (kneeBone, minRad) => {
+        const curBend = -2 * Math.atan2(kneeBone.quaternion.x, kneeBone.quaternion.w);
+        if (curBend < minRad) addLocalX(kneeBone, -(minRad - curBend) * 0.65);
+      };
+      ensureSoftKnee(this.leftLegBone, deg(32));
+      ensureSoftKnee(this.rightLegBone, deg(34));
       return;
     }
 
@@ -1133,6 +1145,7 @@ export class AthleteActor {
     this.isHoldJump = false;
     this.holdHangTime = 0;
     this._procCoilW = 0;
+    this.isJumpSmashCoil = false;
     this.isAirborneCoiling = false;
     this.airJumpStartTime = 0;
     this.airStrokeFired = false;
@@ -1285,6 +1298,7 @@ export class AthleteActor {
         this.isJumping = false;
         this.isHoldJump = false;
         this.holdHangTime = 0;
+        this.isJumpSmashCoil = false;
         this.isAirborneCoiling = false;
         this.airStrokeFired = false;
         if (this.activeOneShotBase && this.activeOneShotBase.getClip().name === 'JumpPrepCoil') {

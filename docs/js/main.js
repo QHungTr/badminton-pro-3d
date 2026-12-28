@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=67';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=67';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=67';
-import { SoundBank } from './audio.js?v=67';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=67';
-import { AthleteActor } from './athlete.js?v=67';
-import { SocialMultiManager } from './multiplayer.js?v=67';
-import { getLang, setLang, t } from './i18n.js?v=67';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=67';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=67';
+} from './constants.js?v=68';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=68';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=68';
+import { SoundBank } from './audio.js?v=68';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=68';
+import { AthleteActor } from './athlete.js?v=68';
+import { SocialMultiManager } from './multiplayer.js?v=68';
+import { getLang, setLang, t } from './i18n.js?v=68';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=68';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=68';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=67';
-import { TutorialManager } from './tutorial.js?v=67';
+} from './gacha.js?v=68';
+import { TutorialManager } from './tutorial.js?v=68';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1365,8 +1365,13 @@ class BadmintonGame {
     else this.footworkAssist = 0;
     localStorage.setItem('bp_assist_v4', this.footworkAssist);
     this.refreshSettingsUI();
-    const label = this.footworkAssist <= 0.05 ? 'TẮT (Tự điều khiển 100%)' : (this.footworkAssist > 0.80 ? 'MẠNH (chỉ hỗ trợ khi bấm di chuyển)' : 'VỪA (chỉ hỗ trợ khi bấm di chuyển)');
-    this.showToast(`Move Assist: ${label}`);
+    const en = this.lang === 'en';
+    const label = this.footworkAssist <= 0.05
+      ? (en ? 'OFF — 100% manual • Hides landing ring helper' : 'TẮT — Tự chạy 100% • Ẩn vòng đoán điểm rơi')
+      : (this.footworkAssist > 0.80
+        ? (en ? 'MAX — Landing ring + Timer ring + strong steer (60%)' : 'MẠNH — Vòng điểm rơi + vòng đếm giờ + hỗ trợ chạy 60%')
+        : (en ? 'ON — Landing ring + light steer (17%)' : 'VỪA — Hiện vòng điểm rơi + hỗ trợ nhẹ 17%'));
+    this.showToast(`Assist: ${label}`, 2800);
   }
 
   toggleControlMode() {
@@ -1831,13 +1836,16 @@ class BadmintonGame {
               this.touchChargeBtn = hShot;
               this.touchChargeDrag = true;
               this.lastPreviewShot = this._resolveShotType(hShot, false, true);
+              // ONLY tuck both knees aggressively when preparing/dragging into JUMP SMASH!
+              if (localA) localA.isJumpSmashCoil = (hShot === 'Smash');
               if (localA && this.isRallyActive) {
                 // Start filling power bar IMMEDIATELY when thumb enters airborne skill button!
                 this.powerGauge.startCharge(hShot, localA.stamina, this.easyTouchMode, true);
               }
             } else {
               if (dragHint) dragHint.style.display = 'none';
-              // Dragged back out of skill button -> cancel charge cleanly!
+              // Dragged back out of skill button -> cancel charge & relax jump legs back to normal hop!
+              if (localA) localA.isJumpSmashCoil = false;
               this.powerGauge.cancel();
               this.touchChargeBtn = null;
               this.touchChargeDrag = false;
@@ -1857,12 +1865,14 @@ class BadmintonGame {
           if (chosen) {
             // Release over ĐẬP / PHÔNG / BỎ NHỎ -> fire JUMP + SKILL using the LIVE drag-charged power!
             const shot = chosen.dataset.shot;
+            if (localA) localA.isJumpSmashCoil = (shot === 'Smash');
             if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump(false);
             this.vibrate(22);
             const liveP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100);
             this.onPlayerCircularShot(shot, false, liveP, true);
           } else {
             // Released without dragging onto a skill -> cancel charge & land smoothly with zero wasted shot!
+            if (localA) localA.isJumpSmashCoil = false;
             this.powerGauge.cancel();
           }
         };
@@ -4834,6 +4844,7 @@ class BadmintonGame {
     act.stamina = Math.max(0, act.stamina - 10);
     act.isJumping = true;
     act.isHoldJump = !!isHold;
+    act.isJumpSmashCoil = false; // Relaxed normal hop by default; ONLY Jump Smash tucks both knees!
     act.holdHangTime = 0;
     act.verticalVel = 4.25;
     act.isAirborneCoiling = true;
@@ -5016,6 +5027,7 @@ class BadmintonGame {
         stamCost = 5.0;
       } else if ((sPos.y >= 1.38 || alreadyAirborne) && (alreadyAirborne || actor.stamina >= 18)) {
         animName = 'JumpSmash';
+        actor.isJumpSmashCoil = true; // Dramatic double-knee tuck coil strictly for Jump Smash!
         fullBody = true;
         startFromAirApex = alreadyAirborne;
         impactDelay = 0.10;
@@ -6263,11 +6275,16 @@ class BadmintonGame {
           this.landingOuter.scale.setScalar(pulse);
         }
       }
-      this.landingGroup.visible = showLanding;
+      // Assist OFF hides helper predicted landing circle & timer ring (raw shuttle shadow still visible!).
+      // Assist ON shows landing circle (light 17% steer); Assist MAX adds pulsing timer ring (strong 60% steer)!
+      const assistActive = this.footworkAssist > 0.05;
+      const assistMax = this.footworkAssist > 0.80;
+      this.landingGroup.visible = showLanding && assistActive;
+      if (this.landingTimerRing) this.landingTimerRing.visible = showLanding && assistMax;
 
       // Landing-spot stand-still lock: once athlete arrives at shuttle landing zone, stop drifting & use WASD/Joystick to aim!
       let isAimLocked = false;
-      if (this.isRallyActive && !this.waitingPlayerServe && !this.waitingPartnerServe && showLanding && predSim && localAct) {
+      if (this.isRallyActive && !this.waitingPlayerServe && !this.waitingPartnerServe && showLanding && assistActive && predSim && localAct) {
         const hs = localAct.dominantHand === 'L' ? -1 : 1;
         const idealX = predSim.pos.x + 0.14 * localFlip * hs;
         const idealZ = localTeam < 0
@@ -6309,7 +6326,10 @@ class BadmintonGame {
         this.aimCursor.multiplyScalar(Math.max(0, 1 - 10 * dt));
       }
 
-      // Optional Move Assist nudges steering only while player is running to landing spot
+      // Optional Move Assist nudges steering only while player is running to landing spot:
+      //   • OFF (0%)  : 0% manual
+      //   • ON  (55%) : 17% gentle steering assist toward landing spot
+      //   • MAX (85%) : 60% strong steering assist toward landing spot (clearly feels different from ON!)
       if (!isAimLocked && this.footworkAssist > 0.05 && this.isRallyActive && !this.waitingPlayerServe && stick.lengthSq() > 0.02 && showLanding && predSim && localAct) {
         const hs = localAct.dominantHand === 'L' ? -1 : 1;
         const idealX = predSim.pos.x + 0.14 * localFlip * hs;
@@ -6319,12 +6339,13 @@ class BadmintonGame {
         const dx = (idealX - localAct.root.position.x) * localFlip;
         const dz = (idealZ - localAct.root.position.z) * localFlip;
         const d = Math.hypot(dx, dz);
-        if (d > 0.34) {
+        if (d > 0.30) {
           const ax = dx / d, az = dz / d;
           const dot = mx * ax + mz * az;
-          if (dot > 0.20) {
-            mx = THREE.MathUtils.lerp(mx, ax, 0.30 * this.footworkAssist);
-            mz = THREE.MathUtils.lerp(mz, az, 0.30 * this.footworkAssist);
+          if (dot > (this.footworkAssist > 0.80 ? -0.10 : 0.20)) {
+            const steerW = this.footworkAssist > 0.80 ? 0.60 : 0.17;
+            mx = THREE.MathUtils.lerp(mx, ax, steerW);
+            mz = THREE.MathUtils.lerp(mz, az, steerW);
           }
         }
       }
@@ -6338,8 +6359,19 @@ class BadmintonGame {
       }
 
       if (this.waitingPlayerServe && !this.umpireToss) {
-        // Allow subtle stance adjustment while preparing to serve (stepping on line triggers BWF Foot Fault on serve!)
-        mx *= 0.38; mz *= 0.38;
+        // Strictly keep player inside their legal BWF diagonal service box (cannot walk out or fault by wandering!)
+        mx *= 0.45; mz *= 0.45;
+        const srvDbl = this.mode === 'Doubles';
+        const srvRight = srvDbl && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
+        const srvMaxW = (srvDbl ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.16;
+        const sMinX = srvRight ? -srvMaxW : 0.16;
+        const sMaxX = srvRight ? -0.16 : srvMaxW;
+        const sMinZ = -((srvDbl ? COURT.DOUBLES_LONG_SRV_Z : COURT.HALF_L) - 0.18);
+        const sMaxZ = -(COURT.SHORT_SRV_Z + 0.14);
+        if (this.human.root.position.x <= sMinX && mx < 0) mx = 0;
+        if (this.human.root.position.x >= sMaxX && mx > 0) mx = 0;
+        if (this.human.root.position.z <= sMinZ && mz < 0) mz = 0;
+        if (this.human.root.position.z >= sMaxZ && mz > 0) mz = 0;
       } else if (this.waitingPartnerServe) {
         // BWF 2v2: while Partner prepares to serve, keep player subtly ready in backcourt (don't cross ahead of Partner!)
         mx *= 0.35; mz = Math.min(0, mz * 0.35);
@@ -6577,6 +6609,18 @@ class BadmintonGame {
       }
 
       if (this.waitingPlayerServe && !this.umpireToss) {
+        // Hard-clamp strictly inside legal BWF diagonal service box after physics step too!
+        const srvDbl = this.mode === 'Doubles';
+        const srvRight = srvDbl && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
+        const srvMaxW = (srvDbl ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.16;
+        const sMinX = srvRight ? -srvMaxW : 0.16;
+        const sMaxX = srvRight ? -0.16 : srvMaxW;
+        const sMinZ = -((srvDbl ? COURT.DOUBLES_LONG_SRV_Z : COURT.HALF_L) - 0.18);
+        const sMaxZ = -(COURT.SHORT_SRV_Z + 0.14);
+        const clX = THREE.MathUtils.clamp(this.human.root.position.x, sMinX, sMaxX);
+        const clZ = THREE.MathUtils.clamp(this.human.root.position.z, sMinZ, sMaxZ);
+        if (clX !== this.human.root.position.x) { this.human.root.position.x = clX; this.human.vel.x = 0; }
+        if (clZ !== this.human.root.position.z) { this.human.root.position.z = clZ; this.human.vel.z = 0; }
         // Pinch the shuttlecock by the feather rim with Left Thumb + Index fingertips (NOT stabbed into wrist!)
         this.human.isHoldingServeShuttle = true;
         if (this.human.currentUpperAction !== this.human.upperActions['ServeShort']) {

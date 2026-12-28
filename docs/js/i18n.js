@@ -100,7 +100,7 @@ export const I18N = {
     btnPlayTutorial: '🎓 MỞ HƯỚNG DẪN THỰC HÀNH (6 BƯỚC)',
     testSmash: '🔊 NGHE THỬ ĐẬP CẦU',
     testDrop: '🔊 NGHE THỬ BỎ NHỎ',
-    controlsHelp: '<b>Điều khiển tối giản 4 nút (Mobile & PC):</b><br/>• <b>Trên Điện thoại:</b> Chỉ còn <b>4 nút lớn</b>! <b>ĐẬP</b> (tự Đập trên cao / Tạt cầu tầm thấp), <b>PHÔNG</b> (Phông / Hất / Bay cứu sâu), <b>BỎ NHỎ</b> (Bỏ nhỏ / Lưới / Bay cứu lưới). <b>Kéo từ nút ⬆ NHẢY vào nút kỹ năng</b> để thực hiện <b>NHẢY + KỸ NĂNG</b> (Nhảy Đập, Nhảy Phông, hoặc <b>Chém / Xoa!</b>).<br/>• <b>Trên Máy tính (PC):</b> <b>WASD / Mũi tên</b> (Di chuyển), <b>J</b> (Phông / Cứu sâu), <b>K</b> (Bỏ nhỏ / Cứu lưới), <b>L</b> (Đập / Tạt). <b>Giữ hoặc bấm SPACE</b> trước rồi bấm J / K / L để tung đòn trên không!<br/>• <b>Trái tay tự động:</b> Cầu bay sang trái tự động xoay lưng đánh Trái tay (Backhand)!',
+    controlsHelp: '<b>Điều khiển 4 nút tối giản:</b><br/>• <b>Trên Điện thoại:</b> Kéo Joystick góc trái để chạy. <b>ĐẬP</b> (Đập/Tạt), <b>PHÔNG</b> (Phông/Hất/Cứu sâu), <b>BỎ NHỎ</b> (Bỏ nhỏ/Lưới/Cứu lưới). <b>Bấm GIỮ ⬆ NHẢY</b> để bật lên trước → <b>kéo vào nút kỹ thuật</b> để nạp thanh lực trực tiếp & thả tay để đánh (nhảy đập sẽ co gối!).<br/>• <b>Trên PC:</b> <b>WASD / Mũi tên</b>, <b>J</b> (Phông), <b>K</b> (Bỏ nhỏ), <b>L</b> (Đập). Giữ <b>SPACE</b> kèm J/K/L để đánh trên không!<br/>• <b>Assist:</b> <b>OFF</b> = 100% tự điều khiển (ẩn vòng điểm rơi); <b>ON</b> = hiện vòng điểm rơi + hỗ trợ nhẹ (17%); <b>MAX</b> = vòng đếm giờ + hỗ trợ chạy mạnh (60%).',
     // HUD
     you: 'BẠN', opp: 'ĐỐI THỦ',
     shuttleLbl: 'CẦU',
@@ -282,7 +282,7 @@ export const I18N = {
     btnPlayTutorial: '🎓 PLAY INTERACTIVE TUTORIAL (6 STEPS)',
     testSmash: '🔊 TEST SMASH SFX',
     testDrop: '🔊 TEST DROP SFX',
-    controlsHelp: '<b>Streamlined 4-Button Controls (Mobile & PC):</b><br/>• <b>Mobile:</b> Only <b>4 crisp buttons</b>! <b>SMASH</b> (auto Smash when high / Drive when low), <b>CLEAR</b> (Clear / Lift / Diving Save), <b>DROP</b> (Drop / Net / Diving Save). <b>Drag from ⬆ JUMP into any skill</b> for <b>JUMP + SKILL</b> (Jump Smash, Jump Clear, or <b>Sliced Jump Drop!</b>).<br/>• <b>PC:</b> <b>WASD / Arrows</b> (Move), <b>J</b> (Clear / Save), <b>K</b> (Drop / Save), <b>L</b> (Smash / Drive). <b>Hold or tap SPACE</b> with J / K / L for mid-air strokes!<br/>• <b>Auto Backhand:</b> Shuttles on your left side automatically pivot into Backhand!',
+    controlsHelp: '<b>Streamlined 4-Button Controls:</b><br/>• <b>Mobile:</b> Drag lower-left Joystick to run. <b>SMASH</b> (Smash/Drive), <b>CLEAR</b> (Clear/Lift/Dive), <b>DROP</b> (Drop/Net/Dive). <b>Press & HOLD ⬆ JUMP</b> to leap first → <b>drag onto a skill</b> to charge live power & release (Jump Smash tucks both knees!).<br/>• <b>PC:</b> <b>WASD / Arrows</b>, <b>J</b> (Clear), <b>K</b> (Drop), <b>L</b> (Smash). Hold <b>SPACE</b> + J/K/L for mid-air strokes!<br/>• <b>Assist:</b> <b>OFF</b> = 100% manual (hides landing ring); <b>ON</b> = landing ring + light steer (17%); <b>MAX</b> = landing ring + timer ring + strong steer (60%).',
     // HUD
     you: 'YOU', opp: 'OPP',
     shuttleLbl: 'SHUTTLE',
