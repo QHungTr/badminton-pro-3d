@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=68" />
+  <link rel="stylesheet" href="style.css?v=69" />
   <script type="importmap">
     {
       "imports": {
@@ -211,6 +211,14 @@
         </div>
       </div>
 
+      <!-- Dedicated Tick-Based Server Selector (optional low-ping Singapore/local WS server) -->
+      <div class="mp-server-bar">
+        <span class="mp-lbl" id="mp-server-lbl">SERVER (TICK-BASED):</span>
+        <input type="text" id="input-server-url" class="mp-input mp-srv-input" placeholder="Auto: P2P / Cloud • hoặc dán wss://server-singapore..." />
+        <button class="btn-mini cyan" id="btn-connect-srv">KẾT NỐI</button>
+        <button class="btn-mini dark" id="btn-reset-srv" title="Dùng mặc định Auto">AUTO</button>
+      </div>
+
       <!-- Add Friend Input Bar -->
       <div class="add-friend-bar">
         <input type="text" id="input-friend-code" class="mp-input" maxlength="10" placeholder="Nhập mã bạn bè (VD: BP-4821)..." />
@@ -224,7 +232,7 @@
       <div class="mp-split">
         <!-- Left: Friends List -->
         <div class="mp-col">
-          <div class="mp-col-title">DANH SÁCH BẠN BÈ</div>
+          <div class="mp-col-title" id="friends-list-title">DANH SÁCH BẠN BÈ</div>
           <div id="friends-list" class="mp-list scroll-list"></div>
         </div>
 
@@ -635,6 +643,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=68"></script>
+  <script type="module" src="js/main.js?v=69"></script>
 </body>
 </html>

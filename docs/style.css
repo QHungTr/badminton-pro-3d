@@ -1872,10 +1872,28 @@ body.is-pc .bh-indicator {
   font-size: 11px; font-weight: 800; box-shadow: 0 0 10px rgba(255, 59, 48, 0.7);
 }
 .mp-lobby-card {
-  width: min(840px, 94vw);
-  max-height: calc(100dvh - 28px);
+  width: min(860px, 95vw);
+  max-height: calc(100dvh - 20px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   touch-action: pan-y;
+}
+.mp-server-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: rgba(14, 28, 52, 0.72);
+  border: 1px solid rgba(78, 230, 255, 0.18);
+}
+.mp-srv-input {
+  padding: 6px 9px !important;
+  font-size: 11.5px !important;
+  min-width: 170px;
 }
 .net-pill {
   font-size: 11px; font-weight: 700; color: #c7e4ff;
@@ -1908,24 +1926,44 @@ body.is-pc .bh-indicator {
 .mp-input.short { max-width: 190px; }
 .mp-split {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  min-height: 0;
 }
 @media (max-width: 680px) { .mp-split { grid-template-columns: 1fr; } }
 .mp-col {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
   border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  min-height: 0; min-width: 0;
 }
 .mp-col-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.6px; color: #ffd65a; }
-.mp-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
-.scroll-list { max-height: 220px; overflow-y: auto; padding-right: 2px; touch-action: pan-y; }
-.empty-friends { font-size: 12.5px; color: #9ab3d1; padding: 14px 8px; text-align: center; }
+.mp-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 6px; }
+.scroll-list {
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-right: 4px;
+  touch-action: pan-y;
+}
+.scroll-list::-webkit-scrollbar { width: 5px; }
+.scroll-list::-webkit-scrollbar-thumb { background: rgba(78, 230, 255, 0.42); border-radius: 99px; }
+.scroll-list::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); border-radius: 99px; }
+@media (max-height: 460px) {
+  .scroll-list { max-height: 150px; }
+  .mp-server-bar { padding: 5px 8px; margin-bottom: 6px; }
+  .my-profile-bar { padding: 7px 10px; margin-bottom: 7px; }
+  .add-friend-bar { margin-bottom: 7px; }
+}
+.empty-friends { font-size: 12.5px; color: #9ab3d1; padding: 14px 8px; text-align: center; touch-action: pan-y; }
 .friend-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 10px; border-radius: 10px;
   background: rgba(11, 20, 38, 0.85); border: 1px solid rgba(255,255,255,0.12);
+  touch-action: pan-y; flex-shrink: 0;
 }
 .friend-row.req-row { border-color: rgba(255, 214, 90, 0.55); background: rgba(255, 214, 90, 0.10); }
 .friend-row.invite-row { border-color: rgba(53, 245, 198, 0.6); background: rgba(53, 245, 198, 0.12); }
-.fr-info { min-width: 0; }
+.fr-info { min-width: 0; touch-action: pan-y; }
 .fr-name { font-size: 13px; font-weight: 700; color: #f0f6ff; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fr-code { font-size: 11px; color: #4ee6ff; background: rgba(78, 230, 255, 0.12); padding: 1px 6px; border-radius: 6px; }
 .fr-id { font-size: 11px; color: #a4bdd9; margin-top: 2px; }
@@ -1947,12 +1985,17 @@ body.is-pc .bh-indicator {
 .room-slots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .slot-card {
   padding: 8px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.14);
-  background: rgba(10, 18, 34, 0.85); display: flex; flex-direction: column; gap: 3px;
+  background: rgba(10, 18, 34, 0.85); display: flex; flex-direction: column; gap: 4px;
 }
 .slot-card.me { border-color: #35f5c6; background: rgba(18, 86, 78, 0.42); }
 .slot-card.joined { border-color: #4ee6ff; background: rgba(14, 78, 112, 0.42); }
+.sl-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .sl-team { font-size: 10px; font-weight: 800; color: #9fc5e8; letter-spacing: 0.4px; }
+.sl-ping { font-size: 9.5px; font-weight: 800; color: #2ef59d; background: rgba(46,245,157,0.12); padding: 1px 5px; border-radius: 5px; }
 .sl-name { font-size: 12px; font-weight: 700; color: #fff; }
+.sl-id { font-size: 10px; color: #7fdcf0; font-weight: 700; }
+.sl-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.sl-actions .btn-mini { padding: 3px 7px; font-size: 10px; }
 
 .bh-indicator {
   position: fixed;

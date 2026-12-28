@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=68';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=68';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=68';
-import { SoundBank } from './audio.js?v=68';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=68';
-import { AthleteActor } from './athlete.js?v=68';
-import { SocialMultiManager } from './multiplayer.js?v=68';
-import { getLang, setLang, t } from './i18n.js?v=68';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=68';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=68';
+} from './constants.js?v=69';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=69';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=69';
+import { SoundBank } from './audio.js?v=69';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=69';
+import { AthleteActor } from './athlete.js?v=69';
+import { SocialMultiManager } from './multiplayer.js?v=69';
+import { getLang, setLang, t } from './i18n.js?v=69';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=69';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=69';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=68';
-import { TutorialManager } from './tutorial.js?v=68';
+} from './gacha.js?v=69';
+import { TutorialManager } from './tutorial.js?v=69';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1440,7 +1440,7 @@ class BadmintonGame {
 
     $('btn-singles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Singles'; $('diff-title').textContent = (this.lang === 'en') ? 'QUICK MATCH 1v1 • SELECT AI' : 'ĐẤU NHANH 1v1 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
     $('btn-doubles').onclick = () => { this.sound.play('click'); this.pendingMode = 'Doubles'; $('diff-title').textContent = (this.lang === 'en') ? 'DOUBLES 2v2 • SELECT AI' : 'ĐÁNH ĐÔI 2v2 • CHỌN TRÌNH ĐỘ'; showOnly('diff-screen'); };
-    $('btn-mp-lobby').onclick = () => { this.sound.play('click'); this.social.renderUI(); this.social.pingAllFriends(); showOnly('mp-lobby-screen'); };
+    $('btn-mp-lobby').onclick = () => { this.sound.play('click'); showOnly('mp-lobby-screen'); this.social.onOpenLobby(); };
     $('btn-knockout').onclick = () => { this.sound.play('click'); if (!this.koBracket) this.initKnockout(); this.renderKnockout(); showOnly('knockout-screen'); };
 
     // Friends / Add Friend / Multi 1v1 & Co-op 2v2 UI wiring
@@ -1479,17 +1479,30 @@ class BadmintonGame {
     };
     if ($('btn-leave-room')) $('btn-leave-room').onclick = () => { this.sound.play('click'); this.social.leaveRoom(); };
     if ($('btn-room-start')) $('btn-room-start').onclick = () => { this.sound.play('click'); this.social.startNetMatch(); };
-    // Delegated clicks for Friend Requests, Invites & Friend List actions
+    if ($('btn-connect-srv')) $('btn-connect-srv').onclick = () => {
+      this.sound.play('click');
+      const u = ($('input-server-url')?.value || '').trim();
+      this.social.setDedicatedServer(u);
+    };
+    if ($('btn-reset-srv')) $('btn-reset-srv').onclick = () => {
+      this.sound.play('click');
+      if ($('input-server-url')) $('input-server-url').value = '';
+      this.social.setDedicatedServer('');
+    };
+    // Delegated clicks for Friend Requests, Invites, Friend List & In-Room Kick/Add Friend actions
     if ($('mp-lobby-screen')) $('mp-lobby-screen').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      if (btn.dataset.acceptReq) { this.sound.play('click'); this.social.acceptFriendRequest(btn.dataset.acceptReq); }
+      if (btn.dataset.back === 'menu') { this.social.onCloseLobby(); }
+      else if (btn.dataset.acceptReq) { this.sound.play('click'); this.social.acceptFriendRequest(btn.dataset.acceptReq); }
       else if (btn.dataset.rejectReq) { this.sound.play('click'); this.social.rejectFriendRequest(btn.dataset.rejectReq); }
       else if (btn.dataset.invPvp) { this.sound.play('click'); this.social.inviteFriend(btn.dataset.invPvp, '1v1'); }
       else if (btn.dataset.invCoop) { this.sound.play('click'); this.social.inviteFriend(btn.dataset.invCoop, 'coop2v2'); }
       else if (btn.dataset.resendReq) { this.sound.play('click'); this.social.addFriend(btn.dataset.resendReq); }
       else if (btn.dataset.delFriend) { this.sound.play('click'); this.social.removeFriend(btn.dataset.delFriend); }
       else if (btn.dataset.joinInvite) { this.sound.play('click'); this.social.joinRoom(btn.dataset.joinInvite, btn.dataset.host || null); }
+      else if (btn.dataset.kickSlot) { this.sound.play('click'); this.social.kickPlayer(btn.dataset.kickSlot); }
+      else if (btn.dataset.roomAddFriend) { this.sound.play('click'); this.social.addFriend(btn.dataset.roomAddFriend, btn.dataset.friendName || ''); }
     });
     $('btn-career').onclick = () => { this.sound.play('click'); this.renderCareer(); showOnly('career-screen'); };
     $('btn-training').onclick = () => { this.sound.play('click'); showOnly('training-screen'); };
@@ -1836,8 +1849,8 @@ class BadmintonGame {
               this.touchChargeBtn = hShot;
               this.touchChargeDrag = true;
               this.lastPreviewShot = this._resolveShotType(hShot, false, true);
-              // ONLY tuck both knees aggressively when preparing/dragging into JUMP SMASH!
-              if (localA) localA.isJumpSmashCoil = (hShot === 'Smash');
+              // ONLY tuck both knees aggressively when Jump-Smashing RIGHT AT the shuttle landing spot!
+              if (localA) localA.isJumpSmashCoil = (hShot === 'Smash') && this.isAtJumpSmashSpot(localA);
               if (localA && this.isRallyActive) {
                 // Start filling power bar IMMEDIATELY when thumb enters airborne skill button!
                 this.powerGauge.startCharge(hShot, localA.stamina, this.easyTouchMode, true);
@@ -1865,7 +1878,7 @@ class BadmintonGame {
           if (chosen) {
             // Release over ĐẬP / PHÔNG / BỎ NHỎ -> fire JUMP + SKILL using the LIVE drag-charged power!
             const shot = chosen.dataset.shot;
-            if (localA) localA.isJumpSmashCoil = (shot === 'Smash');
+            if (localA) localA.isJumpSmashCoil = (shot === 'Smash') && this.isAtJumpSmashSpot(localA);
             if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump(false);
             this.vibrate(22);
             const liveP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100);
@@ -4033,6 +4046,7 @@ class BadmintonGame {
   }
 
   startOnlineMatch(room, mySlot, isHost) {
+    if (this.social && typeof this.social.onCloseLobby === 'function') this.social.onCloseLobby();
     const isDoubles = room.mode !== '1v1';
     this.startMatch(isDoubles ? 'Doubles' : 'Singles', this.defaultDifficulty, 0);
     this.isOnlineMatch = true;
@@ -4928,6 +4942,16 @@ class BadmintonGame {
     if (tb) { tb.textContent = label; tb.style.display = 'none'; }
   }
 
+  isAtJumpSmashSpot(actor) {
+    if (!actor || !this.isRallyActive || !this.shuttleInFlight) return false;
+    if (this.shuttleLastTeam === actor.teamSide) return false;
+    if (actor === this.human && this.isAtLandingAimLock) return true;
+    const lp = this._cachedLanding && this._cachedLanding.pos;
+    if (!lp) return false;
+    if (lp.z * actor.teamSide <= -0.25) return false;
+    return Math.hypot(actor.root.position.x - lp.x, actor.root.position.z - lp.z) <= 0.90;
+  }
+
   executeStroke(actor, reqShot, targetPos, powerResult = null, overrideShuttlePos = null, shotId = null) {
     if (actor.swingCooldown > 0) return;
     const sPos = overrideShuttlePos ? overrideShuttlePos.clone() : this.shuttlePos.clone();
@@ -5027,7 +5051,8 @@ class BadmintonGame {
         stamCost = 5.0;
       } else if ((sPos.y >= 1.38 || alreadyAirborne) && (alreadyAirborne || actor.stamina >= 18)) {
         animName = 'JumpSmash';
-        actor.isJumpSmashCoil = true; // Dramatic double-knee tuck coil strictly for Jump Smash!
+        // Dramatic double-knee tuck ONLY when jumping to smash RIGHT AT the shuttle landing spot!
+        actor.isJumpSmashCoil = this.isAtJumpSmashSpot(actor);
         fullBody = true;
         startFromAirApex = alreadyAirborne;
         impactDelay = 0.10;

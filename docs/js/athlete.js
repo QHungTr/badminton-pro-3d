@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=68';
-import { stepShuttle } from './physics.js?v=68';
-import { createSoftBlobShadow } from './vfx.js?v=68';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=69';
+import { stepShuttle } from './physics.js?v=69';
+import { createSoftBlobShadow } from './vfx.js?v=69';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -1014,9 +1014,9 @@ export class AthleteActor {
     const moveMag = Math.min(1, Math.hypot(localFwd, localLeft));
 
     // Smooth airborne coil factor:
-    //   • DRAMATIC double-knee tuck (78°–86°) ONLY for JUMP SMASH!
-    //   • All other jumps (normal jump / JumpClear / JumpDrop / JumpDrive / JumpBackhand) use a relaxed natural hop!
-    const isSmashAir = this.isJumping && (this.isJumpSmashCoil || this.currentActionName === 'JumpSmash');
+    //   • DRAMATIC double-knee tuck (78°–86°) ONLY for JUMP SMASH AT THE LANDING SPOT!
+    //   • All other jumps (normal jump / off-spot JumpSmash / JumpClear / JumpDrop / JumpDrive / JumpBackhand) use a relaxed natural hop!
+    const isSmashAir = this.isJumping && this.isJumpSmashCoil;
     const tgtCoil = isSmashAir ? (this.airStrokeFired ? 0.42 : 1.0) : 0.0;
     this._procCoilW = THREE.MathUtils.damp(this._procCoilW || 0, tgtCoil, 16, dt);
 

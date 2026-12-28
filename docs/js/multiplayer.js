@@ -12,25 +12,29 @@
 //   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=68';
+import { t, getLang } from './i18n.js?v=69';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
+const TOPIC_RTT = 'bp3d/v4/rtt/';
 const STATE_CHANNEL_LABEL = 'state';
 const EVENT_CHANNEL_LABEL = 'events';
 const LEGACY_STATE_CHANNEL_LABEL = 'bp3d_udp';
-const RTC_STATE_INTERVAL_MS = 28;
-const RTC_HIGH_PING_INTERVAL_MS = 40;
-const WSS_STATE_INTERVAL_MS = 50;
-const WSS_HIGH_PING_INTERVAL_MS = 66;
-const RTC_INPUT_INTERVAL_MS = 28;
-const WSS_INPUT_INTERVAL_MS = 50;
-const INPUT_KEEPALIVE_MS = 140;
+// Fixed Tick-Based Rates (Fusion-style): 30 Hz P2P/Dedicated, 16 Hz Cloud fallback
+const TICK_RATE_FAST_MS = 33;
+const RTC_HIGH_PING_INTERVAL_MS = 50;
+const WSS_STATE_INTERVAL_MS = 62;
+const WSS_HIGH_PING_INTERVAL_MS = 90;
+const RTC_INPUT_INTERVAL_MS = 33;
+const WSS_INPUT_INTERVAL_MS = 62;
+const INPUT_KEEPALIVE_MS = 160;
 const INPUT_CHANGE_EPS = 0.03;
 const PING_PROBE_INTERVAL_MS = 1000;
+const PRESENCE_HEARTBEAT_MS = 8000;
+const PRESENCE_TIMEOUT_MS = 22000;
 const RTC_MAX_STATE_BUFFER = 8192;
-const WSS_MAX_NONCRIT_BUFFER = 2048;
-const WSS_MAX_PUB_BUFFER = 4096;
+const WSS_MAX_NONCRIT_BUFFER = 6144;
+const WSS_MAX_PUB_BUFFER = 8192;
 const WSS_MAX_CRIT_BUFFER = 65536;
 const MAX_SEEN_SHOT_IDS = 128;
 const WSS_BROKERS = [
@@ -40,6 +44,8 @@ const WSS_BROKERS = [
 const RTC_ICE = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun3.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: 'stun:stun.relay.metered.ca:80' },
   {
@@ -53,7 +59,7 @@ const RTC_ICE = [
     credential: 'openrelayproject'
   }
 ];
-const RTC_CONFIG = { iceServers: RTC_ICE, iceCandidatePoolSize: 4 };
+const RTC_CONFIG = { iceServers: RTC_ICE, iceCandidatePoolSize: 6, iceTransportPolicy: 'all' };
 
 function genCode(prefix) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -113,6 +119,106 @@ function concatBytes(...arrs) {
   return out;
 }
 
+// ---- Optional Dedicated Regional Tick-Based WebSocket Server Client ----
+// Connects to a user-hosted Singapore/Tokyo/LAN server (e.g. server/tick_server.mjs) for 20-45ms fixed-tick ping.
+class DedicatedTickClient {
+  constructor(url, myId, onMessage, onStatus) {
+    this.url = url;
+    this.myId = myId;
+    this.onMessage = onMessage;
+    this.onStatus = onStatus;
+    this.ws = null;
+    this.connected = false;
+    this.destroyed = false;
+    this.rttMs = null;
+    this.roomCode = null;
+    this._pingTimer = null;
+    this._reconnTimer = null;
+    this._connect();
+  }
+
+  _connect() {
+    if (this.destroyed || !this.url || typeof WebSocket === 'undefined') return;
+    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
+    try {
+      const ws = new WebSocket(this.url);
+      this.ws = ws;
+      ws.onopen = () => {
+        this.connected = true;
+        this._rawSend({ op: 'HELLO', uid: this.myId });
+        if (this.roomCode) this._rawSend({ op: 'SUB', room: this.roomCode });
+        this.probeRtt();
+        if (this._pingTimer) clearInterval(this._pingTimer);
+        this._pingTimer = setInterval(() => this.probeRtt(), 2500);
+        this.onStatus(true);
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (!d) return;
+          if (d.op === 'PONG' && typeof d.t0 === 'number') {
+            const rtt = Math.max(1, performance.now() - d.t0);
+            if (rtt < 4000) {
+              this.rttMs = this.rttMs == null ? rtt : (this.rttMs * 0.65 + rtt * 0.35);
+              this.onStatus(true, true);
+            }
+            return;
+          }
+          if (d.op === 'MSG' && d.payload) {
+            this.onMessage(d.topic || '', d.payload);
+          }
+        } catch {}
+      };
+      ws.onclose = () => {
+        if (this._pingTimer) { clearInterval(this._pingTimer); this._pingTimer = null; }
+        const was = this.connected;
+        this.connected = false;
+        if (was) this.onStatus(false);
+        this._scheduleReconnect();
+      };
+      ws.onerror = () => {};
+    } catch {
+      this._scheduleReconnect();
+    }
+  }
+
+  _scheduleReconnect() {
+    if (this.destroyed || this._reconnTimer) return;
+    this._reconnTimer = setTimeout(() => {
+      this._reconnTimer = null;
+      this._connect();
+    }, 3000);
+  }
+
+  _rawSend(obj) {
+    if (!this.ws || this.ws.readyState !== 1) return false;
+    try { this.ws.send(JSON.stringify(obj)); return true; } catch { return false; }
+  }
+
+  probeRtt() {
+    if (this.connected) this._rawSend({ op: 'PING', t0: performance.now() });
+  }
+
+  setRoom(code) {
+    this.roomCode = code || null;
+    if (this.connected) this._rawSend({ op: code ? 'SUB' : 'UNSUB', room: code || '' });
+  }
+
+  publish(topic, payload, critical = false) {
+    if (!this.connected || !this.ws) return false;
+    if (!critical && this.ws.bufferedAmount > WSS_MAX_NONCRIT_BUFFER) return false;
+    return this._rawSend({ op: 'PUB', topic, payload });
+  }
+
+  destroy() {
+    this.destroyed = true;
+    if (this._pingTimer) clearInterval(this._pingTimer);
+    if (this._reconnTimer) clearTimeout(this._reconnTimer);
+    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
+    this.connected = false;
+  }
+}
+
 class CloudRelayClient {
   constructor(onMessage, onStatus) {
     this.onMessage = onMessage;
@@ -125,9 +231,12 @@ class CloudRelayClient {
     this.conns = WSS_BROKERS.map((url, idx) => ({
       idx,
       url,
+      cid: 'bp3d_' + idx + '_' + Math.random().toString(16).slice(2, 9) + '_' + (Date.now() % 9999),
       ws: null,
       connected: false,
+      rttMs: null,
       pingTimer: null,
+      rttTimer: null,
       reconnTimer: null
     }));
     this.conns.forEach(c => this._connectOne(c));
@@ -137,7 +246,48 @@ class CloudRelayClient {
     return this.conns.some(c => c.connected);
   }
 
+  getBestRtt() {
+    const pref = this.conns[this.preferredBrokerIdx];
+    if (pref && pref.connected && pref.rttMs != null) return Math.round(pref.rttMs);
+    let best = null;
+    this.conns.forEach(c => {
+      if (c.connected && c.rttMs != null && (best == null || c.rttMs < best)) best = c.rttMs;
+    });
+    return best != null ? Math.round(best) : null;
+  }
+
+  _electBestBroker() {
+    let bestIdx = -1;
+    let bestRtt = Infinity;
+    for (const c of this.conns) {
+      if (!c.connected) continue;
+      const score = c.rttMs != null ? c.rttMs : 9999;
+      if (score < bestRtt) {
+        bestRtt = score;
+        bestIdx = c.idx;
+      }
+    }
+    if (bestIdx >= 0) this.preferredBrokerIdx = bestIdx;
+  }
+
+  _probeBrokerRtt(conn) {
+    if (!conn || !conn.connected || !conn.ws || conn.ws.readyState !== 1) return;
+    this._sendPub(conn, TOPIC_RTT + conn.cid, JSON.stringify({ t0: performance.now() }), false);
+  }
+
+  ensureConnected() {
+    this.conns.forEach(c => {
+      if (!c.connected && (!c.ws || c.ws.readyState === 3)) {
+        if (c.reconnTimer) { clearTimeout(c.reconnTimer); c.reconnTimer = null; }
+        this._connectOne(c);
+      } else if (c.connected) {
+        this._probeBrokerRtt(c);
+      }
+    });
+  }
+
   get brokerIdx() {
+    this._electBestBroker();
     const pref = this.conns[this.preferredBrokerIdx];
     if (pref && pref.connected) return pref.idx;
     const any = this.conns.find(c => c.connected);
@@ -145,6 +295,7 @@ class CloudRelayClient {
   }
 
   _updateGlobalStatus() {
+    this._electBestBroker();
     this.onStatus(this.connected);
   }
 
@@ -166,9 +317,8 @@ class CloudRelayClient {
       }, 9000);
 
       ws.onopen = () => {
-        const cid = 'bp3d_' + conn.idx + '_' + Math.random().toString(16).slice(2, 9) + '_' + (Date.now() % 9999);
         const vh = new Uint8Array([0, 4, 77, 81, 84, 84, 4, 2, 0, 50]);
-        const pl = encodeStr(cid);
+        const pl = encodeStr(conn.cid);
         const rem = encodeRemLen(vh.length + pl.length);
         ws.send(concatBytes(new Uint8Array([0x10, ...rem]), vh, pl));
       };
@@ -193,6 +343,7 @@ class CloudRelayClient {
             settled = true;
             clearTimeout(connTimeout);
             conn.connected = true;
+            this._sendSub(conn, TOPIC_RTT + conn.cid);
             this.subs.forEach(tp => this._sendSub(conn, tp));
             if (this.outQueue.length > 0) {
               const pending = this.outQueue.splice(0, this.outQueue.length);
@@ -204,6 +355,9 @@ class CloudRelayClient {
                 try { conn.ws.send(new Uint8Array([0xc0, 0x00])); } catch {}
               }
             }, 25000);
+            if (conn.rttTimer) clearInterval(conn.rttTimer);
+            setTimeout(() => this._probeBrokerRtt(conn), 180);
+            conn.rttTimer = setInterval(() => this._probeBrokerRtt(conn), 6000);
             this._updateGlobalStatus();
           } else if (type === 3) {
             const qos = (hdr >> 1) & 0x03;
@@ -212,11 +366,22 @@ class CloudRelayClient {
             let pStart = pos + 2 + tLen;
             if (qos > 0) pStart += 2;
             const raw = _dec.decode(buf.subarray(pStart, end));
-            try {
-              const parsed = JSON.parse(raw);
-              if (parsed && parsed.fromId) this.preferredBrokerIdx = conn.idx;
-              this.onMessage(topic, parsed, conn.idx);
-            } catch {}
+            if (topic === TOPIC_RTT + conn.cid) {
+              try {
+                const probe = JSON.parse(raw);
+                const rtt = Math.max(1, performance.now() - (probe.t0 || 0));
+                if (rtt < 4000) {
+                  conn.rttMs = conn.rttMs == null ? rtt : (conn.rttMs * 0.65 + rtt * 0.35);
+                  this._electBestBroker();
+                  this.onStatus(this.connected, true);
+                }
+              } catch {}
+            } else {
+              try {
+                const parsed = JSON.parse(raw);
+                this.onMessage(topic, parsed, conn.idx);
+              } catch {}
+            }
           }
           pos = end;
         }
@@ -225,8 +390,10 @@ class CloudRelayClient {
       ws.onclose = () => {
         clearTimeout(connTimeout);
         if (conn.pingTimer) { clearInterval(conn.pingTimer); conn.pingTimer = null; }
+        if (conn.rttTimer) { clearInterval(conn.rttTimer); conn.rttTimer = null; }
         if (conn.connected) {
           conn.connected = false;
+          conn.rttMs = null;
           this._updateGlobalStatus();
         }
         this._scheduleReconnect(conn);
@@ -345,50 +512,76 @@ export class SocialMultiManager {
     this._seenEventQueue = [];
     this._stateSeqOut = 0;
     this._stateSeqIn = -1;
+    this._tickOut = 0;
     this._eventSeqOut = 0;
     this._activeRoomTopics = [];
     this._joinRetryTimers = [];
     this._seenMsgIds = new Set();
     this._msgSeq = 0;
 
-    // Live Ping monitor, per-peer RTT, clock sync & dual WebRTC DataChannels
+    // Live Ping monitor, per-peer RTT, clock sync & Dedicated/WebRTC/Cloud transports
     this.pingMs = null;
     this.peerPings = new Map();
+    this._peerRttSamples = new Map();
     this.clockOffsetMs = 0;
     this._bestPingForClock = Infinity;
     this._clockSynced = false;
     this.transportMode = 'CLOUD';
     this.rtcPeers = new Map();
     this.cloudReady = false;
+    this.dedicatedReady = false;
+    this.dedicatedUrl = params.get('server') || localStorage.getItem('bp_dedicated_srv') || '';
+    this.dedicatedClient = null;
     this.peerReady = false;
     this.bc = null;
     this.relay = null;
+    this._lobbyOpen = false;
+    this._presenceTimer = null;
 
     this._initBroadcastChannel();
     this._initCloudRelay();
+    if (this.dedicatedUrl) this.setDedicatedServer(this.dedicatedUrl, true);
 
     this._lastRtcRetryMs = 0;
 
-    // Periodic ping probe + stuck-CLOUD P2P upgrade retry during live online match
+    // Periodic ping probe + safe stuck-CLOUD P2P upgrade retry during live online match
     setInterval(() => {
       if (this.room && this.game && this.game.isOnlineMatch) {
         this._sendPingProbe();
-        if (this.room.isHost) {
+        if (this.room.isHost && !this.dedicatedReady) {
           const now = performance.now();
-          if (now - this._lastRtcRetryMs >= 5000) {
+          if (now - this._lastRtcRetryMs >= 6000) {
             this._lastRtcRetryMs = now;
             this._getRemoteRoomPeerIds().forEach(rid => {
               if (this._hasOpenRTC(rid)) return;
               const entry = this.rtcPeers.get(rid);
-              const st = entry && entry.pc ? (entry.pc.connectionState || entry.pc.iceConnectionState) : null;
-              if (!entry || !entry.pc || st === 'failed' || st === 'closed' || (now - (entry.createdAt || 0) > 9000)) {
-                this._initiateRTC(rid, true);
-              }
+              const pc = entry && entry.pc;
+              const st = pc ? (pc.connectionState || pc.iceConnectionState) : null;
+              const iceSt = pc ? pc.iceConnectionState : null;
+              const age = now - ((entry && entry.createdAt) || 0);
+              // NEVER kill healthy connecting ICE negotiations at 9s — only restart failed/closed or truly stalled >18s!
+              const shouldRetry = !entry || !pc || st === 'failed' || st === 'closed' || (iceSt === 'disconnected' && age > 6000) || age > 18000;
+              if (shouldRetry) this._initiateRTC(rid, true);
             });
           }
         }
       }
     }, PING_PROBE_INTERVAL_MS);
+
+    // Expire stale friend online status if no presence heartbeat received within 22s
+    setInterval(() => {
+      const now = Date.now();
+      let changed = false;
+      this.friends.forEach(f => {
+        if (f.online && f.lastSeen && (now - f.lastSeen) > PRESENCE_TIMEOUT_MS) {
+          f.online = false;
+          f.inRoom = null;
+          f.inMatch = false;
+          changed = true;
+        }
+      });
+      if (changed && this._lobbyOpen) this.renderUI();
+    }, 5000);
 
     setInterval(() => {
       if (!this.cloudReady && !this.bc) return;
@@ -468,11 +661,16 @@ export class SocialMultiManager {
         if (msg.type !== 'NET_STATE' && msg.type !== 'NET_INPUT' && this._dedupe(msg)) return;
         this._handleMessage(msg, 'wss');
       },
-      (isUp) => {
+      (isUp, rttOnly = false) => {
+        const changed = (this.cloudReady !== isUp);
         this.cloudReady = isUp;
         this.peerReady = isUp;
+        if (rttOnly && !changed) {
+          this.updateNetBadge();
+          return;
+        }
         this.renderUI();
-        if (isUp) {
+        if (isUp && changed) {
           this.pingAllFriends();
           this.friends.forEach(f => {
             if (f.status === 'pending') this._sendToUser(f.id, { type: 'FRIEND_REQ' });
@@ -498,6 +696,7 @@ export class SocialMultiManager {
     this._seenEventIds.clear();
     this._seenEventQueue = [];
     this.peerPings.clear();
+    if (this._peerRttSamples) this._peerRttSamples.clear();
     this.clockOffsetMs = 0;
     this._bestPingForClock = Infinity;
     this._clockSynced = false;
@@ -548,14 +747,83 @@ export class SocialMultiManager {
     return `${this.myId}_${this._shotSeqOut}`;
   }
 
-  _getAdaptiveIntervalMs(hasRtc) {
+  _getAdaptiveIntervalMs(hasFastLink) {
     const rtt = this.pingMs != null ? this.pingMs : 60;
-    if (hasRtc) {
+    if (this.dedicatedReady || hasFastLink) {
       if (rtt > 180) return WSS_STATE_INTERVAL_MS;
       if (rtt > 95) return RTC_HIGH_PING_INTERVAL_MS;
-      return RTC_STATE_INTERVAL_MS;
+      return TICK_RATE_FAST_MS; // 30 Hz Fixed Tick (Fusion-style)
     }
-    return rtt >= 160 ? WSS_HIGH_PING_INTERVAL_MS : WSS_STATE_INTERVAL_MS;
+    return rtt >= 180 ? WSS_HIGH_PING_INTERVAL_MS : WSS_STATE_INTERVAL_MS;
+  }
+
+  setDedicatedServer(rawUrl, silent = false) {
+    const en = getLang() === 'en';
+    const url = String(rawUrl || '').trim();
+    if (this.dedicatedClient) {
+      this.dedicatedClient.destroy();
+      this.dedicatedClient = null;
+      this.dedicatedReady = false;
+    }
+    this.dedicatedUrl = url;
+    if (!url) {
+      localStorage.removeItem('bp_dedicated_srv');
+      if (!this._hasOpenRTC()) this.transportMode = 'CLOUD';
+      this._updatePingHUD();
+      this.renderUI();
+      if (!silent) this.game.showToast(en ? 'Switched to Auto (P2P UDP / Lowest-RTT Cloud)' : 'Đã chuyển về Auto (P2P UDP / Cloud ping thấp nhất)');
+      return;
+    }
+    if (!/^wss?:\/\//i.test(url)) {
+      if (!silent) this.game.showToast(en ? 'Server URL must start with wss:// or ws://' : 'URL Server phải bắt đầu bằng wss:// hoặc ws://');
+      return;
+    }
+    localStorage.setItem('bp_dedicated_srv', url);
+    this.dedicatedClient = new DedicatedTickClient(
+      url,
+      this.myId,
+      (topic, msg) => {
+        if (!msg || msg.fromId === this.myId) return;
+        if (msg.toId && msg.toId !== this.myId && msg.toId !== '*') return;
+        if (msg.type !== 'NET_STATE' && msg.type !== 'NET_INPUT' && this._dedupe(msg)) return;
+        this._handleMessage(msg, 'dedicated');
+      },
+      (isUp, rttOnly = false) => {
+        const changed = (this.dedicatedReady !== isUp);
+        this.dedicatedReady = isUp;
+        if (isUp) {
+          this.transportMode = 'DEDICATED';
+          this.peerReady = true;
+          if (!rttOnly && this.room) this.dedicatedClient.setRoom(this.room.code);
+          if (changed) this.broadcastPresence();
+        } else if (!this._hasOpenRTC()) {
+          this.transportMode = 'CLOUD';
+        }
+        this._updatePingHUD();
+        if (rttOnly && !changed) this.updateNetBadge();
+        else this.renderUI();
+      }
+    );
+    if (!silent) this.game.showToast(en ? `Connecting to Tick Server...` : `Đang kết nối Server Tick-Based...`);
+    this.renderUI();
+  }
+
+  onOpenLobby() {
+    this._lobbyOpen = true;
+    if (this.relay) this.relay.ensureConnected();
+    if (this.dedicatedClient) this.dedicatedClient.probeRtt();
+    this.broadcastPresence();
+    if (this._presenceTimer) clearInterval(this._presenceTimer);
+    this._presenceTimer = setInterval(() => {
+      if (!this._lobbyOpen) return;
+      this.broadcastPresence();
+    }, PRESENCE_HEARTBEAT_MS);
+    this.renderUI();
+  }
+
+  onCloseLobby() {
+    this._lobbyOpen = false;
+    if (this._presenceTimer) { clearInterval(this._presenceTimer); this._presenceTimer = null; }
   }
 
   _getRemoteRoomPeerIds() {
@@ -798,6 +1066,10 @@ export class SocialMultiManager {
 
   _sendFast(targetId, topic, msg) {
     if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
+    if (this.dedicatedClient && this.dedicatedClient.connected) {
+      const crit = (msg.type !== 'NET_STATE' && msg.type !== 'NET_INPUT' && msg.type !== 'NET_PING' && msg.type !== 'NET_PONG');
+      if (this.dedicatedClient.publish(topic, msg, crit)) return;
+    }
     const rtcRes = this._sendOnChannelSet(targetId, msg, 'stateDc');
     // Skip WSS only when every required recipient was sent over WebRTC
     if (rtcRes.allCovered) return;
@@ -809,6 +1081,9 @@ export class SocialMultiManager {
 
   _sendReliable(targetId, topic, msg) {
     if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
+    if (this.dedicatedClient && this.dedicatedClient.connected) {
+      if (this.dedicatedClient.publish(topic, msg, true)) return;
+    }
     const rtcRes = this._sendOnChannelSet(targetId, msg, 'eventDc');
     if (rtcRes.allCovered) return;
     if (this.relay && topic) {
@@ -818,7 +1093,9 @@ export class SocialMultiManager {
 
   _subscribeRoomRole(roomCode, role) {
     this._unsubscribeAllRoomTopics();
-    if (!roomCode || !this.relay) return;
+    if (!roomCode) return;
+    if (this.dedicatedClient) this.dedicatedClient.setRoom(roomCode);
+    if (!this.relay) return;
     const base = TOPIC_ROOM + roomCode;
     const list = [base];
     // SEPARATED STREAM TOPICS: Host ONLY subscribes to /i (inputs), Guest ONLY subscribes to /s (states)!
@@ -830,6 +1107,7 @@ export class SocialMultiManager {
   }
 
   _unsubscribeAllRoomTopics() {
+    if (this.dedicatedClient) this.dedicatedClient.setRoom(null);
     if (this.relay) {
       this._activeRoomTopics.forEach(tp => this.relay.unsubscribe(tp));
     }
@@ -844,6 +1122,9 @@ export class SocialMultiManager {
   _sendToUser(targetId, payload) {
     const msg = { ...payload, mid: this._nextMsgId(), fromId: this.myId, fromName: this.myName, toId: targetId, ts: Date.now() };
     if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
+    if (this.dedicatedClient && this.dedicatedClient.connected && targetId && targetId !== '*') {
+      this.dedicatedClient.publish(TOPIC_USER + targetId, msg, true);
+    }
     if (this.relay && targetId && targetId !== '*') {
       this.relay.publish(TOPIC_USER + targetId, msg, true);
     }
@@ -852,6 +1133,9 @@ export class SocialMultiManager {
   _sendToRoomControl(roomCode, payload) {
     const msg = { ...payload, roomCode, mid: this._nextMsgId(), fromId: this.myId, fromName: this.myName, toId: '*', ts: Date.now() };
     if (this.bc) { try { this.bc.postMessage(msg); } catch {} }
+    if (this.dedicatedClient && this.dedicatedClient.connected && roomCode) {
+      this.dedicatedClient.publish(TOPIC_ROOM + roomCode, msg, true);
+    }
     if (this.relay && roomCode) {
       this.relay.publish(TOPIC_ROOM + roomCode, msg, true);
     }
@@ -880,18 +1164,57 @@ export class SocialMultiManager {
       return;
     }
     const ms = Math.max(1, Math.round(this.pingMs));
-    const tag = this.transportMode === 'P2P' ? 'P2P' : (this.transportMode === 'LOCAL' ? 'LAN' : 'CLOUD');
+    const tag = this.transportMode === 'DEDICATED'
+      ? 'TICK'
+      : (this.transportMode === 'P2P' ? 'P2P' : (this.transportMode === 'LOCAL' ? 'LAN' : 'CLOUD'));
     el.textContent = `PING: ${ms} ms • ${tag}`;
     el.className = 'util-btn ping-pill ' + (ms < 85 ? 'ping-good' : (ms < 170 ? 'ping-mid' : 'ping-bad'));
   }
 
+  _myPresencePayload() {
+    return {
+      inRoom: this.room ? this.room.code : null,
+      inMatch: !!(this.game && this.game.isOnlineMatch)
+    };
+  }
+
   broadcastPresence() {
-    this._sendToUser('*', { type: 'PRESENCE' });
+    this._sendToUser('*', { type: 'PRESENCE', ...this._myPresencePayload() });
     this.pingAllFriends();
   }
 
   pingAllFriends() {
-    this.friends.forEach(f => this._sendToUser(f.id, { type: 'PING' }));
+    const p = this._myPresencePayload();
+    this.friends.forEach(f => this._sendToUser(f.id, { type: 'PING', ...p }));
+  }
+
+  kickPlayer(targetId) {
+    const en = getLang() === 'en';
+    if (!this.room || !this.room.isHost || !targetId || targetId === this.myId) return false;
+    const sl = this.room.slots.find(s => s.id === targetId);
+    if (!sl) return false;
+    const kickedName = sl.name || targetId;
+    const leftSlot = sl.slot;
+    sl.id = null;
+    sl.isAI = true;
+    sl.name = en ? 'Kicked (AI fill)' : 'Đã bị kick (AI thay)';
+    sl.ready = false;
+    delete this.guestInputs[leftSlot];
+    delete this.guestInputSeqs[leftSlot];
+    this.peerPings.delete(targetId);
+    const prevRtc = this.rtcPeers.get(targetId);
+    if (prevRtc) {
+      try { if (prevRtc.stateDc) prevRtc.stateDc.close(); } catch {}
+      try { if (prevRtc.eventDc) prevRtc.eventDc.close(); } catch {}
+      try { if (prevRtc.pc) prevRtc.pc.close(); } catch {}
+      this.rtcPeers.delete(targetId);
+    }
+    this._sendToUser(targetId, { type: 'ROOM_KICK', roomCode: this.room.code, targetId });
+    this._sendToRoomControl(this.room.code, { type: 'ROOM_KICK', targetId });
+    this._sendToRoomControl(this.room.code, { type: 'ROOM_SYNC', room: this.room });
+    this.renderUI();
+    this.game.showToast(en ? `Kicked ${kickedName} from room.` : `Đã mời ${kickedName} ra khỏi phòng.`);
+    return true;
   }
 
   // ---- FRIEND ACTIONS ----
@@ -1084,9 +1407,11 @@ export class SocialMultiManager {
     if (!this.room || !this.room.isHost) return false;
     this._resetMatchNetState();
     this._lastRtcRetryMs = performance.now();
-    this._getRemoteRoomPeerIds().forEach(rid => {
-      if (!this._hasOpenRTC(rid)) this._initiateRTC(rid, true);
-    });
+    if (!this.dedicatedReady) {
+      this._getRemoteRoomPeerIds().forEach(rid => {
+        if (!this._hasOpenRTC(rid)) this._initiateRTC(rid, false);
+      });
+    }
     this._sendToRoomControl(this.room.code, { type: 'MATCH_START', room: this.room });
     this.game.startOnlineMatch(this.room, this.mySlot, true);
     this._updatePingHUD();
@@ -1194,20 +1519,29 @@ export class SocialMultiManager {
   // ---- INCOMING MESSAGE ROUTER ----
   _recordPeerRTT(peerId, rtt, via) {
     if (!peerId || rtt <= 0 || rtt >= 5000) return;
+    // 5-sample windowed min filter eliminates false 300-500ms spikes caused by mobile GPU frame drops!
+    let buf = this._peerRttSamples.get(peerId);
+    if (!buf) { buf = []; this._peerRttSamples.set(peerId, buf); }
+    buf.push(rtt);
+    if (buf.length > 5) buf.shift();
+    const minSample = Math.min(...buf);
     const prev = this.peerPings.get(peerId);
-    const smooth = prev == null ? rtt : (prev * 0.65 + rtt * 0.35);
+    const alpha = (prev == null || minSample <= prev) ? 0.45 : 0.20;
+    const smooth = prev == null ? minSample : (prev * (1 - alpha) + minSample * alpha);
     this.peerPings.set(peerId, smooth);
     if (this.netRole === 'GUEST' || this.peerPings.size === 1) {
-      this.pingMs = this.pingMs == null ? rtt : (this.pingMs * 0.65 + rtt * 0.35);
+      this.pingMs = smooth;
     } else {
       let maxRtt = 0;
       this.peerPings.forEach(v => { if (v > maxRtt) maxRtt = v; });
       this.pingMs = maxRtt;
     }
-    if (via === 'rtc') this.transportMode = 'P2P';
+    if (via === 'dedicated') this.transportMode = 'DEDICATED';
+    else if (via === 'rtc') this.transportMode = 'P2P';
     else if (via === 'bc') this.transportMode = 'LOCAL';
-    else if (!this._hasOpenRTC()) this.transportMode = 'CLOUD';
+    else if (!this.dedicatedReady && !this._hasOpenRTC()) this.transportMode = 'CLOUD';
     this._updatePingHUD();
+    if (this._lobbyOpen && this.room) this._updateSlotPings();
   }
 
   _updateClockOffset(hostTs, t0, rtt) {
@@ -1321,15 +1655,27 @@ export class SocialMultiManager {
       const f = this.friends.find(x => x.id === fromId);
       if (f) {
         f.online = true;
+        f.lastSeen = Date.now();
+        f.inRoom = msg.inRoom || null;
+        f.inMatch = !!msg.inMatch;
         if (fromName) f.name = fromName;
         this.renderUI();
       }
-      if (type === 'PING' || type === 'PRESENCE') this._sendToUser(fromId, { type: 'PONG' });
+      if (type === 'PING' || type === 'PRESENCE') {
+        this._sendToUser(fromId, { type: 'PONG', ...this._myPresencePayload() });
+      }
       return;
     }
     if (type === 'PONG') {
       const f = this.friends.find(x => x.id === fromId);
-      if (f) { f.online = true; if (fromName) f.name = fromName; this.renderUI(); }
+      if (f) {
+        f.online = true;
+        f.lastSeen = Date.now();
+        f.inRoom = msg.inRoom || null;
+        f.inMatch = !!msg.inMatch;
+        if (fromName) f.name = fromName;
+        this.renderUI();
+      }
       return;
     }
     if (type === 'FRIEND_REQ') {
@@ -1409,8 +1755,21 @@ export class SocialMultiManager {
     }
     if (type === 'ROOM_SYNC') {
       this._clearJoinTimers();
+      const myEntry = (msg.room && Array.isArray(msg.room.slots)) ? msg.room.slots.find(s => s.id === this.myId) : null;
+      if (msg.room && msg.room.hostId !== this.myId && !myEntry) {
+        if (this.room && this.room.code === msg.room.code) {
+          this._closeAllRTC();
+          this._unsubscribeAllRoomTopics();
+          this.room = null;
+          this.netRole = null;
+          this.mySlot = 0;
+          this._resetMatchNetState();
+          this._updatePingHUD();
+          this.renderUI();
+        }
+        return;
+      }
       this.room = { ...msg.room, isHost: msg.room.hostId === this.myId };
-      const myEntry = this.room.slots.find(s => s.id === this.myId);
       this.mySlot = myEntry ? myEntry.slot : 0;
       this.netRole = this.room.isHost ? 'HOST' : 'GUEST';
       this._subscribeRoomRole(this.room.code, this.netRole);
@@ -1437,6 +1796,20 @@ export class SocialMultiManager {
         }
         this._sendToRoomControl(this.room.code, { type: 'ROOM_SYNC', room: this.room });
         this.renderUI();
+      }
+      return;
+    }
+    if (type === 'ROOM_KICK') {
+      if (msg.targetId === this.myId && this.room && (!msg.roomCode || this.room.code === msg.roomCode)) {
+        this._closeAllRTC();
+        this._unsubscribeAllRoomTopics();
+        this.room = null;
+        this.netRole = null;
+        this.mySlot = 0;
+        this._resetMatchNetState();
+        this._updatePingHUD();
+        this.renderUI();
+        this.game.showToast(en ? 'You were kicked from the room by the host.' : 'Bạn đã bị chủ phòng mời (kick) ra khỏi phòng!', 3600);
       }
       return;
     }
@@ -1474,24 +1847,62 @@ export class SocialMultiManager {
     return en ? '1v1 PvP MATCH' : 'ĐẤU 1v1 PvP';
   }
 
+  updateNetBadge() {
+    const en = getLang() === 'en';
+    const netEl = document.getElementById('mp-net-status');
+    if (!netEl) return;
+    if (this.dedicatedReady) {
+      const dr = this.dedicatedClient && this.dedicatedClient.rttMs != null ? ` • ${Math.round(this.dedicatedClient.rttMs)} ms` : '';
+      netEl.textContent = `🟢 Dedicated Tick-Based${dr}`;
+    } else if (this._hasOpenRTC()) {
+      const pr = this.pingMs != null ? ` • ${Math.round(this.pingMs)} ms` : '';
+      netEl.textContent = `🟢 Direct P2P UDP${pr}`;
+    } else if (this.cloudReady) {
+      const cr = this.relay && this.relay.getBestRtt();
+      netEl.textContent = cr != null
+        ? `🟢 Cloud Relay • ${cr} ms`
+        : '🟢 Cloud Online (4G / Wi-Fi / PC)';
+    } else {
+      netEl.textContent = en ? '🟡 Connecting Server...' : '🟡 Đang kết nối Server...';
+    }
+  }
+
+  _updateSlotPings() {
+    if (!this.room || !this.room.slots) return;
+    this.room.slots.forEach(s => {
+      if (!s || !s.id || s.id === this.myId) return;
+      const el = document.querySelector(`[data-slot-ping="${s.id}"]`);
+      if (el && this.peerPings.has(s.id)) {
+        el.textContent = `${Math.round(this.peerPings.get(s.id))}ms`;
+        el.style.display = 'inline-block';
+      }
+    });
+  }
+
   renderUI() {
     const en = getLang() === 'en';
     const idEl = document.getElementById('my-friend-id');
     if (idEl) idEl.textContent = this.myId;
     const nameInp = document.getElementById('my-nickname-input');
     if (nameInp && document.activeElement !== nameInp) nameInp.value = this.myName;
-    const netEl = document.getElementById('mp-net-status');
-    if (netEl) {
-      netEl.textContent = this.cloudReady
-        ? (this._hasOpenRTC() ? '🟢 Direct P2P UDP (Low Ping)' : '🟢 Cloud Online (4G / Wi-Fi / PC)')
-        : (en ? '🟡 Connecting Cloud Relay...' : '🟡 Đang kết nối Cloud...');
-    }
+    const srvInp = document.getElementById('input-server-url');
+    if (srvInp && document.activeElement !== srvInp) srvInp.value = this.dedicatedUrl || '';
+    this.updateNetBadge();
 
     const totalNotif = this.incomingReqs.length + this.incomingInvites.length;
     const badge = document.getElementById('menu-friend-badge');
     if (badge) {
       badge.textContent = totalNotif > 0 ? `${totalNotif}` : '';
       badge.style.display = totalNotif > 0 ? 'inline-flex' : 'none';
+    }
+
+    const onlineCount = this.friends.filter(f => f.status === 'accepted' && f.online).length;
+    const acceptedCount = this.friends.filter(f => f.status === 'accepted').length;
+    const listTitle = document.getElementById('friends-list-title');
+    if (listTitle) {
+      listTitle.textContent = en
+        ? `FRIENDS LIST (${onlineCount}/${acceptedCount} online)`
+        : `DANH SÁCH BẠN BÈ (${onlineCount}/${acceptedCount} trực tuyến)`;
     }
 
     const reqWrap = document.getElementById('friend-requests-list');
@@ -1520,22 +1931,34 @@ export class SocialMultiManager {
           </div>
         </div>`;
       });
-      reqWrap.innerHTML = html;
+      if (reqWrap._lastHtml !== html) {
+        reqWrap.innerHTML = html;
+        reqWrap._lastHtml = html;
+      }
       reqWrap.style.display = html ? 'flex' : 'none';
     }
 
     const listEl = document.getElementById('friends-list');
     if (listEl) {
+      let nextFriendsHtml = '';
       if (this.friends.length === 0) {
-        listEl.innerHTML = `<div class="empty-friends">${t('emptyFriends')}</div>`;
+        nextFriendsHtml = `<div class="empty-friends">${t('emptyFriends')}</div>`;
       } else {
-        listEl.innerHTML = this.friends.map(f => {
-          const stTxt = f.status === 'pending'
-            ? t('statusPending')
-            : (f.online ? t('statusOnline') : t('statusOffline'));
+        const sorted = [...this.friends].sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
+        nextFriendsHtml = sorted.map(f => {
+          let stTxt;
+          if (f.status === 'pending') stTxt = t('statusPending');
+          else if (!f.online) stTxt = t('statusOffline');
+          else if (f.inMatch) stTxt = t('statusInMatch');
+          else if (f.inRoom) stTxt = `${t('statusInRoom')} <b>${f.inRoom}</b>`;
+          else stTxt = t('statusOnline');
+
+          const joinRoomBtn = (f.status === 'accepted' && f.online && f.inRoom && !f.inMatch && (!this.room || this.room.code !== f.inRoom))
+            ? `<button class="btn-mini amber" data-join-invite="${f.inRoom}" data-host="${f.id}">${en ? 'JOIN' : 'VÀO'}</button>`
+            : '';
           const inviteBtns = f.status === 'accepted'
-            ? `<button class="btn-mini cyan" data-inv-pvp="${f.id}">⚔ 1v1</button>
-               <button class="btn-mini green" data-inv-coop="${f.id}">🤝 Co-op 2v2</button>`
+            ? `${joinRoomBtn}<button class="btn-mini cyan" data-inv-pvp="${f.id}">⚔ 1v1</button>
+               <button class="btn-mini green" data-inv-coop="${f.id}">🤝 2v2</button>`
             : `<button class="btn-mini amber" data-resend-req="${f.id}">${t('btnResend')}</button>`;
           return `<div class="friend-row">
             <div class="fr-info">
@@ -1548,6 +1971,10 @@ export class SocialMultiManager {
             </div>
           </div>`;
         }).join('');
+      }
+      if (listEl._lastHtml !== nextFriendsHtml) {
+        listEl.innerHTML = nextFriendsHtml;
+        listEl._lastHtml = nextFriendsHtml;
       }
     }
 
@@ -1564,14 +1991,39 @@ export class SocialMultiManager {
         if (codeEl) codeEl.textContent = `${this.room.code} • ${this._modeLabel(this.room.mode)}`;
         const slotsEl = document.getElementById('room-slots-view');
         if (slotsEl) {
-          slotsEl.innerHTML = this.room.slots.map(s => {
+          const nextSlotsHtml = this.room.slots.map(s => {
             const teamTag = s.team < 0 ? t('teamYours') : t('teamOpp');
-            const cls = s.id ? (s.id === this.myId ? 'slot-card me' : 'slot-card joined') : 'slot-card ai';
+            const isMe = s.id === this.myId;
+            const isHumanOther = !!(s.id && !s.isAI && !isMe);
+            const cls = s.id ? (isMe ? 'slot-card me' : 'slot-card joined') : 'slot-card ai';
+            const peerRtt = isHumanOther && this.peerPings.has(s.id) ? `${Math.round(this.peerPings.get(s.id))}ms` : '';
+            const fr = isHumanOther ? this.friends.find(x => x.id === s.id) : null;
+            let actionBtns = '';
+            if (isHumanOther) {
+              const addBtn = !fr
+                ? `<button class="btn-mini green" data-room-add-friend="${s.id}" data-friend-name="${s.name}">${t('btnAddInRoom')}</button>`
+                : (fr.status === 'pending' ? `<span class="sl-id">⏳</span>` : `<span class="sl-id">✓</span>`);
+              const kickBtn = this.room.isHost
+                ? `<button class="btn-mini red" data-kick-slot="${s.id}">${t('btnKick')}</button>`
+                : '';
+              actionBtns = `<div class="sl-actions">${addBtn}${kickBtn}</div>`;
+            }
             return `<div class="${cls}">
-              <span class="sl-team">${teamTag}</span>
+              <div class="sl-top">
+                <span class="sl-team">${teamTag}</span>
+                ${isHumanOther ? `<span class="sl-ping" data-slot-ping="${s.id}" style="display:${peerRtt ? 'inline-block' : 'none'}">${peerRtt}</span>` : ''}
+              </div>
               <span class="sl-name">${s.name}${s.id === this.room.hostId ? ' 👑' : ''}</span>
+              ${isHumanOther ? `<span class="sl-id">${s.id}</span>` : ''}
+              ${actionBtns}
             </div>`;
           }).join('');
+          if (slotsEl._lastHtml !== nextSlotsHtml) {
+            slotsEl.innerHTML = nextSlotsHtml;
+            slotsEl._lastHtml = nextSlotsHtml;
+          } else {
+            this._updateSlotPings();
+          }
         }
         const startBtn = document.getElementById('btn-room-start');
         if (startBtn) {
