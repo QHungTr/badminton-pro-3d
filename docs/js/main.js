@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=69';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=69';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=69';
-import { SoundBank } from './audio.js?v=69';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=69';
-import { AthleteActor } from './athlete.js?v=69';
-import { SocialMultiManager } from './multiplayer.js?v=69';
-import { getLang, setLang, t } from './i18n.js?v=69';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=69';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=69';
+} from './constants.js?v=70';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=70';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=70';
+import { SoundBank } from './audio.js?v=70';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=70';
+import { AthleteActor } from './athlete.js?v=70';
+import { SocialMultiManager } from './multiplayer.js?v=70';
+import { getLang, setLang, t } from './i18n.js?v=70';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=70';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=70';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=69';
-import { TutorialManager } from './tutorial.js?v=69';
+} from './gacha.js?v=70';
+import { TutorialManager } from './tutorial.js?v=70';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -181,6 +181,7 @@ class BadmintonGame {
     this.joystickVec = new THREE.Vector2();
     this.dragAimBias = new THREE.Vector2();
     this.aimCursor = new THREE.Vector2(0, 0);
+    this.serveAimCursor = new THREE.Vector2(0, 0);
     this.isAtLandingAimLock = false;
     this._aimLockShuttleVer = -1;
     this._aimLockTime = 0;
@@ -269,10 +270,10 @@ class BadmintonGame {
     if (this.gfxQuality === 'balanced') {
       return { base: Math.min(nativeDpr, 2.0), min: Math.min(nativeDpr, 1.35), max: Math.min(nativeDpr, 2.0) };
     }
-    // Smart thermal-aware DPR bounds: start crisp on phones (<=2.25x) & allow graceful drop to 1.25x before SoC throttles!
+    // Crisp native sharpness on phones (never drop below 1.85x on Retina screens!)
     const isMob = this.isTouchDevice || Math.min(window.innerWidth || 800, window.innerHeight || 600) <= 560;
-    const cap = isMob ? Math.min(nativeDpr, 2.25) : Math.min(nativeDpr, 2.5);
-    const minMob = isMob ? Math.min(nativeDpr, 1.25) : Math.min(nativeDpr, 1.5);
+    const cap = isMob ? Math.min(nativeDpr, 2.5) : Math.min(nativeDpr, 2.5);
+    const minMob = isMob ? Math.min(nativeDpr, 1.85) : Math.min(nativeDpr, 1.75);
     return { base: cap, min: minMob, max: cap };
   }
 
@@ -1367,10 +1368,10 @@ class BadmintonGame {
     this.refreshSettingsUI();
     const en = this.lang === 'en';
     const label = this.footworkAssist <= 0.05
-      ? (en ? 'OFF — 100% manual • Hides landing ring helper' : 'TẮT — Tự chạy 100% • Ẩn vòng đoán điểm rơi')
+      ? (en ? 'OFF — Landing ring always on • Manual timing & power' : 'TẮT — Luôn hiện vòng rơi • Tự căn nhịp & lực đánh')
       : (this.footworkAssist > 0.80
-        ? (en ? 'MAX — Landing ring + Timer ring + strong steer (60%)' : 'MẠNH — Vòng điểm rơi + vòng đếm giờ + hỗ trợ chạy 60%')
-        : (en ? 'ON — Landing ring + light steer (17%)' : 'VỪA — Hiện vòng điểm rơi + hỗ trợ nhẹ 17%'));
+        ? (en ? 'MAX — Timing ring + auto max Sweet-Spot power & anti-whiff' : 'MẠNH — Vòng canh nhịp + tự max lực Sweet-Spot & chống trượt cầu')
+        : (en ? 'ON — Timing ring + Sweet-Spot power assist & anti-whiff' : 'VỪA — Vòng canh nhịp + hỗ trợ lực chuẩn & chống trượt cầu'));
     this.showToast(`Assist: ${label}`, 2800);
   }
 
@@ -1692,15 +1693,15 @@ class BadmintonGame {
         servedOnDown = false;
         firedInAir = false;
         btn.classList.add('pressed');
-        if (this.waitingPlayerServe) {
-          servedOnDown = true;
-          this.onPlayerCircularShot(baseShot, false, null);
+        if (this.waitingPlayerServe && !this.umpireToss) {
+          this.lastPreviewShot = baseShot === 'Clear' ? 'ServeHigh' : ((baseShot === 'Smash' || baseShot === 'Drive') ? 'ServeFlick' : 'ServeShort');
+          this.powerGauge.startCharge(baseShot, this.human ? this.human.stamina : 100, this.easyTouchMode, true);
           return;
         }
         const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
         if (localA && (localA.isJumping || localA.verticalY > 0.14 || this.keys['Space'])) {
           firedInAir = true;
-          const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+          const airP = this.powerGauge.releaseCharge(localA.stamina, Math.max(0.55, this.footworkAssist));
           this.onPlayerCircularShot(baseShot, false, airP, true);
           return;
         }
@@ -1714,7 +1715,7 @@ class BadmintonGame {
         pid = null;
         btn.classList.remove('pressed');
         if (servedOnDown || firedInAir) { servedOnDown = false; firedInAir = false; return; }
-        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
+        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100, this.footworkAssist);
         this.onPlayerCircularShot(baseShot, false, pRes);
       };
       btn.addEventListener('pointerup', rel);
@@ -1881,7 +1882,7 @@ class BadmintonGame {
             if (localA) localA.isJumpSmashCoil = (shot === 'Smash') && this.isAtJumpSmashSpot(localA);
             if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump(false);
             this.vibrate(22);
-            const liveP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100);
+            const liveP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, this.footworkAssist);
             this.onPlayerCircularShot(shot, false, liveP, true);
           } else {
             // Released without dragging onto a skill -> cancel charge & land smoothly with zero wasted shot!
@@ -1909,9 +1910,9 @@ class BadmintonGame {
         this.touchChargeDrag = chargeWasAirborne;
         this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, false, chargeWasAirborne);
         if (this.waitingPlayerServe && !this.umpireToss) {
-          servedOnDown = true;
-          this.vibrate(14);
-          this.onPlayerCircularShot(btn.dataset.shot, false, null);
+          // Hold Serve button on mobile to charge live serve power while left thumb aims target spot in diagonal box!
+          this.lastPreviewShot = btn.dataset.shot === 'Clear' ? 'ServeHigh' : ((btn.dataset.shot === 'Smash' || btn.dataset.shot === 'Drive') ? 'ServeFlick' : 'ServeShort');
+          this.powerGauge.startCharge(btn.dataset.shot, localA ? localA.stamina : 100, this.easyTouchMode, true);
           return;
         }
         // Always charge the live Power Gauge (immediately when airborne, tap-friendly threshold when standing!)
@@ -1944,7 +1945,7 @@ class BadmintonGame {
         }
         const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
         const stillAir = chargeWasAirborne || !!(localA && (localA.isJumping || localA.verticalY > 0.14));
-        const pRes = this.powerGauge.releaseCharge(localA ? localA.stamina : 100);
+        const pRes = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, this.footworkAssist);
         this.vibrate(stillAir ? 18 : 12);
         this.onPlayerCircularShot(btn.dataset.shot, false, pRes, stillAir);
         this.dragAimBias.set(0, 0);
@@ -2072,14 +2073,19 @@ class BadmintonGame {
       if (btnType) {
         const pcEl = document.querySelector(`.pc-key[data-pc-code="${pcKeyCode}"]`);
         if (pcEl) pcEl.classList.add('pressed');
-        if (this.waitingPlayerServe) {
-          this.onPlayerCircularShot(btnType, dragUp, null);
+        if (this.waitingPlayerServe && !this.umpireToss) {
+          this.kbChargeKey = code;
+          this.kbChargeBtn = btnType;
+          this.kbChargeDrag = dragUp;
+          this.kbChargePcCode = pcKeyCode;
+          this.lastPreviewShot = btnType === 'Clear' ? 'ServeHigh' : ((btnType === 'Smash' || btnType === 'Drive') ? 'ServeFlick' : 'ServeShort');
+          this.powerGauge.startCharge(btnType, this.human ? this.human.stamina : 100, this.easyTouchMode, true);
         } else {
           const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
           const chordJump = !!this.keys['Space'];
           if (localA && (localA.isJumping || localA.verticalY > 0.14 || chordJump)) {
             if (chordJump && !localA.isJumping) this.triggerPlayerJump();
-            const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+            const airP = this.powerGauge.releaseCharge(localA.stamina, Math.max(0.55, this.footworkAssist));
             this.onPlayerCircularShot(btnType, false, airP, true);
             return;
           }
@@ -2105,7 +2111,7 @@ class BadmintonGame {
         const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag;
         this.kbChargeKey = null; this.kbChargeBtn = null;
         if (this.umpireToss) { this.powerGauge.cancel(); return; }
-        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
+        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100, this.footworkAssist);
         this.onPlayerCircularShot(btnType, dragUp, pRes);
       }
     });
@@ -2455,11 +2461,11 @@ class BadmintonGame {
         el.classList.toggle('serve-mode', isServe);
       };
       if (isServe) {
-        setLbl(this._padBtns.jump,  'srvFlick', 'srvFlickSub');
+        setLbl(this._padBtns.jump,  'srvAimHold', 'srvAimHoldSub');
         setLbl(this._padBtns.smash, 'srvFlick', 'srvFlickSub');
         setLbl(this._padBtns.clear, 'srvHigh', 'srvHighSub');
         setLbl(this._padBtns.drop,  'srvShort', 'srvShortSub');
-        setPc(this._pcBtns.jump,  'srvFlick');
+        setPc(this._pcBtns.jump,  'srvAimHold');
         setPc(this._pcBtns.clear, 'srvHigh');
         setPc(this._pcBtns.drop,  'srvShort');
         setPc(this._pcBtns.smash, 'srvFlick');
@@ -3147,8 +3153,8 @@ class BadmintonGame {
     el.innerHTML = `
       <div class="gacha-hero-strip">
         <div style="text-align:left;">
-          <b style="color:#ffd65a;font-size:13px;letter-spacing:0.4px;">🎲 ${en ? 'BWF FEATURED GACHA BANNERS (6 BANNERS)' : 'SẢNH BANNER QUAY HÒM BWF (6 BANNER)'}</b>
-          <div style="font-size:10.5px;color:#b8d0e8;margin-top:2px;">${en ? 'Standard Crates have ultra-low 0.1% Mythic odds. High-roller Legend & Mythic Banners cost more than buying direct!' : 'Hòm thường cực hiếm (Mythic 0.1%). Banner Huyền Thoại & Tối Thượng giá cực đắt để săn đồ đảm bảo!'}</div>
+          <b style="color:#ffd65a;font-size:13px;letter-spacing:0.4px;">🎲 ${en ? 'BWF PRO CRATE HALL (6 CRATES • RATE-UP)' : 'SẢNH RƯƠNG QUAY BWF PRO (6 HÒM • TĂNG TỶ LỆ)'}</b>
+          <div style="font-size:10.5px;color:#b8d0e8;margin-top:2px;">${en ? 'Fair pricing • Rate-Up Crates boost rare odds (real RNG — never guaranteed!).' : 'Giá hợp lý • Rương cao cấp chỉ tăng tỷ lệ rơi đồ hiếm (quay ngẫu nhiên RNG thật!).'}</div>
         </div>
         <div class="gacha-hero-stats">
           <span>${en ? 'Pulls' : 'Đã quay'}: <b>${stats.totalPulls}</b></span>
@@ -4737,16 +4743,11 @@ class BadmintonGame {
       this.waitingPlayerServe = false;
       this.isRallyActive = true;
       this.isServeShotInFlight = true;
-      const diagSignX = rightBox ? 1 : -1;
-      const tx = diagSignX * (doubles ? (0.45 + Math.random() * 1.65) : (0.78 + Math.random() * 1.1));
-      let srvType = 'ServeShort', tz = 2.28;
-      if (baseBtn === 'Clear') {
-        srvType = 'ServeHigh';
-        tz = doubles ? 5.55 : 6.05;
-      } else if (baseBtn === 'Smash' || baseBtn === 'Drive' || isDragUp) {
-        srvType = 'ServeFlick';
-        tz = doubles ? 5.45 : 5.55;
-      }
+      let srvType = 'ServeShort';
+      if (baseBtn === 'Clear') srvType = 'ServeHigh';
+      else if (baseBtn === 'Smash' || baseBtn === 'Drive' || isDragUp) srvType = 'ServeFlick';
+      const srvPower = powerResult && typeof powerResult.powerRatio === 'number' ? powerResult.powerRatio : 0.68;
+      const srvTgt = this.computeServeTarget(srvType, srvPower, rightBox);
       // Official BWF Serve Waist-Height Rule (<= 1.15m!)
       const serveH = Math.min(this.shuttlePos.y, 1.02);
       if (serveH > 1.15) {
@@ -4756,7 +4757,9 @@ class BadmintonGame {
       }
       const hs = this.human.dominantHand === 'L' ? -1 : 1;
       const serveContact = new THREE.Vector3(px + 0.14 * hs, serveH, pz + 0.30);
-      this.launchShuttle(serveContact, new THREE.Vector3(tx, 0, tz), -1, srvType, this.human, false, 1.0);
+      const srvSpdMul = powerResult && powerResult.speedMultiplier ? powerResult.speedMultiplier : 1.0;
+      this.launchShuttle(serveContact, srvTgt, -1, srvType, this.human, false, srvSpdMul);
+      this.serveAimCursor.set(0, 0);
       this.human.isSwinging = true; this.human.swingTimer = 0.34;
       this.human.playStrokeAnim(srvType === 'ServeHigh' ? 'ServeHigh' : 'ServeShort', false, 1.25, 'serve');
       this.showBanner('', '#fff');
@@ -4811,8 +4814,9 @@ class BadmintonGame {
     if (this.shuttlePos.z > (this.easyTouchMode || this.mode === 'Tutorial' ? 0.65 : 0.35)) return false;
 
     const isAirNow = forceAirborne || this.human.isJumping || this.human.verticalY > 0.14;
-    const mobileBoost = this.mode === 'Tutorial' ? 1.24 : (this.easyTouchMode ? 1.10 : 1.0);
-    const reachScale = ((baseBtn === 'Smash' && isAirNow) ? 1.12 : 1.02) * mobileBoost;
+    const assistReach = this.footworkAssist > 0.80 ? 1.26 : (this.footworkAssist > 0.05 ? 1.12 : 1.0);
+    const mobileBoost = this.mode === 'Tutorial' ? 1.24 : (this.easyTouchMode ? 1.08 : 1.0);
+    const reachScale = ((baseBtn === 'Smash' && isAirNow) ? 1.12 : 1.02) * mobileBoost * assistReach;
     let shotType = this._resolveShotType(baseBtn, isDragUp, isAirNow);
 
     let hitChk = this.human.checkPreciseHitbox(this.shuttlePos, shotType, reachScale);
@@ -4889,6 +4893,26 @@ class BadmintonGame {
     }
     const s = stick || this.getScreenStick();
     return { x: THREE.MathUtils.clamp(s.x * 0.85, -1, 1), y: THREE.MathUtils.clamp(s.y * 0.65, -1, 1) };
+  }
+
+  computeServeTarget(srvType, powerRatio = 0.68, rightBox = true) {
+    const doubles = this.mode === 'Doubles';
+    const maxW = (doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.22;
+    const minZ = COURT.SHORT_SRV_Z + 0.14;
+    const maxZ = (doubles ? COURT.DOUBLES_LONG_SRV_Z : COURT.HALF_L) - 0.20;
+    const diagSignX = rightBox ? 1 : -1;
+    const ax = THREE.MathUtils.clamp(this.serveAimCursor.x, -1, 1);
+    const ay = THREE.MathUtils.clamp(this.serveAimCursor.y, -1, 1);
+    // Horizontal sweep spans across the opponent's LEGAL diagonal service box!
+    const tX = THREE.MathUtils.clamp(0.5 + (-ax * diagSignX) * 0.48, 0.04, 0.96);
+    const tx = diagSignX * THREE.MathUtils.lerp(0.24, maxW, tX);
+    const pNorm = THREE.MathUtils.clamp((powerRatio - 0.15) / 0.85, 0, 1);
+    let baseZ = minZ + 0.18;
+    if (srvType === 'ServeHigh') baseZ = THREE.MathUtils.lerp(maxZ - 1.35, maxZ, pNorm);
+    else if (srvType === 'ServeFlick') baseZ = THREE.MathUtils.lerp(maxZ - 1.85, maxZ - 0.12, pNorm);
+    else baseZ = THREE.MathUtils.lerp(minZ + 0.06, minZ + 0.95, pNorm);
+    const tz = THREE.MathUtils.clamp(baseZ + ay * 0.72, minZ, maxZ);
+    return new THREE.Vector3(tx, 0, tz);
   }
 
   computePlayerTarget(shotType, powerRatio = 0.65, teamSide = -1, overrideAimX = null, overrideAimY = null) {
@@ -5993,10 +6017,10 @@ class BadmintonGame {
         this._fpsFrames = 0;
         this._fpsAccum = 0;
         let nextDpr = this.curDpr;
-        // Proactive thermal protection on phones: step down cleanly when FPS dips below 46 before severe lag sets in!
-        if (avgFps < 46 && this.curDpr > this.minDpr) {
-          nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.25).toFixed(2));
-        } else if (avgFps >= 57 && this.curDpr < this.maxDpr) {
+        // Conservative thermal floor: only step down when sustained FPS dips below 38 (keeps phones crisp!)
+        if (avgFps < 38 && this.curDpr > this.minDpr) {
+          nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.20).toFixed(2));
+        } else if (avgFps >= 55 && this.curDpr < this.maxDpr) {
           nextDpr = Math.min(this.maxDpr, +(this.curDpr + 0.15).toFixed(2));
         }
         if (Math.abs(nextDpr - this.curDpr) >= 0.05) {
@@ -6300,12 +6324,25 @@ class BadmintonGame {
           this.landingOuter.scale.setScalar(pulse);
         }
       }
-      // Assist OFF hides helper predicted landing circle & timer ring (raw shuttle shadow still visible!).
-      // Assist ON shows landing circle (light 17% steer); Assist MAX adds pulsing timer ring (strong 60% steer)!
+      // Landing circle is ALWAYS visible so players can read depth cleanly!
+      // ASSIST controls the closing timing helper ring + max-power Sweet-Spot snap & anti-whiff reach!
       const assistActive = this.footworkAssist > 0.05;
       const assistMax = this.footworkAssist > 0.80;
-      this.landingGroup.visible = showLanding && assistActive;
-      if (this.landingTimerRing) this.landingTimerRing.visible = showLanding && assistMax;
+      this.landingGroup.visible = showLanding;
+      if (this.landingTimerRing) this.landingTimerRing.visible = showLanding && assistActive;
+      if (showLanding && assistActive && predSim && localAct && !this.waitingPlayerServe) {
+        const readyNow = localAct.checkPreciseHitbox(this.shuttlePos, 'Clear', assistMax ? 1.26 : 1.12).canHit;
+        if (readyNow && this.shotActionTimer <= 0.12) {
+          this.shotActionTimer = 0.22;
+          const box = document.getElementById('shot-action-box');
+          if (box) {
+            box.textContent = assistMax ? '⚡ MAX!' : '✓ ĐÁNH NGAY!';
+            box.style.color = '#2ef59d';
+            box.style.borderColor = '#2ef59d';
+            box.style.display = 'block';
+          }
+        }
+      }
 
       // Landing-spot stand-still lock: once athlete arrives at shuttle landing zone, stop drifting & use WASD/Joystick to aim!
       let isAimLocked = false;
@@ -6346,9 +6383,21 @@ class BadmintonGame {
         }
       }
       this.isAtLandingAimLock = isAimLocked;
+      // PC & Mobile Mid-Air / Serve / Charge Aiming:
+      //   • While airborne (Jump Smash / Clear / Drop) OR charging, WASD / Joystick steers the aim circle directly!
+      const isAirAiming = !!(localAct && (localAct.isJumping || localAct.verticalY > 0.14));
       if (!isAimLocked) {
-        if (!showLanding) this._aimLockShuttleVer = -1;
-        this.aimCursor.multiplyScalar(Math.max(0, 1 - 10 * dt));
+        if (this.waitingPlayerServe && !this.umpireToss) {
+          this.serveAimCursor.x = THREE.MathUtils.clamp(this.serveAimCursor.x + stick.x * 2.15 * dt, -1, 1);
+          this.serveAimCursor.y = THREE.MathUtils.clamp(this.serveAimCursor.y + stick.y * 1.95 * dt, -1, 1);
+          this.aimCursor.copy(this.serveAimCursor);
+        } else if (isAirAiming || this.powerGauge.isCharging) {
+          this.aimCursor.x = THREE.MathUtils.clamp(this.aimCursor.x + stick.x * 2.65 * dt, -1, 1);
+          this.aimCursor.y = THREE.MathUtils.clamp(this.aimCursor.y + stick.y * 2.25 * dt, -1, 1);
+        } else {
+          if (!showLanding) this._aimLockShuttleVer = -1;
+          this.aimCursor.multiplyScalar(Math.max(0, 1 - 10 * dt));
+        }
       }
 
       // Optional Move Assist nudges steering only while player is running to landing spot:
@@ -6384,8 +6433,8 @@ class BadmintonGame {
       }
 
       if (this.waitingPlayerServe && !this.umpireToss) {
-        // Strictly keep player inside their legal BWF diagonal service box (cannot walk out or fault by wandering!)
-        mx *= 0.45; mz *= 0.45;
+        // Keep server gently inside legal diagonal box; WASD / Joystick steers the serve target reticle!
+        mx *= 0.25; mz *= 0.25;
         const srvDbl = this.mode === 'Doubles';
         const srvRight = srvDbl && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
         const srvMaxW = (srvDbl ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.16;
@@ -6465,7 +6514,16 @@ class BadmintonGame {
         previewAimX = this.queuedShot.aimX;
         previewAimY = this.queuedShot.aimY || 0;
       }
-      const tgt = this.computePlayerTarget(previewShot, previewPower, localTeam, previewAimX, previewAimY);
+      let tgt;
+      if (this.waitingPlayerServe && !this.umpireToss) {
+        const srvDbl = this.mode === 'Doubles';
+        const srvRight = srvDbl && this.currentServeSetup ? (this.currentServeSetup.requiredSide === 'RIGHT') : ((this.playerScore % 2) === 0);
+        const srvPreviewType = previewShot.startsWith('Serve') ? previewShot : (this.lastPreviewShot && this.lastPreviewShot.startsWith('Serve') ? this.lastPreviewShot : 'ServeShort');
+        tgt = this.computeServeTarget(srvPreviewType, this.powerGauge.isCharging ? this.powerGauge.currentPower : 0.68, srvRight);
+      } else {
+        tgt = this.computePlayerTarget(previewShot, previewPower, localTeam, previewAimX, previewAimY);
+      }
+      this.aimReticle.visible = true;
       this.aimReticle.position.set(tgt.x, 0.022, tgt.z);
       const sweetMaxAim = (localAct && localAct.stamina > 50) ? 0.88 : 0.78;
       let aimHex = 0x35f5c6;

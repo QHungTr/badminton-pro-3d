@@ -1,41 +1,43 @@
 // ============================================================================
-// BADMINTON PRO 3D — FEATURED GACHA BANNER HALL (6 BANNERS!)
-// Includes 3 Standard Crates (ultra-low top-tier odds) + 3 High-Roller Banners:
-//   • LIMITED/PRO BANNER : 2,500 Xu  (10x: 22,500 Xu)  — Guaranteed PRO+
-//   • LEGEND BANNER      : 35,000 Xu (10x: 315,000 Xu) — Pricier than buying Legend gear!
-//   • MYTHIC BANNER      : 60,000 Xu (10x: 540,000 Xu) — Pricier than buying Mythic gear!
-// Every banner showcases real studio product photos of its featured gear!
+// BADMINTON PRO 3D — GACHA CRATE HALL (6 CRATES • RATE-UP, NO 100% GUARANTEE!)
+// Balanced coin pricing with authentic RNG drop rates.
+// Every crate showcases real studio product photos of its featured gear!
 // ============================================================================
 
-import { ASSET_VERSION } from './constants.js?v=69';
-import { RACKET_TIERS, RACKET_TIER_META, getRacketPreviewSrc } from './rackets.js?v=69';
-import { SHOE_TIERS, SHOE_TIER_META, getShoePreviewSrc } from './shoes.js?v=69';
+import { ASSET_VERSION } from './constants.js?v=70';
+import { RACKET_TIERS, RACKET_TIER_META, getRacketPreviewSrc } from './rackets.js?v=70';
+import { SHOE_TIERS, SHOE_TIER_META, getShoePreviewSrc } from './shoes.js?v=70';
 
 const STANDARD_RATES = [
   { key: 'GAME',    alt: 'BASIC',   pct: 55.00, color: '#94a3b8', label: 'PLAY / BASIC', labelVi: 'PLAY / CƠ BẢN', refund: 60 },
-  { key: 'TOUR',    alt: 'TOUR',    pct: 28.00, color: '#38bdf8', label: 'TOUR',         labelVi: 'TOUR',          refund: 180 },
-  { key: 'PRO',     alt: 'PRO',     pct: 12.50, color: '#35f5c6', label: 'PRO',          labelVi: 'PRO',           refund: 550 },
-  { key: 'LIMITED', alt: 'LIMITED', pct: 3.60,  color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 1500 },
-  { key: 'LEGEND',  alt: 'LEGEND',  pct: 0.80,  color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 3500 },
-  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 0.10,  color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 8000 }
+  { key: 'TOUR',    alt: 'TOUR',    pct: 28.00, color: '#38bdf8', label: 'TOUR',         labelVi: 'TOUR',          refund: 160 },
+  { key: 'PRO',     alt: 'PRO',     pct: 12.50, color: '#35f5c6', label: 'PRO',          labelVi: 'PRO',           refund: 450 },
+  { key: 'LIMITED', alt: 'LIMITED', pct: 3.60,  color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 1100 },
+  { key: 'LEGEND',  alt: 'LEGEND',  pct: 0.80,  color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 2600 },
+  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 0.10,  color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 5500 }
 ];
 
 const LIMITED_RATES = [
-  { key: 'PRO',     alt: 'PRO',     pct: 72.00, color: '#35f5c6', label: 'PRO',          labelVi: 'PRO',           refund: 650 },
-  { key: 'LIMITED', alt: 'LIMITED', pct: 24.00, color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 1800 },
-  { key: 'LEGEND',  alt: 'LEGEND',  pct: 3.50,  color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 4000 },
-  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 0.50,  color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 9000 }
+  { key: 'TOUR',    alt: 'TOUR',    pct: 28.00, color: '#38bdf8', label: 'TOUR',         labelVi: 'TOUR',          refund: 200 },
+  { key: 'PRO',     alt: 'PRO',     pct: 44.00, color: '#35f5c6', label: 'PRO',          labelVi: 'PRO',           refund: 500 },
+  { key: 'LIMITED', alt: 'LIMITED', pct: 23.00, color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 1300 },
+  { key: 'LEGEND',  alt: 'LEGEND',  pct: 4.20,  color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 3000 },
+  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 0.80,  color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 6500 }
 ];
 
 const LEGEND_RATES = [
-  { key: 'LIMITED', alt: 'LIMITED', pct: 78.00, color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 4500 },
-  { key: 'LEGEND',  alt: 'LEGEND',  pct: 19.50, color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 12000 },
-  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 2.50,  color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 24000 }
+  { key: 'TOUR',    alt: 'TOUR',    pct: 12.00, color: '#38bdf8', label: 'TOUR',         labelVi: 'TOUR',          refund: 240 },
+  { key: 'PRO',     alt: 'PRO',     pct: 30.00, color: '#35f5c6', label: 'PRO',          labelVi: 'PRO',           refund: 650 },
+  { key: 'LIMITED', alt: 'LIMITED', pct: 36.00, color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 1800 },
+  { key: 'LEGEND',  alt: 'LEGEND',  pct: 19.00, color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 4500 },
+  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 3.00,  color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 9000 }
 ];
 
 const MYTHIC_RATES = [
-  { key: 'LEGEND',  alt: 'LEGEND',  pct: 88.00, color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 18000 },
-  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 12.00, color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 32000 }
+  { key: 'PRO',     alt: 'PRO',     pct: 16.00, color: '#35f5c6', label: 'PRO',          labelVi: 'PRO',           refund: 800 },
+  { key: 'LIMITED', alt: 'LIMITED', pct: 34.00, color: '#c084fc', label: 'LIMITED',      labelVi: 'GIỚI HẠN',      refund: 2200 },
+  { key: 'LEGEND',  alt: 'LEGEND',  pct: 38.00, color: '#ffd65a', label: 'LEGEND',       labelVi: 'HUYỀN THOẠI',   refund: 6000 },
+  { key: 'MYTHIC',  alt: 'MYTHIC',  pct: 12.00, color: '#ff5c7c', label: 'MYTHIC',       labelVi: 'TỐI THƯỢNG',    refund: 12000 }
 ];
 
 export const GACHA_RATE_TABLE = STANDARD_RATES;
@@ -46,12 +48,12 @@ export const GACHA_CRATES = [
     icon: '🏸',
     tagVi: 'TIÊU CHUẨN',
     tagEn: 'STANDARD',
-    nameVi: 'BANNER VỢT BWF PRO',
-    nameEn: 'BWF PRO RACKET BANNER',
+    nameVi: 'HÒM VỢT BWF PRO',
+    nameEn: 'BWF PRO RACKET CRATE',
     descVi: '108 mẫu vợt • Legend 0.8% • Mythic 0.1% (1/1.000)',
     descEn: '108 rackets • 0.8% Legend • 0.1% Mythic',
-    cost1: 250,
-    cost10: 2250,
+    cost1: 200,
+    cost10: 1800,
     accent: '#35f5c6',
     gradient: 'linear-gradient(135deg, rgba(14,116,105,0.92), rgba(11,36,68,0.96))',
     rates: STANDARD_RATES,
@@ -67,12 +69,12 @@ export const GACHA_CRATES = [
     icon: '👟',
     tagVi: 'TIÊU CHUẨN',
     tagEn: 'STANDARD',
-    nameVi: 'BANNER GIÀY TỐC ĐỘ',
-    nameEn: 'SPEED COURT SHOE BANNER',
+    nameVi: 'HÒM GIÀY TỐC ĐỘ',
+    nameEn: 'SPEED COURT SHOE CRATE',
     descVi: '104 đôi giày • Legend 0.8% • Mythic 0.1% (1/1.000)',
     descEn: '104 court shoes • 0.8% Legend • 0.1% Mythic',
-    cost1: 250,
-    cost10: 2250,
+    cost1: 200,
+    cost10: 1800,
     accent: '#38bdf8',
     gradient: 'linear-gradient(135deg, rgba(12,74,110,0.94), rgba(18,22,52,0.96))',
     rates: STANDARD_RATES,
@@ -88,12 +90,12 @@ export const GACHA_CRATES = [
     icon: '👑',
     tagVi: 'ĐA DẠNG',
     tagEn: 'ALL-STAR',
-    nameVi: 'BANNER HỖN HỢP',
-    nameEn: 'ROYAL ALL-STAR BANNER',
+    nameVi: 'HÒM HỖN HỢP',
+    nameEn: 'ROYAL ALL-STAR CRATE',
     descVi: 'Cả Vợt & Giày (212 món) • Đủ mọi thương hiệu',
     descEn: 'All 212 Rackets & Shoes • Every brand featured',
-    cost1: 300,
-    cost10: 2700,
+    cost1: 250,
+    cost10: 2250,
     accent: '#94a3b8',
     gradient: 'linear-gradient(135deg, rgba(38,48,76,0.94), rgba(16,24,42,0.97))',
     rates: STANDARD_RATES,
@@ -107,14 +109,14 @@ export const GACHA_CRATES = [
   {
     id: 'limited_banner',
     icon: '⚡',
-    tagVi: 'ĐẢM BẢO PRO+',
-    tagEn: 'PRO+ ONLY',
-    nameVi: 'BANNER GIỚI HẠN & PRO',
-    nameEn: 'SIGNATURE LIMITED BANNER',
-    descVi: 'Không ra đồ PLAY/CƠ BẢN! Limited 24% • Legend 3.5%',
-    descEn: 'Zero Basic drops! 24% Limited • 3.5% Legend',
-    cost1: 2500,
-    cost10: 22500,
+    tagVi: 'TĂNG TỶ LỆ PRO+',
+    tagEn: 'RATE-UP PRO+',
+    nameVi: 'RƯƠNG GIỚI HẠN & PRO',
+    nameEn: 'SIGNATURE LIMITED CRATE',
+    descVi: 'Tăng tỷ lệ: Limited 23% • Legend 4.2% • Mythic 0.8%',
+    descEn: 'Rate-Up: 23% Limited • 4.2% Legend • 0.8% Mythic',
+    cost1: 900,
+    cost10: 8100,
     accent: '#c084fc',
     gradient: 'linear-gradient(135deg, rgba(88,28,135,0.94), rgba(30,18,58,0.98))',
     rates: LIMITED_RATES,
@@ -128,14 +130,14 @@ export const GACHA_CRATES = [
   {
     id: 'legend_banner',
     icon: '🏆',
-    tagVi: 'SIÊU VIP • LIMITED+',
-    tagEn: 'VIP • LIMITED+',
-    nameVi: 'BANNER HUYỀN THOẠI',
-    nameEn: 'LEGENDARY CROWN BANNER',
-    descVi: 'Đắt hơn mua lẻ! Đảm bảo Limited+ • Legend 19.5% • Mythic 2.5%',
-    descEn: 'High-roller banner! Guaranteed Limited+ • 19.5% Legend',
-    cost1: 35000,
-    cost10: 315000,
+    tagVi: 'TĂNG TỶ LỆ LEGEND',
+    tagEn: 'RATE-UP LEGEND',
+    nameVi: 'RƯƠNG HUYỀN THOẠI',
+    nameEn: 'LEGENDARY CROWN CRATE',
+    descVi: 'Tăng tỷ lệ cao: Limited 36% • Legend 19% • Mythic 3%',
+    descEn: 'Boosted odds: 36% Limited • 19% Legend • 3% Mythic',
+    cost1: 2800,
+    cost10: 25200,
     accent: '#ffd65a',
     gradient: 'linear-gradient(135deg, rgba(132,76,8,0.96), rgba(54,24,8,0.98))',
     rates: LEGEND_RATES,
@@ -149,14 +151,14 @@ export const GACHA_CRATES = [
   {
     id: 'mythic_banner',
     icon: '🔥',
-    tagVi: 'TỐI THƯỢNG • LEGEND+',
-    tagEn: 'APEX • LEGEND+',
-    nameVi: 'BANNER TỐI THƯỢNG (MYTHIC)',
-    nameEn: 'MYTHIC APEX BANNER',
-    descVi: 'CỰC ĐẮT • 100% Legend/Mythic! Tỉ lệ nổ MYTHIC 12.0%',
-    descEn: 'Ultra-expensive! 100% Legend/Mythic • 12% MYTHIC',
-    cost1: 60000,
-    cost10: 540000,
+    tagVi: 'TĂNG TỶ LỆ MYTHIC',
+    tagEn: 'RATE-UP MYTHIC',
+    nameVi: 'RƯƠNG TỐI THƯỢNG',
+    nameEn: 'MYTHIC APEX CRATE',
+    descVi: 'Tăng mạnh tỷ lệ hiếm: Legend 38% • Mythic 12%',
+    descEn: 'High rate-up odds: 38% Legend • 12% Mythic',
+    cost1: 5500,
+    cost10: 49500,
     accent: '#ff5c7c',
     gradient: 'linear-gradient(135deg, rgba(140,18,46,0.96), rgba(28,8,38,0.98))',
     rates: MYTHIC_RATES,

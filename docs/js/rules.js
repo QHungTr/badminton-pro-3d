@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COURT, SHUTTLE_RADIUS } from './constants.js?v=69';
-import { getLang } from './i18n.js?v=69';
+import { COURT, SHUTTLE_RADIUS } from './constants.js?v=70';
+import { getLang } from './i18n.js?v=70';
 
 // ============================================================================
 // OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER
@@ -125,26 +125,36 @@ export class ShotPowerGauge {
       this.currentPower = Math.min(1.0, this.currentPower + spd * dt);
     }
   }
-  releaseCharge(stamina) {
+  releaseCharge(stamina, assistLevel = 0) {
     const wasCharging = this.isCharging;
     const held = this.holdTime;
     const p = this.currentPower;
     const easy = this.isTouchEasy;
+    const isMaxAssist = assistLevel > 0.80;
+    const isOnAssist = assistLevel > 0.05;
     this.isCharging = false;
     this.holdTime = 0;
+
+    // ASSIST MAX: locks every contact to clean Max Sweet-Spot power & zero whiff/out risk!
+    if (isMaxAssist) {
+      this.flashTimer = 0.16;
+      return { powerRatio: Math.max(0.82, Math.min(0.90, p || 0.84)), zone: 'SWEET_SPOT', speedMultiplier: 1.21, depthScale: 1.0, errorMargin: 0.0, isQuickTap: held < this.tapThreshold, assisted: 'MAX' };
+    }
+
     // Quick tap (<150-170ms): ALWAYS crisp Sweet-Spot power (never punished as WEAK on mobile!)
     if (!wasCharging || held < this.tapThreshold) {
       this.flashTimer = 0.12;
-      return { powerRatio: 0.68, zone: 'SWEET_SPOT', speedMultiplier: 1.04, depthScale: 1.0, errorMargin: 0.0, isQuickTap: true };
+      return { powerRatio: isOnAssist ? 0.74 : 0.68, zone: 'SWEET_SPOT', speedMultiplier: isOnAssist ? 1.12 : 1.04, depthScale: 1.0, errorMargin: 0.0, isQuickTap: true, assisted: isOnAssist ? 'ON' : null };
     }
-    const sweetMax = easy ? 0.94 : (stamina > 50 ? 0.88 : 0.78);
-    if (p < 0.35) {
-      return { powerRatio: p, zone: 'WEAK', speedMultiplier: 0.84 + p * 0.35, depthScale: 0.86, errorMargin: easy ? 0.08 : 0.18, isQuickTap: false };
+    const sweetMax = (easy || isOnAssist) ? 0.94 : (stamina > 50 ? 0.88 : 0.78);
+    if (p < (isOnAssist ? 0.24 : 0.35)) {
+      return { powerRatio: p, zone: 'WEAK', speedMultiplier: 0.84 + p * 0.35, depthScale: 0.86, errorMargin: (easy || isOnAssist) ? 0.06 : 0.18, isQuickTap: false };
     } else if (p <= sweetMax) {
       this.flashTimer = 0.14;
-      return { powerRatio: p, zone: 'SWEET_SPOT', speedMultiplier: 1.02 + (p - 0.35) * 0.32, depthScale: 1.0, errorMargin: 0.0, isQuickTap: false };
+      const bonus = isOnAssist ? 0.06 : 0.0;
+      return { powerRatio: Math.max(p, isOnAssist ? 0.72 : p), zone: 'SWEET_SPOT', speedMultiplier: 1.02 + (p - 0.35) * 0.32 + bonus, depthScale: 1.0, errorMargin: 0.0, isQuickTap: false };
     } else {
-      const outRisk = Math.random() < (easy ? 0.12 : (stamina < 30 ? 0.42 : 0.22));
+      const outRisk = Math.random() < (isOnAssist ? 0.05 : (easy ? 0.12 : (stamina < 30 ? 0.42 : 0.22)));
       return { powerRatio: p, zone: 'OVERPOWER', speedMultiplier: 1.22, depthScale: 1.06, errorMargin: outRisk ? 0.38 : 0.06, isQuickTap: false };
     }
   }

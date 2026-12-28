@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=69';
-import { stepShuttle } from './physics.js?v=69';
-import { createSoftBlobShadow } from './vfx.js?v=69';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=70';
+import { stepShuttle } from './physics.js?v=70';
+import { createSoftBlobShadow } from './vfx.js?v=70';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -456,11 +456,12 @@ export class AthleteActor {
       o.material.needsUpdate = true;
     });
 
-    // Attach / refresh live animated 3D sparkles around the racket head for LIMITED / LEGEND / MYTHIC!
+    // Attach / refresh delicate crisp 4/8-point starburst glint sprites around racket head for LIMITED / LEGEND / MYTHIC!
     if (this._sparkleGroup) {
       this.racketMesh.remove(this._sparkleGroup);
       this._sparkleGroup.traverse(c => {
-        if (c.isMesh) {
+        if (c.isSprite && c.material) c.material.dispose();
+        else if (c.isMesh) {
           if (c.geometry) c.geometry.dispose();
           if (c.material) c.material.dispose();
         }
@@ -469,29 +470,75 @@ export class AthleteActor {
       this._sparkleMotes = [];
     }
     if (pbr.sparkles > 0) {
+      if (!AthleteActor._starGlintTex) {
+        const cv = document.createElement('canvas');
+        cv.width = 128; cv.height = 128;
+        const ctx = cv.getContext('2d');
+        const cx = 64, cy = 64;
+        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24);
+        rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+        rg.addColorStop(0.28, 'rgba(255,255,255,0.75)');
+        rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
+        const drawSpike = (ang, len, thick, alpha) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const lg = ctx.createLinearGradient(-len, 0, len, 0);
+          lg.addColorStop(0.0, 'rgba(255,255,255,0)');
+          lg.addColorStop(0.45, `rgba(255,255,255,${alpha})`);
+          lg.addColorStop(0.5, 'rgba(255,255,255,1)');
+          lg.addColorStop(0.55, `rgba(255,255,255,${alpha})`);
+          lg.addColorStop(1.0, 'rgba(255,255,255,0)');
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.moveTo(-len, 0);
+          ctx.lineTo(0, -thick);
+          ctx.lineTo(len, 0);
+          ctx.lineTo(0, thick);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+        // Razor-sharp 8-point starburst glint (matching glossy star sparkle reference!)
+        drawSpike(0, 62, 3.0, 0.94);
+        drawSpike(Math.PI / 2, 62, 3.0, 0.94);
+        drawSpike(Math.PI / 4, 34, 1.9, 0.72);
+        drawSpike(-Math.PI / 4, 34, 1.9, 0.72);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        AthleteActor._starGlintTex = tex;
+      }
       const grp = new THREE.Group();
       grp.name = 'RacketSparkleAura';
-      const starGeo = new THREE.OctahedronGeometry(tier === 'MYTHIC' ? 0.017 : 0.013, 0);
       const motes = [];
-      const colA = new THREE.Color(spec.accentHex || 0xffd65a);
-      const colB = new THREE.Color(tier === 'MYTHIC' ? (spec.secHex || 0x00f0ff) : 0xffffff);
-      for (let i = 0; i < pbr.sparkles; i++) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: i % 3 === 0 ? 0xffffff : (i % 2 === 0 ? colA : colB),
+      const colAccent = new THREE.Color(spec.accentHex || 0xffd65a);
+      const colWhite = new THREE.Color(0xffffff);
+      const count = tier === 'MYTHIC' ? 14 : (tier === 'LEGEND' ? 9 : 5);
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: AthleteActor._starGlintTex,
+          color: i % 3 === 0 ? colAccent : colWhite,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.95,
           blending: THREE.AdditiveBlending,
-          depthWrite: false
+          depthWrite: false,
+          sizeAttenuation: true
         });
-        const m = new THREE.Mesh(starGeo, mat);
-        grp.add(m);
+        const sp = new THREE.Sprite(mat);
+        const baseScale = (tier === 'MYTHIC' ? 0.082 : 0.064) * (i % 4 === 0 ? 1.45 : (i % 2 === 0 ? 0.92 : 0.58));
+        sp.scale.set(baseScale, baseScale, 1);
+        grp.add(sp);
         motes.push({
-          mesh: m, mat,
-          phase: (Math.PI * 2 * i) / pbr.sparkles,
-          radX: 0.105 + (i % 3) * 0.025,
-          radZ: 0.135 + (i % 2) * 0.03,
-          speed: (tier === 'MYTHIC' ? 2.8 : 1.7) + (i % 3) * 0.45,
-          zOff: -0.46 + ((i % 5) - 2) * 0.035
+          sprite: sp, mat, baseScale,
+          phase: (Math.PI * 2 * i) / count + i * 0.73,
+          radX: 0.095 + (i % 3) * 0.022,
+          radZ: 0.125 + (i % 2) * 0.028,
+          speed: (tier === 'MYTHIC' ? 1.9 : 1.25) + (i % 3) * 0.35,
+          twinkleSpd: 3.4 + (i % 4) * 1.15,
+          zOff: -0.45 + ((i % 5) - 2) * 0.042,
+          onShaft: i === count - 1
         });
       }
       this.racketMesh.add(grp);
@@ -508,13 +555,18 @@ export class AthleteActor {
     const t = this._sparkleTime;
     for (let i = 0; i < this._sparkleMotes.length; i++) {
       const m = this._sparkleMotes[i];
-      const ang = m.phase + t * m.speed;
-      m.mesh.position.set(Math.cos(ang) * m.radX, Math.sin(ang * 1.6) * 0.032, m.zOff + Math.sin(ang) * m.radZ * 0.65);
-      m.mesh.rotation.y = t * 3.5 + m.phase;
-      m.mesh.rotation.x = t * 2.2;
-      const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 4.2 + m.phase * 2.0));
-      m.mesh.scale.setScalar(0.55 + tw * 0.85);
-      m.mat.opacity = 0.35 + tw * 0.65;
+      if (!m.sprite) continue;
+      if (m.onShaft) {
+        m.sprite.position.set(0.012, 0.015, -0.22 + Math.sin(t * 1.6) * 0.08);
+      } else {
+        const ang = m.phase + t * m.speed;
+        m.sprite.position.set(Math.cos(ang) * m.radX, Math.sin(ang * 1.5) * 0.028, m.zOff + Math.sin(ang) * m.radZ * 0.62);
+      }
+      const tw = Math.pow(Math.max(0, Math.sin(t * m.twinkleSpd + m.phase * 2.1)), 2.2);
+      const s = m.baseScale * (0.28 + tw * 1.18);
+      m.sprite.scale.set(s, s, 1);
+      m.mat.rotation = m.phase + tw * 0.35;
+      m.mat.opacity = 0.20 + tw * 0.80;
     }
   }
 
@@ -530,7 +582,8 @@ export class AthleteActor {
     });
     if (this._sparkleGroup) {
       this._sparkleGroup.traverse(c => {
-        if (c.isMesh) {
+        if (c.isSprite && c.material) c.material.dispose();
+        else if (c.isMesh) {
           if (c.geometry) c.geometry.dispose();
           if (c.material) c.material.dispose();
         }
