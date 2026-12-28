@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=66';
+export const ASSET_VERSION = 'v=67';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -155,6 +155,17 @@ export const ARENA_THEMES = [
 ];
 
 export const CUSTOM_FLAGS = ['🇻🇳', '🇯🇵', '🇮🇩', '🇩🇰', '🇲🇾', '🇰🇷', '🇨🇳', '🇹🇭', '🇺🇸'];
+export const REGION_PRESETS = {
+  '🇻🇳': { labelVi: 'Việt Nam',   labelEn: 'Vietnam',     skinIdx: 2, heightCm: 173, build: 0.96, jerseyHex: '#d92626', headbandHex: '#ffd65a' },
+  '🇯🇵': { labelVi: 'Nhật Bản',   labelEn: 'Japan',       skinIdx: 1, heightCm: 174, build: 0.96, jerseyHex: '#e2e8f0', headbandHex: '#d92626' },
+  '🇮🇩': { labelVi: 'Indonesia',  labelEn: 'Indonesia',   skinIdx: 3, heightCm: 172, build: 0.98, jerseyHex: '#ea580c', headbandHex: '#d92626' },
+  '🇩🇰': { labelVi: 'Đan Mạch',   labelEn: 'Denmark',     skinIdx: 1, heightCm: 192, build: 1.04, jerseyHex: '#1d6fe8', headbandHex: '#ffffff' },
+  '🇲🇾': { labelVi: 'Malaysia',   labelEn: 'Malaysia',    skinIdx: 3, heightCm: 177, build: 0.98, jerseyHex: '#e8a416', headbandHex: '#111827' },
+  '🇰🇷': { labelVi: 'Hàn Quốc',   labelEn: 'South Korea', skinIdx: 1, heightCm: 179, build: 1.00, jerseyHex: '#1e2430', headbandHex: '#0ea5e9' },
+  '🇨🇳': { labelVi: 'Trung Quốc', labelEn: 'China',       skinIdx: 2, heightCm: 184, build: 1.02, jerseyHex: '#d92626', headbandHex: '#d92626' },
+  '🇹🇭': { labelVi: 'Thái Lan',   labelEn: 'Thailand',    skinIdx: 3, heightCm: 175, build: 0.97, jerseyHex: '#1d6fe8', headbandHex: '#ffd65a' },
+  '🇺🇸': { labelVi: 'Hoa Kỳ',     labelEn: 'USA',         skinIdx: 4, heightCm: 187, build: 1.06, jerseyHex: '#1e2430', headbandHex: '#ffffff' }
+};
 export const CUSTOM_JERSEYS = [
   { name: 'Gốc', hex: null },
   { name: 'Đỏ VN', hex: '#d92626' },
@@ -168,12 +179,12 @@ export const CUSTOM_JERSEYS = [
   { name: 'Hồng Neon', hex: '#db2777' }
 ];
 export const CUSTOM_SKINS = [
-  { name: 'Mặc định', mul: [1.0, 1.0, 1.0] },
-  { name: 'Sáng',     mul: [1.10, 1.08, 1.06] },
-  { name: 'Châu Á',   mul: [1.02, 0.99, 0.94] },
-  { name: 'Rám nắng', mul: [0.90, 0.84, 0.78] },
-  { name: 'Nâu mật',  mul: [0.76, 0.68, 0.60] },
-  { name: 'Nâu đậm',  mul: [0.58, 0.50, 0.44] }
+  { name: 'Mặc định', mul: [1.00, 1.00, 1.00] },
+  { name: 'Sáng',     mul: [1.20, 1.15, 1.12] },
+  { name: 'Châu Á',   mul: [1.06, 0.98, 0.86] },
+  { name: 'Rám nắng', mul: [0.88, 0.76, 0.64] },
+  { name: 'Nâu mật',  mul: [0.70, 0.56, 0.44] },
+  { name: 'Nâu đậm',  mul: [0.50, 0.39, 0.30] }
 ];
 export const CUSTOM_BANDS = ['#d92626', '#0ea5e9', '#ffd65a', '#10b981', '#ffffff', '#111827', '#a855f7', '#f97316'];
 

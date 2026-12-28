@@ -26,42 +26,54 @@ export class FeatherBurstFX {
   constructor(scene) {
     this.scene = scene;
     this.geo = new THREE.PlaneGeometry(0.022, 0.072);
+    this.sharedMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
+    // Pre-allocated zero-GC pool (eliminates mobile shader/material churn lag during long matches!)
+    this.maxFeathers = 24;
     this.feathers = [];
-  }
-  spawn(pos, dir, count = 3) {
-    for (let i = 0; i < count; i++) {
-      if (this.feathers.length > 48) {
-        const old = this.feathers.shift();
-        this.scene.remove(old.mesh);
-        old.mat.dispose();
-      }
-      const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-      const mesh = new THREE.Mesh(this.geo, mat);
-      mesh.position.copy(pos);
-      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-      this.scene.add(mesh);
-      const speed = 1.6 + Math.random() * 2.2;
+    this.cursor = 0;
+    for (let i = 0; i < this.maxFeathers; i++) {
+      const mesh = new THREE.Mesh(this.geo, this.sharedMat);
+      mesh.visible = false;
+      scene.add(mesh);
       this.feathers.push({
-        mesh, mat,
-        vel: new THREE.Vector3(
-          dir.x * 0.15 + (Math.random() - 0.5) * speed,
-          0.6 + Math.random() * 1.4,
-          dir.z * 0.15 + (Math.random() - 0.5) * speed
-        ),
-        age: 0, life: 2.2 + Math.random() * 1.0,
-        spin: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9),
-        phase: Math.random() * 6.28
+        mesh,
+        active: false,
+        vel: new THREE.Vector3(),
+        spin: new THREE.Vector3(),
+        age: 0, life: 2.0, phase: 0
       });
     }
   }
+  spawn(pos, dir, count = 3) {
+    const n = Math.min(count, 6);
+    for (let i = 0; i < n; i++) {
+      const f = this.feathers[this.cursor];
+      this.cursor = (this.cursor + 1) % this.maxFeathers;
+      f.active = true;
+      f.mesh.visible = true;
+      f.mesh.scale.setScalar(1);
+      f.mesh.position.copy(pos);
+      f.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      const speed = 1.6 + Math.random() * 2.1;
+      f.vel.set(
+        dir.x * 0.15 + (Math.random() - 0.5) * speed,
+        0.6 + Math.random() * 1.4,
+        dir.z * 0.15 + (Math.random() - 0.5) * speed
+      );
+      f.spin.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
+      f.age = 0;
+      f.life = 1.8 + Math.random() * 0.9;
+      f.phase = Math.random() * 6.28;
+    }
+  }
   update(rawDt) {
-    for (let i = this.feathers.length - 1; i >= 0; i--) {
+    for (let i = 0; i < this.maxFeathers; i++) {
       const f = this.feathers[i];
+      if (!f.active) continue;
       f.age += rawDt;
       if (f.age >= f.life) {
-        this.scene.remove(f.mesh);
-        f.mat.dispose();
-        this.feathers.splice(i, 1);
+        f.active = false;
+        f.mesh.visible = false;
         continue;
       }
       if (f.mesh.position.y > 0.018) {
@@ -74,8 +86,8 @@ export class FeatherBurstFX {
         f.mesh.rotation.y += f.spin.y * rawDt;
         f.mesh.rotation.z += f.spin.z * rawDt;
       }
-      if (f.age > f.life - 0.7) {
-        f.mat.opacity = Math.max(0, (f.life - f.age) / 0.7);
+      if (f.age > f.life - 0.6) {
+        f.mesh.scale.setScalar(Math.max(0.05, (f.life - f.age) / 0.6));
       }
     }
   }
@@ -95,7 +107,10 @@ export class ShuttleTrailRenderer {
     this.maxBuf = 24;
     this.maxPoints = 0;
     this.baseWidth = 0.028;
-    this.points = [];
+    // Zero-GC pre-allocated ring buffer (eliminates 60 Vector3 clones/sec on mobile!)
+    this.ring = Array.from({ length: this.maxBuf }, () => new THREE.Vector3());
+    this.head = 0;
+    this.count = 0;
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(this.maxBuf * 6 * 3);
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -134,16 +149,19 @@ export class ShuttleTrailRenderer {
   }
   update(shuttlePos, cameraPos, isMoving) {
     if (!isMoving || this.maxPoints < 2) { this.clear(); return; }
-    this.points.unshift(shuttlePos.clone());
-    if (this.points.length > this.maxPoints) this.points.pop();
-    const n = this.points.length;
+    this.head = (this.head + this.maxBuf - 1) % this.maxBuf;
+    this.ring[this.head].copy(shuttlePos);
+    const cap = Math.min(this.maxPoints, this.maxBuf);
+    this.count = Math.min(this.count + 1, cap);
+    const n = this.count;
     if (n < 2) { this.mesh.geometry.setDrawRange(0, 0); return; }
     const posAttr = this.mesh.geometry.attributes.position;
     const arr = posAttr.array;
     let vi = 0;
-    const segs = Math.min(n - 1, this.maxBuf);
+    const segs = n - 1;
     for (let i = 0; i < segs; i++) {
-      const curr = this.points[i], next = this.points[i + 1];
+      const curr = this.ring[(this.head + i) % this.maxBuf];
+      const next = this.ring[(this.head + i + 1) % this.maxBuf];
       this._dir.subVectors(next, curr).normalize();
       this._toCam.subVectors(cameraPos, curr).normalize();
       this._side.crossVectors(this._dir, this._toCam).normalize();
@@ -165,7 +183,7 @@ export class ShuttleTrailRenderer {
     this.mesh.geometry.setDrawRange(0, vi / 3);
   }
   clear() {
-    this.points.length = 0;
+    this.count = 0;
     this.mesh.geometry.setDrawRange(0, 0);
   }
 }

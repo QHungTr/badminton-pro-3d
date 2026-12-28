@@ -779,15 +779,39 @@ button, input, select, textarea {
 }
 @media (max-width: 720px) { .gacha-crate-grid { grid-template-columns: 1fr; } }
 .gacha-crate-card {
-  position: relative; overflow: hidden; border-radius: 16px; padding: 14px 12px;
+  position: relative; overflow: hidden; border-radius: 16px; padding: 12px 11px;
   border: 1.5px solid var(--crate-accent, #35f5c6);
-  display: flex; flex-direction: column; gap: 8px; text-align: center;
+  display: flex; flex-direction: column; gap: 7px; text-align: center;
   box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
 }
-.gacha-crate-icon {
-  font-size: 40px; line-height: 1; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.5));
-  animation: gachaFloat 2.8s ease-in-out infinite;
+.gacha-crate-card:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(0,0,0,0.58); }
+.gacha-crate-card.selected-banner { box-shadow: 0 0 0 2px #fff, 0 0 26px var(--crate-accent, #35f5c6); }
+.gacha-crate-card.banner-legend_banner { box-shadow: 0 8px 28px rgba(255, 214, 90, 0.28); }
+.gacha-crate-card.banner-mythic_banner {
+  border-color: #ff5c7c;
+  box-shadow: 0 8px 34px rgba(255, 92, 124, 0.42), inset 0 0 28px rgba(255, 214, 90, 0.12);
 }
+.gacha-banner-tag {
+  align-self: center; font-size: 9px; font-weight: 900; letter-spacing: 0.7px;
+  padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor;
+  background: rgba(6, 12, 24, 0.72);
+}
+.gacha-promo-fan {
+  position: relative; height: 84px; display: flex; align-items: center; justify-content: center;
+  margin: 2px 0;
+}
+.gacha-promo-fan img {
+  position: absolute; width: 72px; height: 72px; object-fit: cover;
+  border-radius: 11px; border: 1.5px solid var(--crate-accent, #fff);
+  box-shadow: 0 8px 18px rgba(0,0,0,0.6); pointer-events: none;
+}
+.gacha-promo-fan .gp-fan-0 { transform: translateX(-52px) rotate(-14deg) scale(0.86); z-index: 1; opacity: 0.9; }
+.gacha-promo-fan .gp-fan-1 { transform: translateY(-3px) scale(1.04); z-index: 3; }
+.gacha-promo-fan .gp-fan-2 { transform: translateX(52px) rotate(14deg) scale(0.86); z-index: 2; opacity: 0.9; }
+.region-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; padding: 5px 8px; }
+.region-chip span { font-size: 10px; }
 @keyframes gachaFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 .gacha-crate-name { font-size: 13.5px; font-weight: 900; color: #fff; letter-spacing: 0.4px; }
 .gacha-crate-desc { font-size: 10.5px; color: #cfe2f5; line-height: 1.35; min-height: 28px; }

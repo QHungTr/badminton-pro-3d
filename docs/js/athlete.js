@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=66';
-import { stepShuttle } from './physics.js?v=66';
-import { createSoftBlobShadow } from './vfx.js?v=66';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=67';
+import { stepShuttle } from './physics.js?v=67';
+import { createSoftBlobShadow } from './vfx.js?v=67';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -398,26 +398,144 @@ export class AthleteActor {
 
   applyRacketVisual(spec) {
     if (!this.racketMesh || !spec) return;
+    const tier = spec.tier || 'GAME';
+    // Tier-calibrated PBR glossy metallic sheen (MYTHIC = mirror-glossy chrome + emissive glow + live sparkles!)
+    const pbr = {
+      GAME:    { metal: 0.14, rough: 0.54, frameEm: 0.00, accEm: 0.00, strEm: 0.00, sparkles: 0 },
+      TOUR:    { metal: 0.34, rough: 0.36, frameEm: 0.00, accEm: 0.08, strEm: 0.00, sparkles: 0 },
+      PRO:     { metal: 0.56, rough: 0.24, frameEm: 0.04, accEm: 0.18, strEm: 0.04, sparkles: 0 },
+      LIMITED: { metal: 0.72, rough: 0.18, frameEm: 0.14, accEm: 0.42, strEm: 0.10, sparkles: 4 },
+      LEGEND:  { metal: 0.86, rough: 0.13, frameEm: 0.26, accEm: 0.78, strEm: 0.20, sparkles: 7 },
+      MYTHIC:  { metal: 0.94, rough: 0.08, frameEm: 0.48, accEm: 1.35, strEm: 0.42, sparkles: 12 }
+    }[tier] || { metal: 0.14, rough: 0.54, frameEm: 0, accEm: 0, strEm: 0, sparkles: 0 };
+
+    this._racketTier = tier;
+    this._racketBaseStrEm = pbr.strEm;
+
     this.racketMesh.traverse(o => {
       if (!o.isMesh || !o.material) return;
-      o.material = o.material.clone();
+      if (!o.userData.clonedRktMat) {
+        o.material = o.material.clone();
+        o.userData.clonedRktMat = true;
+      }
       const mn = (o.material.name || '').toLowerCase();
       if (mn.includes('stringbed')) {
         o.material.color.setHex(spec.stringHex || 0xffffff);
-        o.material.emissive = new THREE.Color(0x35f5c6);
-        o.material.emissiveIntensity = 0.0;
+        o.material.metalness = pbr.sparkles ? 0.25 : 0.0;
+        o.material.roughness = pbr.sparkles ? 0.28 : 0.62;
+        o.material.emissive = new THREE.Color(pbr.strEm > 0 ? (spec.stringHex || spec.accentHex || 0x35f5c6) : 0x35f5c6);
+        o.material.emissiveIntensity = pbr.strEm;
         this.stringBedMat = o.material;
       } else if (mn.includes('grip')) {
         o.material.color.setHex(spec.gripHex || 0x111318);
+        o.material.metalness = tier === 'MYTHIC' ? 0.28 : 0.04;
+        o.material.roughness = tier === 'MYTHIC' ? 0.42 : 0.78;
+        o.material.emissive.setHex(0x000000);
+        o.material.emissiveIntensity = 0.0;
       } else if (mn.includes('gold')) {
         o.material.color.setHex(spec.accentHex || 0xffd65a);
+        o.material.metalness = Math.min(1, pbr.metal + 0.08);
+        o.material.roughness = Math.max(0.06, pbr.rough - 0.03);
+        o.material.emissive.setHex(spec.accentHex || 0xffd65a);
+        o.material.emissiveIntensity = pbr.accEm;
       } else if (mn.includes('crimson')) {
         o.material.color.setHex(spec.secHex || 0xdc2626);
+        o.material.metalness = pbr.metal;
+        o.material.roughness = pbr.rough;
+        o.material.emissive.setHex(spec.secHex || 0xdc2626);
+        o.material.emissiveIntensity = pbr.frameEm * 0.9;
       } else {
         o.material.color.setHex(spec.frameHex || 0x151923);
+        o.material.metalness = pbr.metal;
+        o.material.roughness = pbr.rough;
+        o.material.emissive.setHex(pbr.frameEm > 0.1 ? (spec.accentHex || spec.frameHex || 0xffffff) : (spec.frameHex || 0x000000));
+        o.material.emissiveIntensity = pbr.frameEm;
       }
       o.material.needsUpdate = true;
     });
+
+    // Attach / refresh live animated 3D sparkles around the racket head for LIMITED / LEGEND / MYTHIC!
+    if (this._sparkleGroup) {
+      this.racketMesh.remove(this._sparkleGroup);
+      this._sparkleGroup.traverse(c => {
+        if (c.isMesh) {
+          if (c.geometry) c.geometry.dispose();
+          if (c.material) c.material.dispose();
+        }
+      });
+      this._sparkleGroup = null;
+      this._sparkleMotes = [];
+    }
+    if (pbr.sparkles > 0) {
+      const grp = new THREE.Group();
+      grp.name = 'RacketSparkleAura';
+      const starGeo = new THREE.OctahedronGeometry(tier === 'MYTHIC' ? 0.017 : 0.013, 0);
+      const motes = [];
+      const colA = new THREE.Color(spec.accentHex || 0xffd65a);
+      const colB = new THREE.Color(tier === 'MYTHIC' ? (spec.secHex || 0x00f0ff) : 0xffffff);
+      for (let i = 0; i < pbr.sparkles; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: i % 3 === 0 ? 0xffffff : (i % 2 === 0 ? colA : colB),
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const m = new THREE.Mesh(starGeo, mat);
+        grp.add(m);
+        motes.push({
+          mesh: m, mat,
+          phase: (Math.PI * 2 * i) / pbr.sparkles,
+          radX: 0.105 + (i % 3) * 0.025,
+          radZ: 0.135 + (i % 2) * 0.03,
+          speed: (tier === 'MYTHIC' ? 2.8 : 1.7) + (i % 3) * 0.45,
+          zOff: -0.46 + ((i % 5) - 2) * 0.035
+        });
+      }
+      this.racketMesh.add(grp);
+      this._sparkleGroup = grp;
+      this._sparkleMotes = motes;
+      this._sparkleTime = 0;
+      this.updateRacketSparkles(0.016);
+    }
+  }
+
+  updateRacketSparkles(dt) {
+    if (!this._sparkleMotes || this._sparkleMotes.length === 0) return;
+    this._sparkleTime = (this._sparkleTime || 0) + dt;
+    const t = this._sparkleTime;
+    for (let i = 0; i < this._sparkleMotes.length; i++) {
+      const m = this._sparkleMotes[i];
+      const ang = m.phase + t * m.speed;
+      m.mesh.position.set(Math.cos(ang) * m.radX, Math.sin(ang * 1.6) * 0.032, m.zOff + Math.sin(ang) * m.radZ * 0.65);
+      m.mesh.rotation.y = t * 3.5 + m.phase;
+      m.mesh.rotation.x = t * 2.2;
+      const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 4.2 + m.phase * 2.0));
+      m.mesh.scale.setScalar(0.55 + tw * 0.85);
+      m.mat.opacity = 0.35 + tw * 0.65;
+    }
+  }
+
+  disposeCustomResources() {
+    this.root.traverse(o => {
+      if (!o.isMesh) return;
+      if (o.userData.origMap && o.material && o.material.map && o.material.map !== o.userData.origMap) {
+        o.material.map.dispose();
+        o.material.dispose();
+      } else if (o.userData.clonedRktMat && o.material) {
+        o.material.dispose();
+      }
+    });
+    if (this._sparkleGroup) {
+      this._sparkleGroup.traverse(c => {
+        if (c.isMesh) {
+          if (c.geometry) c.geometry.dispose();
+          if (c.material) c.material.dispose();
+        }
+      });
+      this._sparkleGroup = null;
+      this._sparkleMotes = [];
+    }
   }
 
   applyCustomAppearance(custom) {
@@ -1228,9 +1346,10 @@ export class AthleteActor {
       this.racketMesh.rotation.x = whip;
       if (this.shaftFlexTimer === 0) this.racketMesh.rotation.x = 0;
     }
-    if (this.stringBedMat && this.stringBedMat.emissiveIntensity > 0.01) {
-      this.stringBedMat.emissiveIntensity = Math.max(0, this.stringBedMat.emissiveIntensity - dt * 18);
+    if (this.stringBedMat && this.stringBedMat.emissiveIntensity > (this._racketBaseStrEm || 0) + 0.01) {
+      this.stringBedMat.emissiveIntensity = Math.max(this._racketBaseStrEm || 0, this.stringBedMat.emissiveIntensity - dt * 18);
     }
+    this.updateRacketSparkles(dt);
 
     const speedRatio = skipKinematics
       ? (this.vel.length() / Math.max(0.1, this.attrs.moveSpeed))

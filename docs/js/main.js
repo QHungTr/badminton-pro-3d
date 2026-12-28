@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {
   ASSET_VERSION, COURT, GRAVITY, BASE_VT, SHUTTLE_RADIUS,
-  TOURNAMENTS, ARENA_THEMES, CUSTOM_FLAGS, CUSTOM_JERSEYS, CUSTOM_SKINS, CUSTOM_BANDS,
+  TOURNAMENTS, ARENA_THEMES, CUSTOM_FLAGS, REGION_PRESETS, CUSTOM_JERSEYS, CUSTOM_SKINS, CUSTOM_BANDS,
   ATHLETE_KEYS, ATHLETE_NAMES, AI_PROFILES,
   NET_PHYSICS_DT, NET_MAX_SUBSTEPS, NET_HISTORY_MS, NET_MAX_REWIND_MS,
   NET_MAX_SHOT_AGE_MS, NET_INPUT_TIMEOUT_MS, NET_INTERP_DELAY_P2P_MS,
@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=66';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=66';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=66';
-import { SoundBank } from './audio.js?v=66';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=66';
-import { AthleteActor } from './athlete.js?v=66';
-import { SocialMultiManager } from './multiplayer.js?v=66';
-import { getLang, setLang, t } from './i18n.js?v=66';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=66';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=66';
+} from './constants.js?v=67';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=67';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=67';
+import { SoundBank } from './audio.js?v=67';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=67';
+import { AthleteActor } from './athlete.js?v=67';
+import { SocialMultiManager } from './multiplayer.js?v=67';
+import { getLang, setLang, t } from './i18n.js?v=67';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=67';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=67';
 import {
-  GACHA_RATE_TABLE, GACHA_CRATES, tierRank,
+  GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=66';
-import { TutorialManager } from './tutorial.js?v=66';
+} from './gacha.js?v=67';
+import { TutorialManager } from './tutorial.js?v=67';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -269,9 +269,11 @@ class BadmintonGame {
     if (this.gfxQuality === 'balanced') {
       return { base: Math.min(nativeDpr, 2.0), min: Math.min(nativeDpr, 1.35), max: Math.min(nativeDpr, 2.0) };
     }
-    // Default 'native': FIT FULL NATIVE RESOLUTION (razor-sharp lines, crowd & athletes on high-DPR phones & Retina!)
-    const cap = Math.min(nativeDpr, 3.0);
-    return { base: cap, min: Math.min(nativeDpr, 2.0), max: cap };
+    // Smart thermal-aware DPR bounds: start crisp on phones (<=2.25x) & allow graceful drop to 1.25x before SoC throttles!
+    const isMob = this.isTouchDevice || Math.min(window.innerWidth || 800, window.innerHeight || 600) <= 560;
+    const cap = isMob ? Math.min(nativeDpr, 2.25) : Math.min(nativeDpr, 2.5);
+    const minMob = isMob ? Math.min(nativeDpr, 1.25) : Math.min(nativeDpr, 1.5);
+    return { base: cap, min: minMob, max: cap };
   }
 
   toggleGfxQuality() {
@@ -354,8 +356,11 @@ class BadmintonGame {
     this.dom = {};
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
     this.scene = new THREE.Scene();
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose();
+    pmrem.dispose();
     if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.28;
     this.scene.background = new THREE.Color(0x090c12);
     this.scene.fog = new THREE.FogExp2(0x090c12, 0.025);
@@ -2504,7 +2509,10 @@ class BadmintonGame {
     this.impactMarker.visible = false;
     this.trainingRing.visible = false;
 
-    this.athletes.forEach(a => this.scene.remove(a.root));
+    this.athletes.forEach(a => {
+      if (a.disposeCustomResources) a.disposeCustomResources();
+      this.scene.remove(a.root);
+    });
     this.athletes = [];
 
     const demoAttrs = { moveSpeed: 4.5, smashPower: 1.05, netPrecision: 1.15, staminaRecovery: 1.15, maxStamina: 120 };
@@ -2954,13 +2962,17 @@ class BadmintonGame {
       };
       cForm.innerHTML = `
         <div class="ca-section">
-          <div class="ca-lbl">${en ? 'ATHLETE NAME & FLAG' : 'TÊN VĐV & QUỐC KỲ'}</div>
+          <div class="ca-lbl">${en ? 'ATHLETE NAME & REGION (AUTO SKIN/HEIGHT)' : 'TÊN VĐV & KHU VỰC (TỰ ĐỔI MÀU DA & THỂ HÌNH)'}</div>
           <div style="display:flex;gap:6px;">
             <input type="text" id="ca-name-inp" class="mp-input" maxlength="14" value="${(c.name || '').replace(/"/g, '&quot;')}" placeholder="${en ? 'Your pro name...' : 'Nhập tên VĐV của bạn...'}" />
             <button class="btn-mini green" id="ca-save-name">${en ? 'SAVE' : 'LƯU'}</button>
           </div>
           <div class="chip-row" id="ca-flags">
-            ${CUSTOM_FLAGS.map(fl => `<button class="chip-btn ${c.flag === fl ? 'active' : ''}" data-flag="${fl}">${fl}</button>`).join('')}
+            ${CUSTOM_FLAGS.map(fl => {
+              const rp = REGION_PRESETS[fl];
+              const lbl = rp ? (en ? rp.labelEn : rp.labelVi) : fl;
+              return `<button class="chip-btn region-chip ${c.flag === fl ? 'active' : ''}" data-flag="${fl}" title="${lbl}">${fl} <span>${lbl}</span></button>`;
+            }).join('')}
           </div>
           <div class="ca-lbl" style="margin-top:4px;">${en ? 'BASE MODEL / GENDER' : 'DÁNG NGƯỜI GỐC (NAM / NỮ)'}</div>
           <div class="chip-row" id="ca-bases">
@@ -3020,7 +3032,26 @@ class BadmintonGame {
         updateCustom({ name: val }, false);
         this.showToast(en ? `Athlete name saved: ${val || 'YOU'}` : `Đã lưu tên VĐV: ${val || 'BẠN'}`);
       };
-      cForm.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => updateCustom({ flag: b.dataset.flag }, false));
+      cForm.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => {
+        const fl = b.dataset.flag;
+        const rp = REGION_PRESETS[fl];
+        if (rp) {
+          updateCustom({
+            flag: fl,
+            skinIdx: rp.skinIdx,
+            heightCm: rp.heightCm,
+            build: rp.build,
+            jerseyHex: rp.jerseyHex,
+            headbandHex: rp.headbandHex
+          }, true);
+          const skinNm = (CUSTOM_SKINS[rp.skinIdx] || CUSTOM_SKINS[0]).name;
+          this.showToast(en
+            ? `${fl} ${rp.labelEn} • ${rp.heightCm}cm • Skin preset applied!`
+            : `${fl} ${rp.labelVi} • ${rp.heightCm}cm • Da ${skinNm}!`);
+        } else {
+          updateCustom({ flag: fl }, true);
+        }
+      });
       cForm.querySelectorAll('[data-base]').forEach(b => b.onclick = () => updateCustom({ baseIdx: +b.dataset.base }, true));
       cForm.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => updateCustom({ dominantHand: b.dataset.hand }, true));
       cForm.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => updateCustom({ skinIdx: +b.dataset.skin }, true));
@@ -3082,6 +3113,9 @@ class BadmintonGame {
     const el = document.getElementById('gacha-arena');
     if (!el) return;
     if (this._gachaSpinning) return; // Don't clobber active roulette animation!
+    if (!this._selectedGachaBanner) this._selectedGachaBanner = 'racket';
+    const activeBanner = getCrateById(this._selectedGachaBanner);
+    const activeRates = activeBanner.rates || GACHA_RATE_TABLE;
     const stats = loadGachaStats();
     const lastHtml = stats.lastResults.slice(0, 8).map(r =>
       `<span class="gacha-hist-chip" style="--rc:${r.color};">${r.kind === 'shoe' ? '👟' : '🏸'} ${r.name.split(' ').slice(-2).join(' ')}</span>`
@@ -3090,8 +3124,8 @@ class BadmintonGame {
     el.innerHTML = `
       <div class="gacha-hero-strip">
         <div style="text-align:left;">
-          <b style="color:#ffd65a;font-size:13px;letter-spacing:0.4px;">🎲 ${en ? 'BWF MYSTERY CRATES • ULTRA-RARE DROPS' : 'QUAY HÒM BWF • TỈ LỆ RƠI ĐỒ HIẾM CỰC THẤP'}</b>
-          <div style="font-size:10.5px;color:#b8d0e8;margin-top:2px;">${en ? 'Duplicates automatically convert to Coins! Legend 0.80% • Mythic 0.10% (1/1,000).' : 'Trùng món tự hoàn Xu theo độ hiếm! Huyền thoại 0.80% • Tối thượng 0.10% (1/1.000).'}</div>
+          <b style="color:#ffd65a;font-size:13px;letter-spacing:0.4px;">🎲 ${en ? 'BWF FEATURED GACHA BANNERS (6 BANNERS)' : 'SẢNH BANNER QUAY HÒM BWF (6 BANNER)'}</b>
+          <div style="font-size:10.5px;color:#b8d0e8;margin-top:2px;">${en ? 'Standard Crates have ultra-low 0.1% Mythic odds. High-roller Legend & Mythic Banners cost more than buying direct!' : 'Hòm thường cực hiếm (Mythic 0.1%). Banner Huyền Thoại & Tối Thượng giá cực đắt để săn đồ đảm bảo!'}</div>
         </div>
         <div class="gacha-hero-stats">
           <span>${en ? 'Pulls' : 'Đã quay'}: <b>${stats.totalPulls}</b></span>
@@ -3103,9 +3137,12 @@ class BadmintonGame {
 
       <div class="gacha-crate-grid">
         ${GACHA_CRATES.map(cr => `
-          <div class="gacha-crate-card" style="background:${cr.gradient};--crate-accent:${cr.accent};">
-            <div class="gacha-crate-icon">${cr.icon}</div>
-            <div class="gacha-crate-name">${en ? cr.nameEn : cr.nameVi}</div>
+          <div class="gacha-crate-card banner-${cr.id} ${this._selectedGachaBanner === cr.id ? 'selected-banner' : ''}" data-select-banner="${cr.id}" style="background:${cr.gradient};--crate-accent:${cr.accent};">
+            <div class="gacha-banner-tag" style="color:${cr.accent};border-color:${cr.accent};">${en ? cr.tagEn : cr.tagVi}</div>
+            <div class="gacha-promo-fan">
+              ${(cr.promoImgs || []).map((src, i) => `<img src="${src}" class="gp-fan-${i}" alt="" decoding="async" />`).join('')}
+            </div>
+            <div class="gacha-crate-name">${cr.icon} ${en ? cr.nameEn : cr.nameVi}</div>
             <div class="gacha-crate-desc">${en ? cr.descEn : cr.descVi}</div>
             <div class="gacha-btn-row">
               <button class="gacha-spin-btn" data-gacha-crate="${cr.id}" data-gacha-cnt="1">
@@ -3124,12 +3161,12 @@ class BadmintonGame {
       <div id="gacha-stage-box" class="gacha-stage-box" style="display:${this._lastGachaMarkup ? 'block' : 'none'};">${this._lastGachaMarkup || ''}</div>
 
       <div class="gacha-rate-box">
-        <div class="gacha-rate-title">📊 ${en ? 'TRANSPARENT DROP RATES (TOTAL 100.00%)' : 'BẢNG TỈ LỆ RƠI CÔNG KHAI (TỔNG 100.00%)'}</div>
+        <div class="gacha-rate-title">📊 ${en ? `DROP RATES: ${activeBanner.nameEn}` : `TỈ LỆ RƠI: ${activeBanner.nameVi}`} (100.00%)</div>
         <div class="gacha-rate-bar">
-          ${GACHA_RATE_TABLE.map(r => `<div style="width:${r.pct}%;background:${r.color};min-width:${r.pct < 1 ? '3px' : '0'};" title="${r.label}: ${r.pct}%"></div>`).join('')}
+          ${activeRates.map(r => `<div style="width:${r.pct}%;background:${r.color};min-width:${r.pct < 1 ? '3px' : '0'};" title="${r.label}: ${r.pct}%"></div>`).join('')}
         </div>
-        <div class="gacha-rate-grid">
-          ${GACHA_RATE_TABLE.map(r => `
+        <div class="gacha-rate-grid" style="grid-template-columns:repeat(${Math.min(6, activeRates.length)}, minmax(0, 1fr));">
+          ${activeRates.map(r => `
             <div class="gacha-rate-pill" style="--rc:${r.color};">
               <b>${r.pct.toFixed(r.pct < 1 ? 2 : 1)}%</b>
               <span>${en ? r.label : r.labelVi}</span>
@@ -3140,8 +3177,19 @@ class BadmintonGame {
       </div>
     `;
 
+    el.querySelectorAll('[data-select-banner]').forEach(card => {
+      card.onclick = (ev) => {
+        if (ev.target.closest('button')) return;
+        this._selectedGachaBanner = card.dataset.selectBanner;
+        this.sound.play('click');
+        this.renderGachaArena(en, cUnit);
+      };
+    });
     el.querySelectorAll('[data-gacha-crate]').forEach(btn => {
-      btn.onclick = () => this.openGachaCrate(btn.dataset.gachaCrate, +btn.dataset.gachaCnt);
+      btn.onclick = () => {
+        this._selectedGachaBanner = btn.dataset.gachaCrate;
+        this.openGachaCrate(btn.dataset.gachaCrate, +btn.dataset.gachaCnt);
+      };
     });
     this._bindGachaResultButtons();
   }
@@ -3457,6 +3505,7 @@ class BadmintonGame {
         if (cp.autoSpin && cp.dragX == null) cp.yaw += dt * 0.42;
         cp.pivot.rotation.y = cp.yaw;
         if (cp.actor && cp.actor.mixer) cp.actor.mixer.update(dt * 0.65);
+        if (cp.actor && cp.actor.updateRacketSparkles) cp.actor.updateRacketSparkles(dt);
         cp.renderer.render(cp.scene, cp.camera);
         cp.raf = requestAnimationFrame(tick);
       };
@@ -3505,7 +3554,10 @@ class BadmintonGame {
       this.applyArenaTheme(this.arenaThemeIdx);
     }
 
-    this.athletes.forEach(a => this.scene.remove(a.root));
+    this.athletes.forEach(a => {
+      if (a.disposeCustomResources) a.disposeCustomResources();
+      this.scene.remove(a.root);
+    });
     this.athletes = [];
 
     const cust = Save.customAthlete;
@@ -4518,7 +4570,9 @@ class BadmintonGame {
         if (fCount > 0) this.featherFX.spawn(startPos, vel, fCount);
       }
       // Update individual 16-feather 3D skirt (missing feathers, bent quills, jagged stubs, scuffed color!)
-      if (this.shuttleFeatherCtrl) applyShuttleFeatherWear(this.shuttleFeatherCtrl, this.shuttleWear);
+      if (this.shuttleFeatherCtrl && Math.abs(this.shuttleWear - this.shuttleFeatherCtrl.lastWear) >= 1.5) {
+        applyShuttleFeatherWear(this.shuttleFeatherCtrl, this.shuttleWear);
+      }
       // Dual-Ring Additive Shockwave + ImpactJuiceManager Hitstop (55ms Smash / 25ms Drive-Clear)!
       if (shotType === 'JumpSmash' || shotType === 'Smash') {
         const isJS = shotType === 'JumpSmash';
@@ -5897,23 +5951,21 @@ class BadmintonGame {
       this._fpsFrames++;
       this._fpsAccum += rawDt;
       this._dprCooldown = Math.max(0, (this._dprCooldown || 0) - rawDt);
-      if (this._fpsAccum >= 2.5 && this._dprCooldown <= 0) {
+      if (this._fpsAccum >= 2.0 && this._dprCooldown <= 0) {
         const avgFps = this._fpsFrames / this._fpsAccum;
         this._fpsFrames = 0;
         this._fpsAccum = 0;
         let nextDpr = this.curDpr;
-        // Stay crisp at Native HD unless FPS genuinely drops below 32 FPS for sustained 3.5s (never blur phones unnecessarily!)
-        if (this.gfxQuality !== 'native' && avgFps < 34 && this.curDpr > this.minDpr) {
-          nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.15).toFixed(2));
-        } else if (this.gfxQuality === 'native' && avgFps < 26 && this.curDpr > this.minDpr) {
+        // Proactive thermal protection on phones: step down cleanly when FPS dips below 46 before severe lag sets in!
+        if (avgFps < 46 && this.curDpr > this.minDpr) {
           nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.25).toFixed(2));
-        } else if (avgFps >= 54 && this.curDpr < this.maxDpr) {
+        } else if (avgFps >= 57 && this.curDpr < this.maxDpr) {
           nextDpr = Math.min(this.maxDpr, +(this.curDpr + 0.15).toFixed(2));
         }
         if (Math.abs(nextDpr - this.curDpr) >= 0.05) {
           this.curDpr = nextDpr;
           this.renderer.setPixelRatio(this.curDpr);
-          this._dprCooldown = 5.0;
+          this._dprCooldown = avgFps < 46 ? 3.5 : 10.0;
         }
       }
     }
@@ -6580,7 +6632,9 @@ class BadmintonGame {
       shFill.classList.toggle('warn-shuttle', this.shuttleWear < 65 && this.shuttleWear >= 40);
       shFill.classList.toggle('worn-shuttle', this.shuttleWear < 40);
       const shPct = this.dom.shPct || (this.dom.shPct = document.getElementById('shuttle-pct'));
-      if (this.shuttleFeatherCtrl) applyShuttleFeatherWear(this.shuttleFeatherCtrl, this.shuttleWear);
+      if (this.shuttleFeatherCtrl && Math.abs(this.shuttleWear - this.shuttleFeatherCtrl.lastWear) >= 1.5) {
+        applyShuttleFeatherWear(this.shuttleFeatherCtrl, this.shuttleWear);
+      }
       const shTxt = this.shuttleWear <= 10 ? `${Math.round(this.shuttleWear)}% (HỎNG)` : (this.shuttleWear <= 50 ? `${Math.round(this.shuttleWear)}% (NÁT)` : `${Math.round(this.shuttleWear)}%`);
       if (shPct.textContent !== shTxt) shPct.textContent = shTxt;
       const swapBtn = this.dom.swapBtn || (this.dom.swapBtn = document.getElementById('btn-change-shuttle'));
