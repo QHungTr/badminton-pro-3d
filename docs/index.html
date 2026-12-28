@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=59" />
+  <link rel="stylesheet" href="style.css?v=60" />
   <script type="importmap">
     {
       "imports": {
@@ -427,36 +427,37 @@
       </div>
     </div>
 
-    <!-- Right Ergonomic 5-Button Pro Thumb-Arc Pad (Dedicated UNIVERSAL JUMP + 4 Strokes, 0px Overlap!) -->
+    <!-- Drag connector SVG drawn from NHẢY button to finger while dragging NHẢY → Kỹ năng! -->
+    <svg id="jump-drag-svg" class="jump-drag-svg" aria-hidden="true">
+      <line id="jump-drag-line" x1="0" y1="0" x2="0" y2="0" />
+      <circle id="jump-drag-dot" cx="0" cy="0" r="8" />
+    </svg>
+
+    <!-- Right Ergonomic 4-Button Pro Thumb-Arc Pad (Drag NHẢY → Kỹ năng | ĐẬP/TẠT | PHÔNG/CỨU | BỎ NHỎ/CỨU!) -->
     <div class="circle-pad">
       <div class="circle-btn jump" data-action="Jump">
         <span class="c-glyph">⬆</span>
         <span class="c-title">NHẢY</span>
-        <span class="c-sub">LỪA 2 NHỊP</span>
+        <span class="c-sub">KÉO VÀO NÚT</span>
       </div>
-      <div class="circle-btn smash" data-shot="Smash" data-drag-label="↑ NHẢY ĐẬP!">
+      <div class="circle-btn smash" data-shot="Smash" data-jump-label="NHẢY ĐẬP!">
         <span class="c-glyph">▲</span>
         <span class="c-title">ĐẬP</span>
-        <span class="c-sub">KÉO ↑ NHẢY</span>
+        <span class="c-sub">ĐẬP / TẠT</span>
       </div>
-      <div class="circle-btn clear" data-shot="Clear" data-drag-label="↑ PHÔNG NHANH">
+      <div class="circle-btn clear" data-shot="Clear" data-jump-label="NHẢY PHÔNG!">
         <span class="c-glyph">⤴</span>
         <span class="c-title">PHÔNG</span>
-        <span class="c-sub">CẦU SÂU</span>
+        <span class="c-sub">SÂU / CỨU</span>
       </div>
-      <div class="circle-btn drop" data-shot="Drop" data-drag-label="↑ GÀI LƯỚI">
+      <div class="circle-btn drop" data-shot="Drop" data-jump-label="CHÉM / XOA!">
         <span class="c-glyph">⤵</span>
         <span class="c-title">BỎ NHỎ</span>
-        <span class="c-sub">GÀI LƯỚI</span>
-      </div>
-      <div class="circle-btn drive" data-shot="Drive" data-drag-label="↑ BAY CỨU CẦU">
-        <span class="c-glyph">⚡</span>
-        <span class="c-title">TẠT</span>
-        <span class="c-sub">KÉO ↑ CỨU</span>
+        <span class="c-sub">LƯỚI / CỨU</span>
       </div>
     </div>
 
-    <!-- PC Dedicated 1-Press Keycap Action Bar (SPACE = Universal Jump for 2-Beat Deception on ALL strokes!) -->
+    <!-- Clean 4-Key PC Action Bar (WASD + SPACE Jump + J/K/L Context-Smart Strokes!) -->
     <div id="pc-action-bar" class="pc-action-bar">
       <div class="pc-move-hint">
         <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
@@ -464,22 +465,16 @@
       </div>
       <div class="pc-key-group">
         <button class="pc-key jump" data-pc-action="Jump" data-pc-code="Space">
-          <kbd>SPACE</kbd><span class="pk-title">NHẢY (2 NHỊP)</span>
+          <kbd>SPACE</kbd><span class="pk-title">NHẢY + KỸ NĂNG</span>
         </button>
         <button class="pc-key clear" data-pc-shot="Clear" data-pc-drag="0" data-pc-code="KeyJ">
-          <kbd>J</kbd><span class="pk-title">PHÔNG</span>
+          <kbd>J</kbd><span class="pk-title">PHÔNG / CỨU</span>
         </button>
         <button class="pc-key drop" data-pc-shot="Drop" data-pc-drag="0" data-pc-code="KeyK">
-          <kbd>K</kbd><span class="pk-title">BỎ NHỎ</span>
+          <kbd>K</kbd><span class="pk-title">BỎ NHỎ / CỨU</span>
         </button>
         <button class="pc-key smash" data-pc-shot="Smash" data-pc-drag="0" data-pc-code="KeyL">
-          <kbd>L</kbd><span class="pk-title">ĐẬP CẦU</span>
-        </button>
-        <button class="pc-key drive" data-pc-shot="Drive" data-pc-drag="0" data-pc-code="KeyI">
-          <kbd>I</kbd><span class="pk-title">TẠT CẦU</span>
-        </button>
-        <button class="pc-key dive" data-pc-shot="Drive" data-pc-drag="1" data-pc-code="KeyU">
-          <kbd>U</kbd><span class="pk-title">BAY CỨU</span>
+          <kbd>L</kbd><span class="pk-title">ĐẬP / TẠT</span>
         </button>
       </div>
     </div>
@@ -574,6 +569,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=59"></script>
+  <script type="module" src="js/main.js?v=60"></script>
 </body>
 </html>

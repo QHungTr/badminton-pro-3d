@@ -77,16 +77,16 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.jump', '.circle-btn.smash', '.circle-btn.drop'],
     highlightPc: ['.pc-key.jump', '.pc-key.smash', '.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 5/6 • NHẢY ĐA KỸ NĂNG & LỪA 2 NHỊP',
-      mobile: 'Bấm nút ⬆ NHẢY để bật lên không, rồi bấm ĐẬP (Nhảy đập) hoặc BỎ NHỎ (Lừa 2 nhịp)!',
-      pc: 'Bấm SPACE để NHẢY LÊN KHÔNG, rồi bấm L (Nhảy Đập) hoặc K (Lừa Bỏ Nhỏ 2 nhịp)!',
-      tip: 'Bạn có thể NHẢY đánh MỌI kỹ thuật (Đập, Bỏ nhỏ, Phông, Tạt, Trái tay) để đánh lừa đối thủ!'
+      title: 'BƯỚC 5/6 • KÉO NHẢY + KỸ NĂNG (ĐẬP / CHÉM / PHÔNG)',
+      mobile: 'KÉO ngón tay từ nút ⬆ NHẢY sang ĐẬP (Nhảy Đập), BỎ NHỎ (Chém/Xoa), hoặc PHÔNG (Nhảy Phông)!',
+      pc: 'Giữ hoặc bấm SPACE rồi bấm L (Nhảy Đập), K (Chém/Xoa), hoặc J (Nhảy Phông)!',
+      tip: 'Nút ĐẬP tự Tạt khi cầu thấp; PHÔNG & BỎ NHỎ tự Bay Cứu khi cầu rơi xa tầm với!'
     },
     en: {
-      title: 'STEP 5/6 • UNIVERSAL JUMP & 2-BEAT DECEPTION',
-      mobile: 'Tap ⬆ JUMP to leap mid-air, then tap SMASH (Jump Smash) or DROP (2-Beat Fake Drop)!',
-      pc: 'Press SPACE to JUMP mid-air, then press L (Jump Smash) or K (2-Beat Fake Drop)!',
-      tip: 'Every stroke (Smash, Drop, Clear, Drive, Backhand) can be executed mid-air to fool opponents!'
+      title: 'STEP 5/6 • DRAG JUMP INTO ANY SKILL',
+      mobile: 'DRAG from ⬆ JUMP into SMASH (Jump Smash), DROP (Slice Drop), or CLEAR (Jump Clear)!',
+      pc: 'Hold or tap SPACE then press L (Jump Smash), K (Slice Drop), or J (Jump Clear)!',
+      tip: 'SMASH auto-drives low balls; CLEAR & DROP automatically Dive-Save far shuttles!'
     }
   },
   {
@@ -168,7 +168,7 @@ export class TutorialManager {
       const el = document.querySelector(sel);
       if (!el) return;
       el.classList.add('tut-spotlight');
-      if (!isPc && step.id === 'smash') el.classList.add('tut-swipe-up');
+      if (el && !isPc && step.id === 'smash' && el.classList.contains('jump')) el.classList.add('tut-swipe-up');
       this._highlightedEls.push(el);
     });
   }

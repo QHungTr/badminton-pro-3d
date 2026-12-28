@@ -169,3 +169,131 @@ export class ShuttleTrailRenderer {
     this.mesh.geometry.setDrawRange(0, 0);
   }
 }
+
+// ============================================================================
+// REALISTIC DESTRUCTIBLE 16-FEATHER GOOSE SHUTTLECOCK BUILDER & WEAR UPDATER
+// Lets individual feathers bend outward, fray shorter, scuff warm grey, AND
+// physically snap off / leave gaps in the skirt as wear drops from 100% → 10%!
+// ============================================================================
+export function attachDestructibleFeathers(shuttleGroup, shuttleInner) {
+  // Hide baked static feather/quill primitives while keeping cork + red/gold collar bands!
+  shuttleInner.traverse(o => {
+    if (!o.isMesh) return;
+    const mn = ((o.name || '') + ' ' + (o.material?.name || '')).toLowerCase();
+    if (mn.includes('feather') || mn.includes('quill')) o.visible = false;
+  });
+
+  const skirt = new THREE.Group();
+  skirt.name = 'DestructibleFeatherSkirt';
+  const s = 1.68; // matches shuttleInner scale
+
+  const quillMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.45, metalness: 0.0 });
+  const featherMat = new THREE.MeshStandardMaterial({
+    color: 0xfbfdff,
+    roughness: 0.72,
+    metalness: 0.0,
+    emissive: 0x94a3b8,
+    emissiveIntensity: 0.34,
+    side: THREE.DoubleSide
+  });
+
+  // Two thin cotton stitch rings tying the 16 quills (matches ProShuttlecock.glb proportions)
+  [[-0.014 * s, 0.0168 * s], [-0.025 * s, 0.0205 * s]].forEach(([rz, rr]) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.00095 * s, 6, 20), quillMat);
+    ring.position.z = rz;
+    skirt.add(ring);
+  });
+
+  // Tapered curved goose feather blade geometry pointing along -Z from its quill socket
+  const bladeGeo = new THREE.BufferGeometry();
+  const verts = new Float32Array([
+    -0.0032 * s, 0.000, -0.020 * s,
+     0.0040 * s, 0.001, -0.020 * s,
+     0.0080 * s, 0.002, -0.052 * s,
+    -0.0056 * s, 0.001, -0.052 * s,
+     0.0062 * s, 0.002, -0.070 * s,
+    -0.0040 * s, 0.001, -0.070 * s
+  ]);
+  bladeGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  bladeGeo.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]);
+  bladeGeo.computeVertexNormals();
+
+  const quillGeo = new THREE.CylinderGeometry(0.00085 * s, 0.0011 * s, 0.068 * s, 5);
+  quillGeo.rotateX(Math.PI / 2);
+  quillGeo.translate(0, 0, -0.034 * s);
+
+  // Deterministic pseudo-random break order so adjacent gaps look ragged & organic!
+  const breakOrder = [3, 11, 7, 14, 1, 9, 4, 12, 6, 15, 2, 10, 0, 8, 5, 13];
+  const feathers = [];
+  const nF = 16;
+  for (let i = 0; i < nF; i++) {
+    const ang = (Math.PI * 2 * i) / nF;
+    const pivot = new THREE.Group();
+    pivot.position.set(Math.cos(ang) * 0.0115 * s, Math.sin(ang) * 0.0115 * s, 0.0);
+    // Outward cone splay ~17.5 deg around tangent axis
+    const baseOut = 0.305;
+    const holder = new THREE.Group();
+    holder.rotation.z = ang - Math.PI / 2;
+    const fNode = new THREE.Group();
+    fNode.rotation.x = baseOut;
+
+    const qMesh = new THREE.Mesh(quillGeo, quillMat);
+    const bMesh = new THREE.Mesh(bladeGeo, featherMat);
+    fNode.add(qMesh, bMesh);
+    holder.add(fNode);
+    pivot.add(holder);
+    skirt.add(pivot);
+
+    feathers.push({
+      fNode,
+      bMesh,
+      qMesh,
+      baseOut,
+      breakRank: breakOrder.indexOf(i),
+      splayDir: (i % 2 === 0 ? 1 : -1) * (0.65 + ((i * 7) % 5) * 0.14),
+      twistSeed: ((i * 13) % 7) - 3
+    });
+  }
+
+  shuttleGroup.add(skirt);
+  return { skirt, feathers, featherMat, quillMat, lastWear: -1 };
+}
+
+export function applyShuttleFeatherWear(ctrl, wearPct) {
+  if (!ctrl) return;
+  const w = THREE.MathUtils.clamp(wearPct, 0, 100);
+  if (Math.abs(w - ctrl.lastWear) < 0.4) return;
+  ctrl.lastWear = w;
+  const dmg = 1.0 - w / 100; // 0 = brand new, 0.90 = wrecked
+
+  // Tint pearl white feathers slightly warm/scuffed grey as shuttle ages
+  ctrl.featherMat.color.setHex(0xfbfdff).lerp(new THREE.Color(0xd2d6dc), dmg * 0.85);
+  ctrl.featherMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.18, dmg);
+
+  // Realistic progressive feather loss:
+  //  100%..88% -> 0 missing (pristine!)
+  //   87%..65% -> 1..2 feathers bent/missing
+  //   64%..40% -> 3..5 feathers missing & noticeably splayed
+  //   39%..10% -> 6..9 feathers missing, frayed stubs & wide erratic skirt flare!
+  const missingCount = w >= 88 ? 0 : Math.min(9, Math.floor(((88 - w) / 78) * 9.5));
+
+  for (let i = 0; i < ctrl.feathers.length; i++) {
+    const f = ctrl.feathers[i];
+    if (f.breakRank < missingCount) {
+      // Snapped feather: blade gone, short jagged quill stub left sticking out!
+      f.bMesh.visible = false;
+      f.qMesh.scale.set(1, 1, 0.24 + (f.breakRank % 3) * 0.08);
+      f.fNode.rotation.x = f.baseOut + 0.22 * f.splayDir;
+      f.fNode.rotation.y = f.twistSeed * 0.08;
+    } else {
+      f.bMesh.visible = true;
+      f.qMesh.scale.set(1, 1, 1);
+      // Damaged surviving feathers flare & fray asymmetrically (real BWF worn shuttle!)
+      const localDmg = THREE.MathUtils.clamp((dmg - 0.10) / 0.90, 0, 1);
+      const fray = (f.breakRank < missingCount + 3) ? localDmg * 0.36 : localDmg * 0.14;
+      f.bMesh.scale.set(1 - fray * 0.22, 1, 1 - fray * 0.45);
+      f.fNode.rotation.x = f.baseOut + localDmg * 0.26 * (f.breakRank < missingCount + 3 ? 1.5 : 0.7) * Math.max(0.25, f.splayDir);
+      f.fNode.rotation.y = localDmg * f.twistSeed * 0.09;
+    }
+  }
+}

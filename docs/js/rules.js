@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COURT, SHUTTLE_RADIUS } from './constants.js?v=59';
-import { getLang } from './i18n.js?v=59';
+import { COURT, SHUTTLE_RADIUS } from './constants.js?v=60';
+import { getLang } from './i18n.js?v=60';
 
 // ============================================================================
 // OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER
@@ -81,10 +81,11 @@ export class DoublesServeManager {
     const absZ = Math.abs(pos.z);
     const onOppSide = (servingTeam === 'PLAYER_TEAM' && pos.z > 0) || (servingTeam === 'AI_TEAM' && pos.z < 0);
     if (!onOppSide) return { isValid: false, call: 'SHORT', reason: 'LỖI GIAO CẦU KHÔNG QUA LƯỚI!' };
-    if (absZ + SHUTTLE_RADIUS < COURT.SHORT_SRV_Z) return { isValid: false, call: 'SHORT', reason: 'LỖI GIAO NON (SHORT FAULT)!' };
-    if (absZ - SHUTTLE_RADIUS > COURT.DOUBLES_LONG_SRV_Z) return { isValid: false, call: 'LONG', reason: 'OUT - QUÁ VẠCH GIAO ĐÔI (5.94m)!' };
-    if (Math.abs(pos.x) - SHUTTLE_RADIUS > COURT.HALF_W_DOUBLES) return { isValid: false, call: 'WIDE_SIDE', reason: 'OUT - GIAO RA BIÊN NGANG!' };
-    if (pos.x + SHUTTLE_RADIUS < box.minX || pos.x - SHUTTLE_RADIUS > box.maxX) return { isValid: false, call: 'WRONG_BOX', reason: 'FAULT - GIAO SAI Ô CHÉO!' };
+    const lh = COURT.LINE_HALF_W;
+    if (absZ + SHUTTLE_RADIUS < COURT.SHORT_SRV_Z - lh) return { isValid: false, call: 'SHORT', reason: 'LỖI GIAO NON (SHORT FAULT)!' };
+    if (absZ - SHUTTLE_RADIUS > COURT.DOUBLES_LONG_SRV_Z + lh) return { isValid: false, call: 'LONG', reason: 'OUT - QUÁ VẠCH GIAO ĐÔI (5.94m)!' };
+    if (Math.abs(pos.x) - SHUTTLE_RADIUS > COURT.HALF_W_DOUBLES + lh) return { isValid: false, call: 'WIDE_SIDE', reason: 'OUT - GIAO RA BIÊN NGANG!' };
+    if (pos.x + SHUTTLE_RADIUS < box.minX - lh || pos.x - SHUTTLE_RADIUS > box.maxX + lh) return { isValid: false, call: 'WRONG_BOX', reason: 'FAULT - GIAO SAI Ô CHÉO!' };
     return { isValid: true, call: 'IN', reason: '' };
   }
 }
@@ -151,7 +152,7 @@ export class ShotPowerGauge {
 }
 
 // ============================================================================
-// 3D TV-BROADCAST HAWK-EYE CHALLENGE SYSTEM
+// 3D TV-BROADCAST BWF HAWK-EYE CHALLENGE SYSTEM (Pure Straight Top-Down View!)
 // ============================================================================
 export class HawkEyeSystem {
   constructor(scene, camera) {
@@ -161,13 +162,23 @@ export class HawkEyeSystem {
     this.group = new THREE.Group();
     this.scene.add(this.group);
     this.progress = 0;
-    this.duration = 3.2;
+    this.duration = 2.6;
     this.curve = null;
     this.mockShuttle = null;
     this.impactMark = null;
     this.data = null;
     this.onFinish = null;
     this.phase3Started = false;
+    this.savedCamUp = new THREE.Vector3(0, 1, 0);
+  }
+  _addCrispLine(x, z, w, l, colorHex = 0xffffff, y = 0.012) {
+    const geo = new THREE.PlaneGeometry(w, l);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, depthWrite: false });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    this.group.add(mesh);
+    return mesh;
   }
   start(data, athletes, onFinish) {
     if (this.isPlaying) return;
@@ -177,9 +188,50 @@ export class HawkEyeSystem {
     this.data = data;
     this.onFinish = onFinish;
     this.phase3Started = false;
+    this.savedCamUp.copy(this.camera.up);
     this.hiddenAthletes = athletes;
     athletes.forEach(a => { a.root.visible = false; });
 
+    const lp = data.landingPos.clone();
+
+    // 1. Clean high-contrast BWF Hawk-Eye dark-teal broadcast surface + razor-sharp 42mm white 3D lines!
+    // (Eliminates blurry texture pixels & removes the distracting big red ground circle completely!)
+    const floorGeo = new THREE.PlaneGeometry(10.0, 18.0);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = new THREE.MeshBasicMaterial({ color: 0x0b2d26 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.set(0, 0.008, 0);
+    this.group.add(floor);
+
+    const lw = COURT.LINE_WIDTH; // 0.042m exact match to court_albedo.png
+    const hw = COURT.HALF_W_DOUBLES;
+    const hws = COURT.HALF_W_SINGLES;
+    const hl = COURT.HALF_L;
+    const activeW = data.isDoubles ? hw : hws;
+    // Highlight the active boundary lines crisp pure white, inactive slightly dimmer!
+    this._addCrispLine(0, -hl, hw * 2 + lw, lw, 0xffffff, 0.012);
+    this._addCrispLine(0,  hl, hw * 2 + lw, lw, 0xffffff, 0.012);
+    this._addCrispLine(-hw, 0, lw, hl * 2 + lw, data.isDoubles ? 0xffffff : 0x7aa8a0, 0.0115);
+    this._addCrispLine( hw, 0, lw, hl * 2 + lw, data.isDoubles ? 0xffffff : 0x7aa8a0, 0.0115);
+    this._addCrispLine(-hws, 0, lw, hl * 2 + lw, data.isDoubles ? 0x7aa8a0 : 0xffffff, 0.012);
+    this._addCrispLine( hws, 0, lw, hl * 2 + lw, data.isDoubles ? 0x7aa8a0 : 0xffffff, 0.012);
+    this._addCrispLine(0, -COURT.DOUBLES_LONG_SRV_Z, hw * 2 + lw, lw, data.isServe && data.isDoubles ? 0x35f5c6 : 0xffffff, 0.012);
+    this._addCrispLine(0,  COURT.DOUBLES_LONG_SRV_Z, hw * 2 + lw, lw, data.isServe && data.isDoubles ? 0x35f5c6 : 0xffffff, 0.012);
+    this._addCrispLine(0, -COURT.SHORT_SRV_Z, hw * 2 + lw, lw, 0xffffff, 0.012);
+    this._addCrispLine(0,  COURT.SHORT_SRV_Z, hw * 2 + lw, lw, 0xffffff, 0.012);
+    this._addCrispLine(0, -(hl + COURT.SHORT_SRV_Z) * 0.5, lw, hl - COURT.SHORT_SRV_Z, 0xffffff, 0.012);
+    this._addCrispLine(0,  (hl + COURT.SHORT_SRV_Z) * 0.5, lw, hl - COURT.SHORT_SRV_Z, 0xffffff, 0.012);
+    // Faint court-side tint outside active boundary so IN vs OUT side is unmistakably clear!
+    if (Math.abs(lp.x) > activeW - 0.5 || Math.abs(lp.z) > hl - 0.5) {
+      const tintGeo = new THREE.PlaneGeometry(activeW * 2, hl * 2);
+      tintGeo.rotateX(-Math.PI / 2);
+      const tintMat = new THREE.MeshBasicMaterial({ color: 0x0f5c48, transparent: true, opacity: 0.45, depthWrite: false });
+      const tint = new THREE.Mesh(tintGeo, tintMat);
+      tint.position.set(0, 0.0095, 0);
+      this.group.add(tint);
+    }
+
+    // 2. Smooth glowing cyan flight arc
     const rawPts = (data.trajectory && data.trajectory.length >= 2) ? data.trajectory : [];
     const pts = [];
     for (let i = 0; i < rawPts.length; i++) {
@@ -187,7 +239,6 @@ export class HawkEyeSystem {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) continue;
       if (pts.length === 0 || pts[pts.length - 1].distanceTo(p) > 0.04) pts.push(p.clone());
     }
-    const lp = data.landingPos.clone();
     if (pts.length < 2) {
       pts.length = 0;
       const startZ = lp.z >= 0 ? Math.max(-2.5, lp.z - 4.2) : Math.min(2.5, lp.z + 4.2);
@@ -201,35 +252,49 @@ export class HawkEyeSystem {
     }
     this.curve = new THREE.CatmullRomCurve3(pts);
 
-    const tubeGeo = new THREE.TubeGeometry(this.curve, 52, 0.016, 8, false);
-    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.82 });
-    this.group.add(new THREE.Mesh(tubeGeo, tubeMat));
+    const tubeGeo = new THREE.TubeGeometry(this.curve, 52, 0.011, 8, false);
+    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.72 });
+    this.tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+    this.group.add(this.tubeMesh);
 
     this.mockShuttle = new THREE.Mesh(
-      new THREE.SphereGeometry(SHUTTLE_RADIUS * 1.15, 16, 16),
+      new THREE.SphereGeometry(SHUTTLE_RADIUS, 18, 18),
       new THREE.MeshBasicMaterial({ color: 0xffe600 })
     );
     this.group.add(this.mockShuttle);
 
-    const markGeo = new THREE.CircleGeometry(SHUTTLE_RADIUS * 1.15, 32);
+    // 3. EXACT cork footprint disc (radius = exact 23mm!) with ultra-crisp edge (NO giant red pulsing halo!)
+    const markGeo = new THREE.CircleGeometry(SHUTTLE_RADIUS, 40);
     markGeo.rotateX(-Math.PI / 2);
     this.impactMark = new THREE.Mesh(
       markGeo,
-      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff2222, transparent: true, opacity: 0.96 })
+      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff3b30, transparent: true, opacity: 0.96, depthWrite: false })
     );
-    this.impactMark.position.set(lp.x, 0.016, lp.z);
+    this.impactMark.position.set(lp.x, 0.015, lp.z);
     this.impactMark.visible = false;
     this.group.add(this.impactMark);
 
-    const pulseGeo = new THREE.RingGeometry(SHUTTLE_RADIUS * 1.4, SHUTTLE_RADIUS * 2.1, 32);
-    pulseGeo.rotateX(-Math.PI / 2);
-    this.pulseRing = new THREE.Mesh(
-      pulseGeo,
-      new THREE.MeshBasicMaterial({ color: data.isIn ? 0x00ff66 : 0xff3b30, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    const rimGeo = new THREE.RingGeometry(SHUTTLE_RADIUS * 0.96, SHUTTLE_RADIUS + 0.0022, 40);
+    rimGeo.rotateX(-Math.PI / 2);
+    this.impactRim = new THREE.Mesh(
+      rimGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false })
     );
-    this.pulseRing.position.set(lp.x, 0.018, lp.z);
-    this.pulseRing.visible = false;
-    this.group.add(this.pulseRing);
+    this.impactRim.position.set(lp.x, 0.016, lp.z);
+    this.impactRim.visible = false;
+    this.group.add(this.impactRim);
+
+    // 4. Precision hairline outer-edge indicator & caliper bar (pure BWF TV graphic!)
+    this.caliperLine = null;
+    if (data.axis === 'SIDE' || data.axis === 'BACK' || data.axis === 'SHORT' || data.axis === 'CENTER') {
+      const lo = data.lineOuter;
+      const isX = (data.axis === 'SIDE' || data.axis === 'CENTER');
+      const outerHighlight = isX
+        ? this._addCrispLine(lo, lp.z, 0.003, 0.42, data.isIn ? 0x00ff66 : 0xffd65a, 0.0165)
+        : this._addCrispLine(lp.x, lo, 0.42, 0.003, data.isIn ? 0x00ff66 : 0xffd65a, 0.0165);
+      outerHighlight.visible = false;
+      this.caliperLine = outerHighlight;
+    }
   }
   update(dt) {
     if (!this.isPlaying || !this.curve) return;
@@ -237,34 +302,36 @@ export class HawkEyeSystem {
     this.progress = Math.min(1, this.progress + stepDt / this.duration);
     const lp = this.data.landingPos;
     const isPortrait = this.camera.aspect < 0.95;
-    if (this.progress < 0.52) {
-      const t = this.progress / 0.52;
+
+    if (this.progress < 0.36) {
+      // Phase 1: Quick high rear-angle trace showing shuttle dropping straight onto the line
+      const t = this.progress / 0.36;
       const p = this.curve.getPointAt(t);
       this.mockShuttle.position.copy(p);
       this.mockShuttle.visible = true;
       this.impactMark.visible = false;
-      if (this.pulseRing) this.pulseRing.visible = false;
-      const sideOff = isPortrait ? 0.95 : 0.72;
-      const camX = p.x + (p.x >= 0 ? sideOff : -sideOff);
-      const camGoal = new THREE.Vector3(camX, Math.max(0.38, p.y + 0.42), p.z + (p.z >= 0 ? -1.05 : 1.05));
+      if (this.impactRim) this.impactRim.visible = false;
+      if (this.caliperLine) this.caliperLine.visible = false;
+      const camGoal = new THREE.Vector3(p.x * 0.85, Math.max(2.6, p.y + 1.85), p.z + (p.z >= 0 ? -2.2 : 2.2));
       this.camera.position.lerp(camGoal, Math.min(1, 9 * stepDt));
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 52 : 42, Math.min(1, 7 * stepDt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 48 : 38, Math.min(1, 7 * stepDt));
+      this.camera.up.set(0, 1, 0);
       this.camera.updateProjectionMatrix();
       this.camera.lookAt(p);
     } else {
+      // Phase 2: PURE BWF STRAIGHT TOP-DOWN 90° OVERHEAD CAMERA (zero side tilt, near-orthographic FOV 24°!)
       this.mockShuttle.visible = false;
+      if (this.tubeMesh) this.tubeMesh.visible = false; // clean unobstructed top-down view of cork vs white line!
       this.impactMark.visible = true;
-      const tZoom = (this.progress - 0.52) / 0.48;
-      if (this.pulseRing) {
-        this.pulseRing.visible = true;
-        const sc = 1.0 + Math.sin(tZoom * Math.PI * 4) * 0.25 + tZoom * 0.6;
-        this.pulseRing.scale.setScalar(sc);
-        this.pulseRing.material.opacity = Math.max(0.15, 0.9 * (1 - tZoom * 0.65));
-      }
-      const topY = isPortrait ? 1.15 : 0.62;
-      const topCam = new THREE.Vector3(lp.x, topY, lp.z + 0.02);
-      this.camera.position.lerp(topCam, Math.min(1, (0.14 + tZoom * 0.28) * 60 * stepDt));
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 46 : 36, Math.min(1, 7 * stepDt));
+      if (this.impactRim) this.impactRim.visible = true;
+      if (this.caliperLine) this.caliperLine.visible = true;
+      const topY = isPortrait ? 1.55 : 0.98;
+      // Micro -0.002 Z offset prevents gimbal flip while keeping camera 99.9% straight overhead (net = top of frame!)
+      const topCam = new THREE.Vector3(lp.x, topY, lp.z - 0.002);
+      const tZoom = (this.progress - 0.36) / 0.64;
+      const lerpAlpha = Math.min(1, (0.20 + tZoom * 0.55) * 60 * stepDt);
+      this.camera.position.lerp(topCam, lerpAlpha);
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, isPortrait ? 34 : 24, Math.min(1, 8 * stepDt));
       this.camera.updateProjectionMatrix();
       this.camera.lookAt(lp.x, 0, lp.z);
     }
@@ -278,18 +345,23 @@ export class HawkEyeSystem {
         v.textContent = this.data.isIn ? 'IN' : 'OUT';
         v.className = 'he-verdict ' + (this.data.isIn ? 'in' : 'out');
         const mm = (this.data.distanceToLineMM || 0).toFixed(1);
-        m.textContent = en
-          ? (this.data.isIn ? `IN COURT • ${mm} MM FROM LINE` : `OUT • ${mm} MM WIDE/LONG`)
-          : (this.data.isIn ? `TRONG SÂN • CÁCH VẠCH ${mm} MM` : `NGOÀI SÂN • LỆCH VẠCH ${mm} MM`);
+        if (this.data.isIn) {
+          m.textContent = this.data.touchesLine
+            ? (en ? `ON THE LINE • IN BY ${mm} MM` : `CHẠM VẠCH • TRONG SÂN (+${mm} MM)`)
+            : (en ? `IN COURT • ${mm} MM INSIDE` : `TRONG SÂN • CÁCH VẠCH ${mm} MM`);
+        } else {
+          m.textContent = en ? `OUT • ${mm} MM BEYOND LINE` : `NGOÀI SÂN • LỆCH ${mm} MM`;
+        }
         b.style.display = 'block';
       }
       setTimeout(() => {
         if (b) b.style.display = 'none';
         this.clear();
+        this.camera.up.copy(this.savedCamUp);
         if (this.hiddenAthletes) this.hiddenAthletes.forEach(a => { a.root.visible = true; });
         this.isPlaying = false;
         if (this.onFinish) this.onFinish();
-      }, 1750);
+      }, 1900);
     }
   }
   clear() {
@@ -299,5 +371,10 @@ export class HawkEyeSystem {
       if (c.material) c.material.dispose();
       this.group.remove(c);
     }
+    this.tubeMesh = null;
+    this.impactMark = null;
+    this.impactRim = null;
+    this.caliperLine = null;
+    this.mockShuttle = null;
   }
 }

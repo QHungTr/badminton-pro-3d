@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=59';
+export const ASSET_VERSION = 'v=60';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -8,42 +8,101 @@ export const ASSET_VERSION = 'v=59';
 //   -Z = Backward toward Player baseline
 //   -X = Screen RIGHT for Player Forehand side & Right Service Box
 //   +X = Screen LEFT for Player Backhand side & Left Service Box
+// White lines in court_albedo.png are centered at 2.59 / 3.05 / 6.70 / 5.94 / 1.98
+// with thickness 0.042m (+/-0.021m). A shuttle is IN if ANY part of the cork
+// footprint (radius 0.023m) overlaps ANY part of the painted white line!
 // ============================================================================
+export const SHUTTLE_RADIUS = 0.023;
+
 export const COURT = {
   HALF_W_SINGLES: 2.59,
   HALF_W_DOUBLES: 3.05,
   HALF_L: 6.70,
   SHORT_SRV_Z: 1.98,
   DOUBLES_LONG_SRV_Z: 5.94,
+  LINE_WIDTH: 0.042,
+  LINE_HALF_W: 0.021,
   NET_CENTER_H: 1.524,
   NET_POST_H: 1.55,
   getNetHeight(x) {
     const t = Math.min(1, Math.abs(x) / this.HALF_W_DOUBLES);
     return this.NET_CENTER_H + (this.NET_POST_H - this.NET_CENTER_H) * (t * t);
   },
-  isInBounds(x, z, isDoubles, tol = 0.03) {
-    const hw = (isDoubles ? this.HALF_W_DOUBLES : this.HALF_W_SINGLES) + tol;
-    return Math.abs(x) <= hw && Math.abs(z) <= this.HALF_L + tol;
+  // Unified exact BWF line-overlap check shared by Referee AND Hawk-Eye!
+  evaluateLanding(x, z, isDoubles, isServe = false, servingSide = -1, serverScore = 0) {
+    const hw = isDoubles ? this.HALF_W_DOUBLES : this.HALF_W_SINGLES;
+    const backL = (isServe && isDoubles) ? this.DOUBLES_LONG_SRV_Z : this.HALF_L;
+    const lh = this.LINE_HALF_W;
+    const sideOuter = hw + lh;
+    const backOuter = backL + lh;
+    const signedSide = Math.abs(x) - sideOuter;
+    const signedBack = Math.abs(z) - backOuter;
+
+    let worstSigned = Math.max(signedSide, signedBack);
+    let axis = signedSide >= signedBack ? 'SIDE' : 'BACK';
+    let lineCenter = axis === 'SIDE' ? (Math.sign(x || 1) * hw) : (Math.sign(z || 1) * backL);
+    let lineOuter = axis === 'SIDE' ? (Math.sign(x || 1) * sideOuter) : (Math.sign(z || 1) * backOuter);
+
+    if (isServe) {
+      const shortOuter = this.SHORT_SRV_Z - lh; // inner court-facing edge of short service line
+      const signedShort = shortOuter - Math.abs(z);
+      if (signedShort > worstSigned) {
+        worstSigned = signedShort;
+        axis = 'SHORT';
+        lineCenter = Math.sign(z || -servingSide) * this.SHORT_SRV_Z;
+        lineOuter = Math.sign(z || -servingSide) * shortOuter;
+      }
+      const isEven = (serverScore % 2) === 0;
+      const expectPosX = (servingSide < 0) ? isEven : !isEven;
+      const centerOuter = expectPosX ? -lh : lh;
+      const signedCenter = expectPosX ? (centerOuter - x) : (x - centerOuter);
+      if (signedCenter > worstSigned) {
+        worstSigned = signedCenter;
+        axis = 'CENTER';
+        lineCenter = 0;
+        lineOuter = centerOuter;
+      }
+    }
+
+    const isIn = worstSigned <= SHUTTLE_RADIUS;
+    const touchesLine = isIn && worstSigned >= -(this.LINE_WIDTH + SHUTTLE_RADIUS);
+    // Exact millimeter gap:
+    //  • OUT: gap from outer painted white line edge to closest cork edge (> 0)
+    //  • IN:  margin from closest cork outer edge to going completely outside line (>= 0)
+    const distanceToLineMM = isIn
+      ? Math.max(0.1, (SHUTTLE_RADIUS - worstSigned) * 1000)
+      : Math.max(0.1, (worstSigned - SHUTTLE_RADIUS) * 1000);
+
+    return {
+      isIn,
+      touchesLine,
+      distanceToLineMM,
+      signedEdgeDist: worstSigned,
+      axis,
+      lineCenter,
+      lineOuter,
+      isDoubles,
+      isServe
+    };
+  },
+  isInBounds(x, z, isDoubles, extraTol = 0.0) {
+    const hw = isDoubles ? this.HALF_W_DOUBLES : this.HALF_W_SINGLES;
+    const allow = this.LINE_HALF_W + SHUTTLE_RADIUS + extraTol;
+    return Math.abs(x) <= hw + allow && Math.abs(z) <= this.HALF_L + allow;
   },
   validateServiceLanding(x, z, servingSide, serverScore, isDoubles) {
     if (z * servingSide >= 0) return { ok: false, reason: 'LỖI GIAO CẦU KHÔNG QUA LƯỚI!' };
-    const absZ = Math.abs(z);
-    const maxZ = isDoubles ? this.DOUBLES_LONG_SRV_Z : this.HALF_L;
-    const maxX = isDoubles ? this.HALF_W_DOUBLES : this.HALF_W_SINGLES;
-    if (absZ < this.SHORT_SRV_Z - 0.03) return { ok: false, reason: 'LỖI GIAO CẦU NGẮN (SHORT FAULT)!' };
-    if (absZ > maxZ + 0.03) return { ok: false, reason: isDoubles ? 'LỖI GIAO CẦU DÀI ĐÔI (LONG FAULT)!' : 'LỖI GIAO CẦU NGOÀI SÂN!' };
-    if (Math.abs(x) > maxX + 0.03) return { ok: false, reason: 'LỖI GIAO CẦU RA NGOÀI BIÊN!' };
-    const isEven = (serverScore % 2) === 0;
-    const expectPositiveX = (servingSide < 0) ? isEven : !isEven;
-    if (expectPositiveX && x < -0.05) return { ok: false, reason: 'LỖI SAI Ô CHÉO GIAO CẦU!' };
-    if (!expectPositiveX && x > 0.05) return { ok: false, reason: 'LỖI SAI Ô CHÉO GIAO CẦU!' };
-    return { ok: true, reason: '' };
+    const ev = this.evaluateLanding(x, z, isDoubles, true, servingSide, serverScore);
+    if (ev.isIn) return { ok: true, reason: '', eval: ev };
+    if (ev.axis === 'SHORT') return { ok: false, reason: 'LỖI GIAO CẦU NGẮN (SHORT FAULT)!', eval: ev };
+    if (ev.axis === 'BACK') return { ok: false, reason: isDoubles ? 'LỖI GIAO CẦU DÀI ĐÔI (LONG FAULT)!' : 'LỖI GIAO CẦU NGOÀI SÂN!', eval: ev };
+    if (ev.axis === 'CENTER') return { ok: false, reason: 'LỖI SAI Ô CHÉO GIAO CẦU!', eval: ev };
+    return { ok: false, reason: 'LỖI GIAO CẦU RA NGOÀI BIÊN!', eval: ev };
   }
 };
 
 export const GRAVITY = 9.81;
 export const BASE_VT = 6.55;
-export const SHUTTLE_RADIUS = 0.032;
 
 export const TOURNAMENTS = [
   { name: 'Giải CLB Hà Nội', tier: 'SUPER 100', arenaIdx: 0, opp: 'Minh Anh', diff: 0, coins: 250, pts: 120, model: 'Athlete_Male_Blue' },

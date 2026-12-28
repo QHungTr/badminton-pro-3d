@@ -12,17 +12,17 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=59';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=59';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=59';
-import { SoundBank } from './audio.js?v=59';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer } from './vfx.js?v=59';
-import { AthleteActor } from './athlete.js?v=59';
-import { SocialMultiManager } from './multiplayer.js?v=59';
-import { getLang, setLang, t } from './i18n.js?v=59';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=59';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=59';
-import { TutorialManager } from './tutorial.js?v=59';
+} from './constants.js?v=60';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=60';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=60';
+import { SoundBank } from './audio.js?v=60';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=60';
+import { AthleteActor } from './athlete.js?v=60';
+import { SocialMultiManager } from './multiplayer.js?v=60';
+import { getLang, setLang, t } from './i18n.js?v=60';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=60';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=60';
+import { TutorialManager } from './tutorial.js?v=60';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -394,8 +394,8 @@ class BadmintonGame {
     this.scene.add(this.aimReticle);
 
     this.impactMarker = new THREE.Mesh(
-      new THREE.CircleGeometry(0.14, 24),
-      new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.92 })
+      new THREE.CircleGeometry(0.068, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffd65a, transparent: true, opacity: 0.78, depthWrite: false })
     );
     this.impactMarker.rotation.x = -Math.PI / 2;
     this.impactMarker.position.y = 0.019;
@@ -520,7 +520,7 @@ class BadmintonGame {
     this.buildStadiumOfficialsAndCrowd();
     this.buildBadminton27StadiumProps();
 
-    // Realistic Tournament Feather Shuttlecock: matte warm cream cork + green/gold BWF band + pearl-white feathers!
+    // Realistic Destructible 16-Feather Tournament Shuttlecock (individual feathers bend, fray & fall off!)
     this.shuttleObj = new THREE.Group();
     const shuttleInner = this.assets.shuttle.scene;
     shuttleInner.rotation.x = Math.PI / 2;
@@ -537,24 +537,23 @@ class BadmintonGame {
           o.material.metalness = 0.0;
           o.material.emissive = new THREE.Color(0x554433);
           o.material.emissiveIntensity = 0.22;
-        } else {
-          o.material.color = new THREE.Color(0xfbfdff);
-          o.material.roughness = 0.72;
-          o.material.metalness = 0.0;
-          o.material.emissive = new THREE.Color(0x94a3b8);
-          o.material.emissiveIntensity = 0.36;
-          this.shuttleFeatherMat = o.material;
         }
       }
     });
-    // Classic BWF emerald-gold tape band around the cork waist
+    // Classic BWF emerald-gold tape band wrapped cleanly around the cork waist (clear of the 16 quill shafts!)
     const tapeBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.008, 16),
+      new THREE.CylinderGeometry(0.0242, 0.0242, 0.006, 16),
       new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.48, metalness: 0.15, emissive: 0x042f2e, emissiveIntensity: 0.25 })
     );
     tapeBand.rotation.x = Math.PI / 2;
-    tapeBand.position.z = -0.016;
+    tapeBand.position.z = 0.008;
     this.shuttleObj.add(shuttleInner, tapeBand);
+    this.shuttleFeatherCtrl = attachDestructibleFeathers(this.shuttleObj, shuttleInner);
+    applyShuttleFeatherWear(this.shuttleFeatherCtrl, 100);
+    this.shuttleDriftBias = new THREE.Vector2(0, 0);
+    this.shuttleWobbleSeed = 0;
+    this._holdFeatherDropTimer = 1.4;
+    this._warnedLowWear = false;
     this.scene.add(this.shuttleObj);
 
     // Separate visual shuttle used when Chair Umpire tosses a fresh shuttlecock to the player!
@@ -1537,7 +1536,7 @@ class BadmintonGame {
     document.body.classList.toggle('swap-hands', this.swapHands);
     this.applyControlUIMode();
 
-    // Mouse-clickable PC Keycap Action Bar buttons (SPACE = Universal Jump for 2-beat deception on ALL strokes!)
+    // Clean 4-Key PC Action Bar (WASD + SPACE Jump + J/K/L Context-Smart Strokes!)
     document.querySelectorAll('.pc-key').forEach(btn => {
       if (btn.dataset.pcAction === 'Jump') {
         btn.addEventListener('pointerdown', e => {
@@ -1558,7 +1557,6 @@ class BadmintonGame {
       }
       let pid = null, servedOnDown = false, firedInAir = false;
       const baseShot = btn.dataset.pcShot;
-      const dragFlag = btn.dataset.pcDrag === '1';
       btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -1569,18 +1567,17 @@ class BadmintonGame {
         btn.classList.add('pressed');
         if (this.waitingPlayerServe) {
           servedOnDown = true;
-          this.onPlayerCircularShot(baseShot, dragFlag, null);
+          this.onPlayerCircularShot(baseShot, false, null);
           return;
         }
-        // If already airborne via SPACE / JUMP, fire mid-air stroke INSTANTLY on press for razor-sharp 2-beat timing!
         const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
-        if (localA && (localA.isJumping || localA.verticalY > 0.14) && !dragFlag) {
+        if (localA && (localA.isJumping || localA.verticalY > 0.14 || this.keys['Space'])) {
           firedInAir = true;
           const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
-          this.onPlayerCircularShot(baseShot, false, airP);
+          this.onPlayerCircularShot(baseShot, false, airP, true);
           return;
         }
-        this.lastPreviewShot = this._resolveShotType(baseShot, dragFlag);
+        this.lastPreviewShot = this._resolveShotType(baseShot, false);
         if (this.human && this.isRallyActive) {
           this.powerGauge.startCharge(baseShot, this.human.stamina, this.easyTouchMode);
         }
@@ -1591,7 +1588,7 @@ class BadmintonGame {
         btn.classList.remove('pressed');
         if (servedOnDown || firedInAir) { servedOnDown = false; firedInAir = false; return; }
         const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
-        this.onPlayerCircularShot(baseShot, dragFlag, pRes);
+        this.onPlayerCircularShot(baseShot, false, pRes);
       };
       btn.addEventListener('pointerup', rel);
       btn.addEventListener('pointercancel', rel);
@@ -1641,33 +1638,112 @@ class BadmintonGame {
     if ($('btn-test-smash')) $('btn-test-smash').onclick = () => { this.sound.init(); this.sound.playHit('JumpSmash', false, 0, 1.0, false); };
     if ($('btn-test-drop')) $('btn-test-drop').onclick = () => { this.sound.init(); this.sound.playHit('Drop', false, 0, 1.0, false); };
 
-    // ERGONOMIC 5-BUTTON PRO THUMB-ARC (Dedicated ⬆ NHẢY Universal Jump + 4 Strokes with instant mid-air 2-beat fire!)
+    // STREAMLINED 4-BUTTON MOBILE PAD:
+    //  • Drag from ⬆ NHẢY directly into ĐẬP (Jump Smash/Drive), BỎ NHỎ (Chém/Xoa!), or PHÔNG (Jump Clear)!
+    //  • Tap ⬆ NHẢY alone -> leaps into airborne coil (2-beat deception!)
+    //  • ĐẬP = auto Smash (high) / Drive (mid-low); PHÔNG & BỎ NHỎ = auto Clear/Drop + Dive Rescue when far!
     const dragHint = $('drag-gesture-hint');
+    const dragSvg = $('jump-drag-svg');
+    const dragLine = $('jump-drag-line');
+    const dragDot = $('jump-drag-dot');
+    const skillBtns = Array.from(document.querySelectorAll('.circle-btn[data-shot]'));
     document.querySelectorAll('.circle-btn').forEach(btn => {
       if (btn.dataset.action === 'Jump') {
+        let jPid = null, jStartX = 0, jStartY = 0, jCx = 0, jCy = 0, hoveredBtn = null;
+        const clearHover = () => {
+          skillBtns.forEach(sb => sb.classList.remove('jump-hover-target'));
+          hoveredBtn = null;
+          if (dragSvg) dragSvg.classList.remove('active');
+          if (dragHint) dragHint.style.display = 'none';
+        };
+        const hitTestSkill = (cx, cy) => {
+          let best = null, bestD = 9999;
+          for (const sb of skillBtns) {
+            const r = sb.getBoundingClientRect();
+            const scx = r.left + r.width * 0.5;
+            const scy = r.top + r.height * 0.5;
+            const rad = Math.max(r.width, r.height) * 0.5 + 16; // generous thumb-drag magnet!
+            const d = Math.hypot(cx - scx, cy - scy);
+            if (d <= rad && d < bestD) { best = sb; bestD = d; }
+          }
+          return best;
+        };
         btn.addEventListener('pointerdown', e => {
           e.preventDefault(); e.stopPropagation();
+          jPid = e.pointerId;
+          jStartX = e.clientX; jStartY = e.clientY;
+          const br = btn.getBoundingClientRect();
+          jCx = br.left + br.width * 0.5;
+          jCy = br.top + br.height * 0.5;
+          hoveredBtn = null;
+          try { btn.setPointerCapture(e.pointerId); } catch {}
           btn.classList.add('charging');
           if (this.waitingPlayerServe && !this.umpireToss) {
             this.vibrate(14);
             this.onPlayerCircularShot('Smash', true, null);
-          } else {
-            this.triggerPlayerJump();
+            jPid = null;
+            return;
+          }
+          if (dragSvg && dragLine && dragDot) {
+            dragLine.setAttribute('x1', jCx); dragLine.setAttribute('y1', jCy);
+            dragLine.setAttribute('x2', e.clientX); dragLine.setAttribute('y2', e.clientY);
+            dragDot.setAttribute('cx', e.clientX); dragDot.setAttribute('cy', e.clientY);
+            dragSvg.classList.add('active');
           }
         });
-        const relJump = () => btn.classList.remove('charging');
+        btn.addEventListener('pointermove', e => {
+          if (jPid !== e.pointerId) return;
+          e.preventDefault(); e.stopPropagation();
+          if (dragLine && dragDot) {
+            dragLine.setAttribute('x2', e.clientX); dragLine.setAttribute('y2', e.clientY);
+            dragDot.setAttribute('cx', e.clientX); dragDot.setAttribute('cy', e.clientY);
+          }
+          const moved = Math.hypot(e.clientX - jStartX, e.clientY - jStartY);
+          const next = moved >= 20 ? hitTestSkill(e.clientX, e.clientY) : null;
+          if (next !== hoveredBtn) {
+            skillBtns.forEach(sb => sb.classList.remove('jump-hover-target'));
+            hoveredBtn = next;
+            if (hoveredBtn) {
+              hoveredBtn.classList.add('jump-hover-target');
+              this.vibrate(16);
+              if (dragHint) {
+                dragHint.textContent = `⬆ ${hoveredBtn.dataset.jumpLabel || 'NHẢY ĐÁNH!'}`;
+                dragHint.style.display = 'block';
+              }
+            } else if (dragHint) {
+              dragHint.style.display = 'none';
+            }
+          }
+        });
+        const relJump = e => {
+          if (jPid !== e.pointerId) return;
+          jPid = null;
+          btn.classList.remove('charging');
+          const chosen = hoveredBtn;
+          clearHover();
+          if (chosen) {
+            // Dragged from NHẢY directly into ĐẬP / PHÔNG / BỎ NHỎ -> execute JUMP + SKILL immediately!
+            const shot = chosen.dataset.shot;
+            const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+            if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump();
+            this.vibrate(22);
+            const airP = { powerRatio: 0.76, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
+            this.onPlayerCircularShot(shot, false, airP, true);
+          } else {
+            // Simple tap on NHẢY -> leap straight into airborne coil (2-beat deception!)
+            this.triggerPlayerJump();
+          }
+        };
         btn.addEventListener('pointerup', relJump);
         btn.addEventListener('pointercancel', relJump);
-        btn.addEventListener('pointerleave', relJump);
         return;
       }
-      let pid = null, sx = 0, sy = 0, isDragUp = false, servedOnDown = false, firedInAir = false;
+      let pid = null, sx = 0, sy = 0, servedOnDown = false, firedInAir = false;
       btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
         pid = e.pointerId;
         sx = e.clientX; sy = e.clientY;
-        isDragUp = false;
         servedOnDown = false;
         firedInAir = false;
         try { btn.setPointerCapture(e.pointerId); } catch {}
@@ -1676,20 +1752,18 @@ class BadmintonGame {
         this.touchChargeBtn = btn.dataset.shot;
         this.touchChargeDrag = false;
         this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, false);
-        // Zero-lag instant serve on first tap!
         if (this.waitingPlayerServe && !this.umpireToss) {
           servedOnDown = true;
           this.vibrate(14);
           this.onPlayerCircularShot(btn.dataset.shot, false, null);
           return;
         }
-        // Instant zero-lag mid-air strike when player already leaped with ⬆ NHẢY (razor-sharp 2-beat deception!)
         const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
         if (localA && (localA.isJumping || localA.verticalY > 0.14)) {
           firedInAir = true;
           this.vibrate(18);
           const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
-          this.onPlayerCircularShot(btn.dataset.shot, false, airP);
+          this.onPlayerCircularShot(btn.dataset.shot, false, airP, true);
           return;
         }
         if (this.human && this.isRallyActive) {
@@ -1702,32 +1776,16 @@ class BadmintonGame {
         e.stopPropagation();
         const dx = e.clientX - sx;
         const dy = e.clientY - sy;
-        const nextDragUp = (dy < -22);
-        if (nextDragUp && !isDragUp) this.vibrate(18);
-        isDragUp = nextDragUp;
-        // CRITICAL MOBILE FIX: Dragging UP to trigger Jump Smash / Net Shot / Dive must NOT corrupt depth aim!
-        if (isDragUp) {
-          this.dragAimBias.set(Math.abs(dx) > 18 ? THREE.MathUtils.clamp(dx / 75, -0.75, 0.75) : 0, 0);
-        } else if (Math.abs(dx) > 16 || Math.abs(dy) > 18) {
+        if (Math.abs(dx) > 16 || Math.abs(dy) > 18) {
           this.dragAimBias.set(THREE.MathUtils.clamp(dx / 65, -1, 1), THREE.MathUtils.clamp(-dy / 75, -0.65, 0.65));
         } else {
           this.dragAimBias.set(0, 0);
-        }
-        this.touchChargeDrag = isDragUp;
-        this.lastPreviewShot = this._resolveShotType(btn.dataset.shot, isDragUp);
-        btn.classList.toggle('drag-up-ready', isDragUp);
-        if (isDragUp) {
-          dragHint.textContent = btn.dataset.dragLabel || '↑ KỸ THUẬT CAO!';
-          dragHint.style.display = 'block';
-        } else {
-          dragHint.style.display = 'none';
         }
       });
       const release = e => {
         if (pid !== e.pointerId) return;
         pid = null;
-        btn.classList.remove('charging', 'drag-up-ready');
-        dragHint.style.display = 'none';
+        btn.classList.remove('charging');
         this.touchChargeBtn = null;
         this.touchChargeDrag = false;
         if (servedOnDown || firedInAir) {
@@ -1737,8 +1795,8 @@ class BadmintonGame {
           return;
         }
         const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100);
-        this.vibrate(isDragUp ? 22 : 12);
-        this.onPlayerCircularShot(btn.dataset.shot, isDragUp, pRes);
+        this.vibrate(12);
+        this.onPlayerCircularShot(btn.dataset.shot, false, pRes);
         this.dragAimBias.set(0, 0);
       };
       btn.addEventListener('pointerup', release);
@@ -1844,9 +1902,8 @@ class BadmintonGame {
       this.keys[code] = true;
       if (!document.getElementById('hud-screen').classList.contains('active')) return;
       if (e.repeat) return;
-      // Dedicated 1-press PC keys (UNIVERSAL JUMP + 2-BEAT DECEPTION!):
-      // SPACE = Universal Jump (press J/K/L/I mid-air for Jump Clear/Fake Drop/Jump Smash/Jump Drive!)
-      // J=Clear, K=Drop, L=Smash, I=Drive, U/H=DiveRescue!
+      // Clean 4-Key PC Layout: WASD (Move) + SPACE (Jump) + J (Clear/Dive) + K (Drop/Dive) + L (Smash/Drive)!
+      // Hold OR tap SPACE then press J / K / L for Jump Clear / Slice Drop (Chém/Xoa) / Jump Smash!
       if (code === 'Space') {
         const pcEl = document.querySelector('.pc-key[data-pc-code="Space"]');
         if (pcEl) pcEl.classList.add('pressed');
@@ -1861,19 +1918,18 @@ class BadmintonGame {
       if (code === 'KeyJ' || code === 'Digit1') { btnType = 'Clear'; pcKeyCode = 'KeyJ'; }
       else if (code === 'KeyK' || code === 'Digit2') { btnType = 'Drop'; pcKeyCode = 'KeyK'; }
       else if (code === 'KeyL' || code === 'Digit3') { btnType = 'Smash'; pcKeyCode = 'KeyL'; }
-      else if (code === 'KeyI' || code === 'Digit4') { btnType = 'Drive'; pcKeyCode = 'KeyI'; }
-      else if (code === 'KeyU' || code === 'KeyH' || code === 'Digit5') { btnType = 'Drive'; dragUp = true; pcKeyCode = 'KeyU'; }
       if (btnType) {
         const pcEl = document.querySelector(`.pc-key[data-pc-code="${pcKeyCode}"]`);
         if (pcEl) pcEl.classList.add('pressed');
         if (this.waitingPlayerServe) {
           this.onPlayerCircularShot(btnType, dragUp, null);
         } else {
-          // If player is already airborne from SPACE, fire mid-air stroke IMMEDIATELY on keydown (0ms release delay)!
           const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
-          if (localA && (localA.isJumping || localA.verticalY > 0.14) && !dragUp) {
+          const chordJump = !!this.keys['Space'];
+          if (localA && (localA.isJumping || localA.verticalY > 0.14 || chordJump)) {
+            if (chordJump && !localA.isJumping) this.triggerPlayerJump();
             const airP = { powerRatio: 0.74, speedMultiplier: 1.07, errorMargin: 0.02, zone: 'SWEET_SPOT' };
-            this.onPlayerCircularShot(btnType, false, airP);
+            this.onPlayerCircularShot(btnType, false, airP, true);
             return;
           }
           this.kbChargeKey = code;
@@ -1888,7 +1944,7 @@ class BadmintonGame {
     window.addEventListener('keyup', e => {
       const code = e.code;
       this.keys[code] = false;
-      const pcCodeMap = { KeyJ: 'KeyJ', Digit1: 'KeyJ', KeyK: 'KeyK', Digit2: 'KeyK', KeyL: 'KeyL', Digit3: 'KeyL', Space: 'Space', KeyI: 'KeyI', Digit4: 'KeyI', KeyU: 'KeyU', KeyH: 'KeyU', Digit5: 'KeyU' };
+      const pcCodeMap = { KeyJ: 'KeyJ', Digit1: 'KeyJ', KeyK: 'KeyK', Digit2: 'KeyK', KeyL: 'KeyL', Digit3: 'KeyL', Space: 'Space' };
       const mapped = pcCodeMap[code];
       if (mapped) {
         const pcEl = document.querySelector(`.pc-key[data-pc-code="${mapped}"]`);
@@ -1984,6 +2040,12 @@ class BadmintonGame {
     });
 
     this.sound.play('click', 0.8);
+    // Old worn shuttle visibly sheds 3 loose feathers as player hands it back for a swap!
+    if (this.shuttleWear < 70 && this.featherFX && serverActor) {
+      const dropP = serverActor.root.position.clone();
+      dropP.y = 1.25;
+      this.featherFX.spawn(dropP, { x: 0.15, y: 0.3, z: 0.15 }, 3);
+    }
     const isHumanSrv = (serverActor === this.human);
     this.showToast(isHumanSrv
       ? (en ? '🏸 Play paused — Umpire handing you a fresh shuttlecock...' : '🏸 Tạm dừng đổi cầu — Trọng tài đang đưa cầu mới cho bạn...')
@@ -2123,7 +2185,6 @@ class BadmintonGame {
     setT('.circle-btn.smash .c-title', 'btnSmash'); setT('.circle-btn.smash .c-sub', 'btnSmashSub');
     setT('.circle-btn.clear .c-title', 'btnClear'); setT('.circle-btn.clear .c-sub', 'btnClearSub');
     setT('.circle-btn.drop .c-title', 'btnDrop'); setT('.circle-btn.drop .c-sub', 'btnDropSub');
-    setT('.circle-btn.drive .c-title', 'btnDrive'); setT('.circle-btn.drive .c-sub', 'btnDriveSub');
     this._btnPadStateKey = null;
     if (this.tutorial && this.tutorial.active) this.tutorial.renderBar();
 
@@ -2205,16 +2266,13 @@ class BadmintonGame {
         jump:  document.querySelector('.circle-btn.jump'),
         smash: document.querySelector('.circle-btn.smash'),
         clear: document.querySelector('.circle-btn.clear'),
-        drop:  document.querySelector('.circle-btn.drop'),
-        drive: document.querySelector('.circle-btn.drive')
+        drop:  document.querySelector('.circle-btn.drop')
       };
       this._pcBtns = {
         jump:  document.querySelector('.pc-key.jump'),
         clear: document.querySelector('.pc-key.clear'),
         drop:  document.querySelector('.pc-key.drop'),
-        smash: document.querySelector('.pc-key.smash'),
-        drive: document.querySelector('.pc-key.drive'),
-        dive:  document.querySelector('.pc-key.dive')
+        smash: document.querySelector('.pc-key.smash')
       };
     }
     const stateKey = `${l}_${isServe ? 'S' : (isAir ? 'A' : 'G')}`;
@@ -2239,55 +2297,42 @@ class BadmintonGame {
         setLbl(this._padBtns.smash, 'srvFlick', 'srvFlickSub');
         setLbl(this._padBtns.clear, 'srvHigh', 'srvHighSub');
         setLbl(this._padBtns.drop,  'srvShort', 'srvShortSub');
-        setLbl(this._padBtns.drive, 'srvDrive', 'srvDriveSub');
         setPc(this._pcBtns.jump,  'srvFlick');
         setPc(this._pcBtns.clear, 'srvHigh');
         setPc(this._pcBtns.drop,  'srvShort');
         setPc(this._pcBtns.smash, 'srvFlick');
-        setPc(this._pcBtns.drive, 'srvDrive');
-        setPc(this._pcBtns.dive,  'srvFlick');
       } else if (isAir) {
-        // Dynamic mid-air labels: teaches 2-beat deception visually the instant you jump!
         setLbl(this._padBtns.jump,  'airJump',  'btnJumpSub');
         setLbl(this._padBtns.smash, 'airSmash', 'btnJumpSub');
         setLbl(this._padBtns.clear, 'airClear', 'btnJumpSub');
         setLbl(this._padBtns.drop,  'airDrop',  'btnJumpSub');
-        setLbl(this._padBtns.drive, 'airDrive', 'btnJumpSub');
         setPc(this._pcBtns.jump,  'airJump');
         setPc(this._pcBtns.clear, 'airClear');
         setPc(this._pcBtns.drop,  'airDrop');
         setPc(this._pcBtns.smash, 'airSmash');
-        setPc(this._pcBtns.drive, 'airDrive');
-        setPc(this._pcBtns.dive,  'pcDive');
       } else {
         setLbl(this._padBtns.jump,  'btnJump',  'btnJumpSub');
         setLbl(this._padBtns.smash, 'btnSmash', 'btnSmashSub');
         setLbl(this._padBtns.clear, 'btnClear', 'btnClearSub');
         setLbl(this._padBtns.drop,  'btnDrop',  'btnDropSub');
-        setLbl(this._padBtns.drive, 'btnDrive', 'btnDriveSub');
         setPc(this._pcBtns.jump,  'pcJump');
-        setPc(this._pcBtns.clear, 'btnClear');
-        setPc(this._pcBtns.drop,  'btnDrop');
-        setPc(this._pcBtns.smash, 'btnSmash');
-        setPc(this._pcBtns.drive, 'btnDrive');
-        setPc(this._pcBtns.dive,  'pcDive');
+        setPc(this._pcBtns.clear, 'pcClearCtx');
+        setPc(this._pcBtns.drop,  'pcDropCtx');
+        setPc(this._pcBtns.smash, 'pcSmashCtx');
       }
     }
-    const { jump, smash, clear, drop, drive } = this._padBtns;
+    const { jump, smash, clear, drop } = this._padBtns;
     const ready = !isServe && canHitNow;
     if (jump)  { jump.classList.toggle('smash-hot', ready && isHighLob && !isAir); jump.classList.toggle('air-ready', isAir); }
     if (smash) { smash.classList.toggle('hit-ready', ready && !isHighLob && !isAir); smash.classList.toggle('smash-hot', ready && isHighLob && !isAir); smash.classList.toggle('air-ready', isAir); }
     if (clear) { clear.classList.toggle('hit-ready', ready && !isAir); clear.classList.toggle('air-ready', isAir); }
     if (drop)  { drop.classList.toggle('hit-ready', ready && !isAir); drop.classList.toggle('air-ready', isAir); }
-    if (drive) { drive.classList.toggle('hit-ready', ready && !isAir); drive.classList.toggle('air-ready', isAir); }
     if (this._pcBtns) {
-      const { jump: pj, clear: pc, drop: pd, smash: ps, drive: pdr, dive: pdv } = this._pcBtns;
-      if (pj)  { pj.classList.toggle('smash-hot', ready && isHighLob && !isAir); pj.classList.toggle('air-ready', isAir); }
-      if (pc)  { pc.classList.toggle('hit-ready', ready && !isAir); pc.classList.toggle('air-ready', isAir); }
-      if (pd)  { pd.classList.toggle('hit-ready', ready && !isAir); pd.classList.toggle('air-ready', isAir); }
-      if (pdr) { pdr.classList.toggle('hit-ready', ready && !isAir); pdr.classList.toggle('air-ready', isAir); }
-      if (pdv) pdv.classList.toggle('hit-ready', ready && !isAir);
-      if (ps)  { ps.classList.toggle('hit-ready', ready && !isHighLob && !isAir); ps.classList.toggle('smash-hot', ready && isHighLob && !isAir); ps.classList.toggle('air-ready', isAir); }
+      const { jump: pj, clear: pc, drop: pd, smash: ps } = this._pcBtns;
+      if (pj) { pj.classList.toggle('smash-hot', ready && isHighLob && !isAir); pj.classList.toggle('air-ready', isAir); }
+      if (pc) { pc.classList.toggle('hit-ready', ready && !isAir); pc.classList.toggle('air-ready', isAir); }
+      if (pd) { pd.classList.toggle('hit-ready', ready && !isAir); pd.classList.toggle('air-ready', isAir); }
+      if (ps) { ps.classList.toggle('hit-ready', ready && !isHighLob && !isAir); ps.classList.toggle('smash-hot', ready && isHighLob && !isAir); ps.classList.toggle('air-ready', isAir); }
     }
   }
 
@@ -3006,6 +3051,9 @@ class BadmintonGame {
     this.isMatchOver = false;
     this.challengesLeft = 2;
     this.shuttleWear = 100;
+    this._warnedLowWear = false;
+    if (this.shuttleDriftBias) this.shuttleDriftBias.set(0, 0);
+    if (this.shuttleFeatherCtrl) applyShuttleFeatherWear(this.shuttleFeatherCtrl, 100);
     this.trainHits = 0; this.trainAttempts = 0;
 
     const p1Lbl = document.querySelector('.bwf-team.p1 .team-code');
@@ -3825,7 +3873,8 @@ class BadmintonGame {
   }
 
   get effectiveVt() {
-    return BASE_VT * THREE.MathUtils.lerp(0.90, 1.0, Math.max(0, this.shuttleWear / 100));
+    // Damaged/missing feathers dramatically increase aerodynamic drag -> lower terminal velocity & weaker carry!
+    return BASE_VT * THREE.MathUtils.lerp(0.78, 1.0, Math.max(0, this.shuttleWear / 100));
   }
 
   launchShuttle(startPos, targetPos, teamSide, shotType, hitterActor, isBackhand = false, sweetSpot = 1.0, powerExtraMul = 1.0, shotId = null) {
@@ -3874,23 +3923,39 @@ class BadmintonGame {
     }
 
     if (!this.isMenuDemo) {
-      this.shuttleWear = Math.max(10, this.shuttleWear - (shotType === 'JumpSmash' ? 2.8 : (shotType === 'Smash' ? 2.1 : 0.95)));
+      // Realistic slow BWF feather shuttle wear (~25–55 shots to drop under 50%, faster with Jump Smash / slices!)
+      const wearLoss = shotType === 'JumpSmash' ? 1.35
+        : (shotType === 'Smash' ? 0.95
+        : (shotType === 'Drive' || shotType === 'JumpDrive' || shotType === 'JumpDrop' ? 0.55
+        : (shotType === 'Clear' || shotType === 'AttackClear' || shotType === 'JumpClear' || shotType === 'Lift' ? 0.42
+        : 0.22)));
+      const prevWear = this.shuttleWear;
+      this.shuttleWear = Math.max(10, this.shuttleWear - wearLoss);
+      if (this.shuttleWear <= 50 && prevWear > 50 && !this._warnedLowWear) {
+        this._warnedLowWear = true;
+        this.showToast(this.lang === 'en'
+          ? 'Shuttle feathers are frayed! Request a new shuttle when serving.'
+          : 'Quả cầu đã rụng nhiều lông & bay lắc! Khi giao cầu có thể xin đổi cầu mới.');
+      }
+      // Compute aerodynamic drift bias when shuttle is damaged (< 70%)
+      if (this.shuttleWear < 70) {
+        const dmg = THREE.MathUtils.clamp((70 - this.shuttleWear) / 60, 0, 1);
+        this.shuttleDriftBias.set((Math.random() - 0.5) * 3.4 * dmg, (Math.random() - 0.5) * 1.4 * dmg);
+      } else {
+        this.shuttleDriftBias.set(0, 0);
+      }
+      this.shuttleWobbleSeed = Math.random() * Math.PI * 2;
       // Racket carbon shaft whip flex + string-bed trampoline flash!
       if (hitterActor && hitterActor.triggerShaftFlex) hitterActor.triggerShaftFlex(shotType);
-      // Real feather debris bursts off worn/smashed shuttlecock!
+      // Real feather debris peels off on hard smashes or damaged shuttles!
       if (this.featherFX) {
-        const fCount = shotType === 'JumpSmash' ? 4 : (shotType === 'Smash' ? 3 : (this.shuttleWear < 65 ? 2 : (Math.random() < 0.35 ? 1 : 0)));
+        const fCount = shotType === 'JumpSmash' ? (this.shuttleWear < 65 ? 3 : 2)
+          : (shotType === 'Smash' ? (this.shuttleWear < 65 ? 2 : 1)
+          : (this.shuttleWear < 45 && Math.random() < 0.65 ? 1 : (Math.random() < 0.14 ? 1 : 0)));
         if (fCount > 0) this.featherFX.spawn(startPos, vel, fCount);
       }
-      // Progressive visual shuttle wear: skirt flares wider & scuffs grey/warm as feathers break!
-      if (this.shuttleInnerRef) {
-        const worn = 1.0 - THREE.MathUtils.clamp(this.shuttleWear / 100, 0.1, 1.0);
-        this.shuttleInnerRef.scale.set(1.68 * (1 + worn * 0.15), 1.68 * (1 - worn * 0.05), 1.68 * (1 + worn * 0.15));
-      }
-      if (this.shuttleFeatherMat) {
-        const c = new THREE.Color(0xfbfdff).lerp(new THREE.Color(0xcbd2d9), 1.0 - THREE.MathUtils.clamp(this.shuttleWear / 100, 0, 1));
-        this.shuttleFeatherMat.color.copy(c);
-      }
+      // Update individual 16-feather 3D skirt (missing feathers, bent quills, jagged stubs, scuffed color!)
+      if (this.shuttleFeatherCtrl) applyShuttleFeatherWear(this.shuttleFeatherCtrl, this.shuttleWear);
       // Dual-Ring Additive Shockwave + ImpactJuiceManager Hitstop (55ms Smash / 25ms Drive-Clear)!
       if (shotType === 'JumpSmash' || shotType === 'Smash') {
         const isJS = shotType === 'JumpSmash';
@@ -3936,14 +4001,14 @@ class BadmintonGame {
     }
   }
 
-  // Handle 4 Authentic Badminton Circular Strokes + Dynamic Shot Power Gauge result!
-  onPlayerCircularShot(baseBtn, isDragUp, powerResult = null) {
+  // Handle 4 Streamlined Badminton Strokes (drag NHẢY → Kỹ năng | ĐẬP/TẠT | PHÔNG/CỨU | BỎ NHỎ/CỨU)!
+  onPlayerCircularShot(baseBtn, isDragUp, powerResult = null, forceAirborne = false) {
     if (!this.human || this.isMatchOver || this.isMenuDemo || this.replayActive || this.hawkEyeActive || this.umpireToss) return;
     if (this.isOnlineMatch && !this.onlineIsHost) {
       const stick = this.getScreenStick();
       const flip = this.onlineSlot >= 2 ? -1 : 1;
       const myAct = this._getActorBySlot(this.onlineSlot);
-      const isAirNet = !!(myAct && (myAct.isJumping || myAct.verticalY > 0.14));
+      const isAirNet = forceAirborne || !!(myAct && (myAct.isJumping || myAct.verticalY > 0.14));
       let reqShot = this._resolveShotType(baseBtn || 'Clear', isDragUp, isAirNet);
 
       const shotId = this.social.nextShotId();
@@ -4077,7 +4142,7 @@ class BadmintonGame {
     // Forgiving Mobile Input Buffer: when shuttle is approaching your side, queue cleanly instead of locking out with a whiff!
     const distToBall = Math.hypot(this.human.root.position.x - this.shuttlePos.x, this.human.root.position.z - this.shuttlePos.z);
     if (this.human.swingCooldown > 0) return;
-    if (!this.tryExecuteHumanShot(baseBtn, isDragUp, powerResult)) {
+    if (!this.tryExecuteHumanShot(baseBtn, isDragUp, powerResult, null, forceAirborne)) {
       const easyMode = this.easyTouchMode || this.mode === 'Tutorial';
       const approachingMe = this.shuttleVel.z < -0.2 && this.shuttlePos.z < (easyMode ? 4.8 : 2.5);
       const whiffDist = easyMode ? 4.4 : 2.65;
@@ -4091,31 +4156,37 @@ class BadmintonGame {
         return;
       }
       const effAimQ = this._getEffectiveAim();
-      this.queuedShot = { baseBtn, isDragUp, ttl: easyMode ? 0.72 : 0.55, aimX: effAimQ.x, aimY: effAimQ.y, powerResult };
-      if (baseBtn === 'Smash' && isDragUp && !this.human.isJumping && this.shuttlePos.z < 2.2 && this.shuttlePos.y > 1.7) {
-        if (this.human.stamina >= 18) {
-          this.human.isJumping = true;
-          this.human.verticalVel = 5.0;
-          this.human.playStrokeAnim('JumpSmash', true, 1.15, 'forehand');
-        } else {
-          this.showTimingFeedback('THIẾU THỂ LỰC • KHÔNG THỂ NHẢY ĐẬP!', '#ff5c4d');
+      this.queuedShot = { baseBtn, isDragUp, forceAirborne, ttl: easyMode ? 0.72 : 0.55, aimX: effAimQ.x, aimY: effAimQ.y, powerResult };
+      if ((forceAirborne || (baseBtn === 'Smash' && isDragUp)) && !this.human.isJumping && this.shuttlePos.z < 2.2 && this.shuttlePos.y > 1.55) {
+        if (this.human.stamina >= 14) {
+          this.triggerPlayerJump();
         }
       }
     }
   }
 
-  tryExecuteHumanShot(baseBtn, isDragUp, powerResult = null, overrideAim = null) {
+  tryExecuteHumanShot(baseBtn, isDragUp, powerResult = null, overrideAim = null, forceAirborne = false) {
     if (!this.isRallyActive || !this.shuttleInFlight || this.shuttleLastTeam === -1) return false;
     if (this.shuttlePos.z > (this.easyTouchMode || this.mode === 'Tutorial' ? 0.65 : 0.35)) return false;
 
-    const isDiveRescue = (baseBtn === 'Drive' && isDragUp);
+    const isAirNow = forceAirborne || this.human.isJumping || this.human.verticalY > 0.14;
     const mobileBoost = this.mode === 'Tutorial' ? 1.24 : (this.easyTouchMode ? 1.10 : 1.0);
-    const reachScale = (isDiveRescue ? 1.24 : (baseBtn === 'Smash' && isDragUp ? 1.12 : 1.02)) * mobileBoost;
-    let shotType = this._resolveShotType(baseBtn, isDragUp);
+    const reachScale = ((baseBtn === 'Smash' && isAirNow) ? 1.12 : 1.02) * mobileBoost;
+    let shotType = this._resolveShotType(baseBtn, isDragUp, isAirNow);
 
-    const hitChk = this.human.checkPreciseHitbox(this.shuttlePos, shotType, reachScale);
+    let hitChk = this.human.checkPreciseHitbox(this.shuttlePos, shotType, reachScale);
+    let autoDive = false;
+    // Context-sensitive Dive Rescue folded cleanly into BOTH PHÔNG (Clear) and BỎ NHỎ (Drop)!
+    if (!hitChk.canHit && (baseBtn === 'Clear' || baseBtn === 'Drop') && !isAirNow && this.shuttlePos.y < 1.38) {
+      const diveChk = this.human.checkPreciseHitbox(this.shuttlePos, 'Clear', 1.30 * mobileBoost);
+      if (diveChk.canHit) {
+        hitChk = diveChk;
+        autoDive = true;
+        shotType = baseBtn === 'Drop' ? 'DiveRescueNet' : 'DiveRescue';
+      }
+    }
     if (!hitChk.canHit) return false;
-    shotType = hitChk.resolvedShot;
+    if (!autoDive) shotType = hitChk.resolvedShot;
 
     this.isServeShotInFlight = false;
     this.queuedShot = null;
@@ -4124,9 +4195,9 @@ class BadmintonGame {
     const pRatio = powerResult && typeof powerResult.powerRatio === 'number' ? powerResult.powerRatio : 0.65;
     const ax = overrideAim ? overrideAim.x : null;
     const ay = overrideAim ? overrideAim.y : null;
-    const target = this.computePlayerTarget(shotType, pRatio, -1, ax, ay);
-    if (shotType === 'Drop' && this.shuttlePos.y > 1.90) {
-      target.z = Math.max(target.z, 1.55);
+    const target = this.computePlayerTarget(shotType === 'DiveRescueNet' ? 'NetShot' : (shotType === 'DiveRescue' ? 'Lift' : shotType), pRatio, -1, ax, ay);
+    if ((shotType === 'Drop' || shotType === 'JumpDrop') && this.shuttlePos.y > 1.90) {
+      target.z = Math.max(target.z, 1.45);
     }
     this.executeStroke(this.human, shotType, target, powerResult);
     this.isAtLandingAimLock = false;
@@ -4266,16 +4337,17 @@ class BadmintonGame {
     let startFromAirApex = false;
     let blockedJumpByStamina = false;
 
-    if (shot === 'DiveRescue') {
-      shot = 'Lift';
+    if (shot === 'DiveRescue' || shot === 'DiveRescueNet') {
+      const isNetSave = shot === 'DiveRescueNet';
+      shot = isNetSave ? 'NetShot' : 'Lift';
       if (actor.stamina >= 8) {
         animName = 'DiveRescue';
         fullBody = true;
         impactDelay = 0.075;
-        stamCost = 22.0;
+        stamCost = 20.0;
         this.triggerLunge(actor, sPos, 1.18);
         if (actor.isHuman) {
-          this.showTimingFeedback('BAY NGƯỜI CỨU CẦU! (-22 STAMINA)', '#ffd65a');
+          this.showTimingFeedback(isNetSave ? (this.lang === 'en' ? 'DIVE NET SAVE!' : 'BAY CỨU LƯỚI!') : (this.lang === 'en' ? 'DIVE LIFT SAVE!' : 'BAY CỨU SÂU!'), '#ffd65a');
           this.shakeTimer = 0.10;
           this.shakeAmp = 0.07;
         }
@@ -4283,7 +4355,6 @@ class BadmintonGame {
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
         impactDelay = 0.08;
         stamCost = 6.0;
-        if (actor.isHuman) this.showTimingFeedback('CẠN THỂ LỰC • KHÔNG THỂ BAY CỨU!', '#ff5c4d');
       }
     } else if (shot === 'JumpDrop') {
       // UNIVERSAL MID-AIR JUMP DROP (2-Beat Fake-Smash Deception!)
@@ -4311,14 +4382,21 @@ class BadmintonGame {
       if (!alreadyAirborne && actor.stamina >= 14) { actor.isJumping = true; actor.verticalVel = 3.70; }
     } else if (shot === 'JumpSmash') {
       if (isBackhand && (sPos.y >= 1.38 || alreadyAirborne)) {
-        // TAUFIK HIDAYAT LEGENDARY JUMPING BACKHAND SMASH (152° back-to-net pivot mid-air!)
         animName = 'JumpBackhand';
         fullBody = true;
         startFromAirApex = alreadyAirborne;
         impactDelay = 0.09;
         stamCost = alreadyAirborne ? 6.0 : 16.0;
         if (!alreadyAirborne && actor.stamina >= 16) { actor.isJumping = true; actor.verticalVel = 3.95; }
-      } else if ((sPos.y >= 1.45 || alreadyAirborne) && (alreadyAirborne || actor.stamina >= 18)) {
+      } else if (sPos.y < 1.38 && alreadyAirborne) {
+        // Airborne low/mid ball on Smash -> Jump Drive!
+        shot = 'JumpDrive';
+        animName = 'JumpDrive';
+        fullBody = true;
+        startFromAirApex = true;
+        impactDelay = 0.08;
+        stamCost = 5.0;
+      } else if ((sPos.y >= 1.38 || alreadyAirborne) && (alreadyAirborne || actor.stamina >= 18)) {
         animName = 'JumpSmash';
         fullBody = true;
         startFromAirApex = alreadyAirborne;
@@ -4339,22 +4417,22 @@ class BadmintonGame {
         impactDelay = 0.075;
         stamCost = 4.2;
       }
+    // Ensure shuttle height check for Smash/Drive conversion uses clean 1.50m threshold
     } else if (shot === 'Smash') {
       if (isBackhand && sPos.y >= 1.42) {
-        // Authentic Taufik Back-to-Net Backhand Smash (Full 146° body pivot!)
         shot = 'Smash';
         animName = 'BackhandClear';
         fullBody = true;
         animSpeed = 1.68;
         impactDelay = 0.085;
         stamCost = 10.5;
-      } else if (isHigh) {
-        // Full-body sideways Forehand Overhead Smash (-84° coil -> +22° scissor uncoil!)
+      } else if (sPos.y >= 1.50) {
         animName = 'ForehandOverhead';
         fullBody = true;
         impactDelay = 0.095;
         stamCost = 9.5;
       } else {
+        // Mid/low shuttle -> automatically turns into fast flat Drive (Tạt cầu)!
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
         fullBody = actor.vel.length() < 4.4;
@@ -4462,7 +4540,7 @@ class BadmintonGame {
 
     const fatigueScatter = isExhausted ? 0.28 : 0.0;
     // Worn Shuttlecock Accuracy Penalty: below 65% wear, feathers wobble & widen scatter -> swap shuttle to restore 100% accuracy!
-    const wearScatter = (!this.isMenuDemo && this.shuttleWear < 65) ? ((65 - this.shuttleWear) / 65) * 0.44 : 0.0;
+    const wearScatter = (!this.isMenuDemo && this.shuttleWear < 70) ? ((70 - this.shuttleWear) / 60) * 0.72 : 0.0;
     const gaugeErr = powerResult ? powerResult.errorMargin : 0.0;
     const gaugeSpeedMul = (powerResult ? powerResult.speedMultiplier : 1.0) * postureQuality * timingSpeedBonus;
     const baseScatter = timingState === 'PERFECT' ? 0.05 : (0.14 + (1 - sweetSpot) * 0.34 + (1 - postureQuality) * 0.30);
@@ -4760,6 +4838,15 @@ class BadmintonGame {
         this.shuttleVel.x += this.arenaWind.x * altFactor * sdt;
         this.shuttleVel.z += this.arenaWind.z * altFactor * sdt;
       }
+      // Damaged / missing-feather shuttlecock aerodynamic instability & helical lateral drift (< 70% wear!)
+      if (!this.isMenuDemo && this.shuttleWear < 70) {
+        const dmg = THREE.MathUtils.clamp((70 - this.shuttleWear) / 60, 0, 1);
+        const phase = this.shuttleFlightAge * (13 + dmg * 9) + (this.shuttleWobbleSeed || 0);
+        const wx = Math.sin(phase) * (1.85 * dmg) + (this.shuttleDriftBias ? this.shuttleDriftBias.x : 0);
+        const wz = Math.cos(phase * 0.78) * (0.95 * dmg) + (this.shuttleDriftBias ? this.shuttleDriftBias.y : 0);
+        this.shuttleVel.x += wx * sdt;
+        this.shuttleVel.z += wz * sdt;
+      }
       this.shuttleFlightAge += sdt;
 
       // REALISTIC SOFT NYLON NET COLLISION + PROBABILISTIC TOP NET-CORD TRICKLE (NOT a brick wall!)
@@ -4771,6 +4858,7 @@ class BadmintonGame {
             // Lower soft nylon mesh (<1.48m): shuttle tangles & slides straight down hitting side!
             this.touchedNet = true;
             this.netResolvedThisStroke = true;
+            if (!this.isMenuDemo) this.shuttleWear = Math.max(10, this.shuttleWear - 0.85);
             this._cachedLandingVer = -1;
             this._shuttleVersion = (this._shuttleVersion || 0) + 1;
             this.shuttlePos.z = hitSideSign * 0.05;
@@ -4830,10 +4918,17 @@ class BadmintonGame {
       if (spd < 4.2 && this.shuttleVel.y < 1.6) {
         this._vShuttleDir.y -= (1.0 - Math.min(1, spd / 4.2)) * 2.2;
       }
-      // Subtle authentic feather wobble right after leaving racket strings (< 0.12s)!
+      // Visible wobble/flutter when feathers are damaged (< 70% wear) + initial racket departure wobble!
       if (this.shuttleFlightAge < 0.12) {
         const wob = (1.0 - this.shuttleFlightAge / 0.12) * Math.sin(this.shuttleFlightAge * 46) * 0.18;
         this._vShuttleDir.x += wob * spd * 0.2;
+      }
+      if (!this.isMenuDemo && this.shuttleWear < 70) {
+        const dmg = THREE.MathUtils.clamp((70 - this.shuttleWear) / 60, 0, 1);
+        const wAmp = 0.42 * dmg;
+        const tW = this.shuttleFlightAge * (16 + dmg * 8) + (this.shuttleWobbleSeed || 0);
+        this._vShuttleDir.x += Math.sin(tW) * wAmp;
+        this._vShuttleDir.y += Math.cos(tW * 1.15) * wAmp * 0.48;
       }
       this._vShuttleDir.normalize();
       this._mShuttleTmp.lookAt(this._vShuttleDir, new THREE.Vector3(0, 0, 0), this._vShuttleUp);
@@ -4882,53 +4977,37 @@ class BadmintonGame {
 
     this.isRallyActive = false;
     const doubles = this.mode === 'Doubles';
+    const srvScoreEval = this.servingTeam < 0 ? this.playerScore : this.oppScore;
+    const wasServe = this.isServeShotInFlight;
+    const evalRes = COURT.evaluateLanding(pos.x, pos.z, doubles, wasServe, this.servingTeam, srvScoreEval);
     let winner;
-    let inB = COURT.isInBounds(pos.x, pos.z, doubles);
+    let inB = evalRes.isIn;
 
-    if (this.isServeShotInFlight) {
+    if (wasServe) {
       if (doubles && this.currentServeSetup) {
         const srvTeamStr = this.servingTeam < 0 ? 'PLAYER_TEAM' : 'AI_TEAM';
         const dRes = DoublesServeManager.checkServeLanding(pos, srvTeamStr, this.currentServeSetup.serveTargetBox);
         inB = dRes.isValid;
-        if (dRes.isValid) {
-          winner = this.servingTeam;
-          this.showBanner('ACE! GIAO CẦU 2v2 ĂN ĐIỂM TRỰC TIẾP!', '#35f5c6');
-        } else {
-          winner = -this.servingTeam;
-          this.showBanner(dRes.reason, '#ff5c4d');
-        }
+        winner = dRes.isValid ? this.servingTeam : -this.servingTeam;
       } else {
-        const srvScore = this.servingTeam < 0 ? this.playerScore : this.oppScore;
-        const srvCheck = COURT.validateServiceLanding(pos.x, pos.z, this.servingTeam, srvScore, doubles);
+        const srvCheck = COURT.validateServiceLanding(pos.x, pos.z, this.servingTeam, srvScoreEval, doubles);
         inB = srvCheck.ok;
-        if (srvCheck.ok) {
-          winner = this.servingTeam;
-          this.showBanner('ACE! GIAO CẦU ĂN ĐIỂM TRỰC TIẾP!', '#35f5c6');
-        } else {
-          winner = -this.servingTeam;
-          this.showBanner(srvCheck.reason, '#ff5c4d');
-        }
+        winner = srvCheck.ok ? this.servingTeam : -this.servingTeam;
       }
     } else if (pos.z * this.shuttleLastTeam > 0) {
       winner = -this.shuttleLastTeam;
-      this.showBanner(this.touchedNet ? 'CẦU VƯỚNG LƯỚI (NET FAULT)!' : 'LỖI!', '#ff5c4d');
     } else if (inB) {
       winner = this.shuttleLastTeam;
-      this.showBanner('TRONG SÂN (IN)!', '#35f5c6');
     } else {
       winner = -this.shuttleLastTeam;
-      this.showBanner('NGOÀI SÂN (OUT)!', '#ff5c4d');
     }
 
     this.lastImpactIn = inB;
+    this.lastImpactEval = { ...evalRes, isIn: inB };
     this.lastPointWinner = winner;
-
-    const hw = doubles ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES;
-    const checkZ = (this.isServeShotInFlight && doubles) ? COURT.DOUBLES_LONG_SRV_Z : COURT.HALF_L;
-    const rawLineDist = Math.min(Math.abs(Math.abs(pos.x) - hw), Math.abs(Math.abs(pos.z) - checkZ));
-    this.lastLineDistMM = Math.max(0.5, Math.abs(rawLineDist - SHUTTLE_RADIUS) * 1000);
-    // Auto-suggest Hawk-Eye Challenge for close calls within 0.26m of any line!
-    this.canChallenge = (rawLineDist <= 0.26 && this.challengesLeft > 0);
+    this.lastLineDistMM = evalRes.distanceToLineMM;
+    // Offer Hawk-Eye Challenge for close calls within 0.32m of any boundary line!
+    this.canChallenge = (Math.abs(evalRes.signedEdgeDist) <= 0.32 && this.challengesLeft > 0);
     document.getElementById('btn-challenge').style.display = this.canChallenge ? 'block' : 'none';
 
     this.awardPointAndAdvance(winner);
@@ -5175,26 +5254,27 @@ class BadmintonGame {
     document.getElementById('btn-challenge').style.display = 'none';
     this.landingGroup.visible = false;
     this.aimReticle.visible = false;
-    this.showBanner('HAWK-EYE 3D OFFICIAL CHALLENGE...', '#00f0ff');
+    // Hide the ground red impact disc, shuttle shadow ring, live shuttle & trail so BWF top-down line view is crystal clear!
+    if (this.impactMarker) this.impactMarker.visible = false;
+    if (this.shadowBlob) this.shadowBlob.visible = false;
+    if (this.shuttleObj) this.shuttleObj.visible = false;
+    if (this.shuttleTrail) this.shuttleTrail.clear();
 
-    // Dim green court floor during Hawk-Eye so white lines & 3.2cm cork impact mark pop!
-    const savedCourtColors = [];
-    if (this.arenaScene) {
-      this.arenaScene.traverse(o => {
-        if (o.isMesh && o.material && ((o.material.name || o.name || '').toLowerCase().includes('courtsurface') || o.name === 'Court_Floor')) {
-          savedCourtColors.push([o.material, o.material.color.clone()]);
-          o.material.color.setHex(0x0a2e1a);
-        }
-      });
-    }
-
+    const ev = this.lastImpactEval || COURT.evaluateLanding(this.lastImpactPos.x, this.lastImpactPos.z, this.mode === 'Doubles');
     this.hawkEyeSystem.start({
       trajectory: this.hawkEyeTrail,
       landingPos: this.lastImpactPos.clone(),
       isIn: this.lastImpactIn,
-      distanceToLineMM: this.lastLineDistMM
+      touchesLine: !!ev.touchesLine,
+      distanceToLineMM: ev.distanceToLineMM ?? this.lastLineDistMM,
+      axis: ev.axis,
+      lineOuter: ev.lineOuter,
+      lineCenter: ev.lineCenter,
+      isDoubles: this.mode === 'Doubles',
+      isServe: !!ev.isServe
     }, this.athletes, () => {
-      savedCourtColors.forEach(([m, c]) => m.color.copy(c));
+      if (this.shadowBlob) this.shadowBlob.visible = true;
+      if (this.shuttleObj) this.shuttleObj.visible = true;
       const playerWasAwarded = this.lastPointWinner < 0;
       if (!playerWasAwarded) this.challengesLeft = Math.max(0, this.challengesLeft - 1);
       this.refreshScoreboard();
@@ -5396,8 +5476,9 @@ class BadmintonGame {
 
       if (t >= 1) {
         this.shuttleWear = 100;
-        if (this.shuttleInnerRef) this.shuttleInnerRef.scale.setScalar(1.68);
-        if (this.shuttleFeatherMat) this.shuttleFeatherMat.color.setHex(0xfbfdff);
+        this._warnedLowWear = false;
+        this.shuttleDriftBias.set(0, 0);
+        if (this.shuttleFeatherCtrl) applyShuttleFeatherWear(this.shuttleFeatherCtrl, 100);
         if (srv) {
           srv.targetBodyRotY = ut.savedRotY;
           srv.playAnim('ReadyIdle', 0.12, 1.0);
@@ -5546,7 +5627,7 @@ class BadmintonGame {
         if (predSim.pos.z * localTeam > -0.25) {
           showLanding = true;
           const doubles = this.mode === 'Doubles';
-          const willBeIn = COURT.isInBounds(predSim.pos.x, predSim.pos.z, doubles, 0.04);
+          const willBeIn = COURT.isInBounds(predSim.pos.x, predSim.pos.z, doubles, 0.0);
           const inHitbox = localAct.checkPreciseHitbox(this.shuttlePos, 'Clear', 1.06).canHit;
           const markerHex = !willBeIn ? 0xff4d4d : (inHitbox ? 0x2ef59d : 0xffd65a);
           this.landingOuterMat.color.setHex(markerHex);
@@ -5887,6 +5968,15 @@ class BadmintonGame {
         } else {
           this.shuttlePos.set(this.human.root.position.x + 0.14, 1.02, this.human.root.position.z + 0.28);
         }
+        // Loose feathers physically peel off & flutter down while holding a worn shuttlecock!
+        if (this.shuttleWear < 88 && this.featherFX) {
+          this._holdFeatherDropTimer -= rawDt;
+          if (this._holdFeatherDropTimer <= 0) {
+            const countDrop = this.shuttleWear < 45 ? 2 : 1;
+            this.featherFX.spawn(this.shuttlePos, { x: 0.05, y: 0.15, z: 0.05 }, countDrop);
+            this._holdFeatherDropTimer = this.shuttleWear < 45 ? 1.15 : (this.shuttleWear < 68 ? 1.85 : 2.9);
+          }
+        }
         // Cork tip angled downward & toward right racket strings (real BWF serve grip!)
         this.shuttleObj.rotation.set(Math.PI * 0.34, -0.28, 0);
         const doubles = this.mode === 'Doubles';
@@ -5917,6 +6007,7 @@ class BadmintonGame {
       shFill.classList.toggle('warn-shuttle', this.shuttleWear < 65 && this.shuttleWear >= 40);
       shFill.classList.toggle('worn-shuttle', this.shuttleWear < 40);
       const shPct = this.dom.shPct || (this.dom.shPct = document.getElementById('shuttle-pct'));
+      if (this.shuttleFeatherCtrl) applyShuttleFeatherWear(this.shuttleFeatherCtrl, this.shuttleWear);
       const shTxt = this.shuttleWear <= 10 ? `${Math.round(this.shuttleWear)}% (HỎNG)` : (this.shuttleWear <= 50 ? `${Math.round(this.shuttleWear)}% (NÁT)` : `${Math.round(this.shuttleWear)}%`);
       if (shPct.textContent !== shTxt) shPct.textContent = shTxt;
       const swapBtn = this.dom.swapBtn || (this.dom.swapBtn = document.getElementById('btn-change-shuttle'));

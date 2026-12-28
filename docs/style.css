@@ -706,7 +706,7 @@ button, input, select, textarea {
 /* HAWK-EYE 3D OFFICIAL BROADCAST VERDICT CARD */
 .hawkeye-banner {
   position: absolute;
-  top: 22%;
+  top: 12%;
   left: 50%;
   transform: translateX(-50%);
   padding: 14px 32px;
@@ -901,13 +901,40 @@ button, input, select, textarea {
   pointer-events: none;
 }
 
-/* RIGHT ERGONOMIC 5-BUTTON PRO THUMB-ARC PAD (Dedicated UNIVERSAL JUMP + 4 Strokes, 0px overlap!) */
+/* GOLDEN DRAG CONNECTOR SVG (Mobile: Drag from NHẢY into ĐẬP / PHÔNG / BỎ NHỎ!) */
+.jump-drag-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  z-index: 22;
+  display: none;
+}
+.jump-drag-svg.active { display: block; }
+#jump-drag-line {
+  stroke: #ffd65a;
+  stroke-width: 8;
+  stroke-linecap: round;
+  opacity: 0.88;
+  filter: drop-shadow(0 0 12px rgba(255, 214, 90, 1));
+}
+#jump-drag-dot {
+  fill: #ffffff;
+  stroke: #ffd65a;
+  stroke-width: 4;
+  opacity: 0.90;
+  filter: drop-shadow(0 0 12px rgba(255, 214, 90, 1));
+}
+body.is-pc .jump-drag-svg { display: none !important; }
+
+/* RIGHT ERGONOMIC 4-BUTTON PRO THUMB-ARC PAD (Drag NHẢY → Kỹ năng | ĐẬP/TẠT | PHÔNG/CỨU | BỎ NHỎ/CỨU!) */
 .circle-pad {
   position: absolute;
   bottom: calc(16px + var(--sab));
   right: calc(10px + var(--sar));
-  width: calc(clamp(234px, 35.5vmin, 290px) * var(--btn-scale, 1));
-  height: calc(clamp(212px, 32vmin, 262px) * var(--btn-scale, 1));
+  width: calc(clamp(228px, 34vmin, 278px) * var(--btn-scale, 1));
+  height: calc(clamp(210px, 31vmin, 256px) * var(--btn-scale, 1));
   pointer-events: none;
   z-index: 23;
 }
@@ -925,17 +952,19 @@ button, input, select, textarea {
   box-shadow: 0 8px 22px rgba(0,0,0,0.46), inset 0 1px 4px rgba(255,255,255,0.34);
   transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
   text-align: center; line-height: 1.04;
-  padding: 2px;
+  padding: 3px;
 }
 .circle-btn.hit-ready {
   border-color: #35f5c6;
   box-shadow: 0 0 22px rgba(53, 245, 198, 0.78), inset 0 1px 6px rgba(255,255,255,0.45);
   animation: btnReadyPulse 0.65s infinite alternate ease-in-out;
 }
-.circle-btn.air-ready {
+.circle-btn.air-ready,
+.circle-btn.jump-hover-target {
   border-color: #ffd65a !important;
-  box-shadow: 0 0 26px rgba(255, 214, 90, 0.96), inset 0 1px 8px rgba(255,255,255,0.6) !important;
-  transform: scale(1.06);
+  box-shadow: 0 0 30px rgba(255, 214, 90, 1), inset 0 1px 10px rgba(255,255,255,0.72) !important;
+  transform: scale(1.13) !important;
+  animation: none !important;
 }
 .circle-btn.smash-hot {
   border-color: #ffd65a !important;
@@ -956,49 +985,38 @@ button, input, select, textarea {
   border-color: #ffd65a;
   box-shadow: 0 0 26px rgba(255, 214, 90, 0.92);
 }
-.circle-btn.drag-up-ready {
-  animation: none !important;
-  transform: translateY(-14px) scale(1.14);
-  border-color: #fff;
-  box-shadow: 0 0 36px rgba(255, 92, 28, 1);
-}
-.circle-btn .c-glyph { font-size: clamp(11px, 1.75vmin, 15px); font-weight: 800; margin-bottom: 1px; }
-.circle-btn .c-title { font-size: clamp(9.5px, 1.45vmin, 12.5px); font-weight: 800; letter-spacing: 0.15px; }
-.circle-btn .c-sub   { font-size: clamp(6.8px, 0.95vmin, 8.8px); font-weight: 700; opacity: 0.92; margin-top: 1px; }
+.circle-btn .c-glyph { font-size: clamp(13px, 2.0vmin, 18px); font-weight: 800; margin-bottom: 1px; }
+.circle-btn .c-title { font-size: clamp(10.5px, 1.65vmin, 13.5px); font-weight: 800; letter-spacing: 0.15px; }
+.circle-btn .c-sub   { font-size: clamp(7.2px, 1.0vmin, 9.2px); font-weight: 700; opacity: 0.92; margin-top: 1px; }
 
-/* Ergonomic 5-button natural thumb-arc (mathematically verified 8–18px gap between every pair!) */
+/* Ergonomic 4-button radial arc centered around NHẢY so dragging NHẢY → ĐẬP / PHÔNG / BỎ NHỎ is one smooth thumb sweep! */
 .circle-btn.jump {
-  width: 34%; height: 37.6%; right: 2%; bottom: 2%;
-  border-color: rgba(255, 214, 90, 0.85);
-  background: radial-gradient(circle at 32% 28%, rgba(255, 190, 42, 0.95), rgba(210, 92, 12, 0.93));
-  box-shadow: 0 8px 24px rgba(235, 110, 18, 0.48), inset 0 1px 5px rgba(255,255,255,0.45);
+  width: 39%; height: 42.4%; right: 4%; bottom: 3%;
+  border-color: rgba(255, 214, 90, 0.92);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 194, 48, 0.96), rgba(212, 92, 12, 0.94));
+  box-shadow: 0 8px 26px rgba(235, 110, 18, 0.55), inset 0 1px 6px rgba(255,255,255,0.48);
 }
 .circle-btn.smash {
-  width: 36%; height: 39.8%; right: 2%; bottom: 45%;
-  background: radial-gradient(circle at 32% 28%, rgba(255, 95, 68, 0.92), rgba(196, 28, 18, 0.90));
+  width: 38%; height: 41.3%; right: 2%; bottom: 53%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 95, 68, 0.93), rgba(196, 28, 18, 0.91));
 }
 .circle-btn.clear {
-  width: 31%; height: 34.3%; right: 43%; bottom: 58%;
-  background: radial-gradient(circle at 32% 28%, rgba(56, 166, 255, 0.90), rgba(16, 86, 168, 0.88));
+  width: 35%; height: 38.0%; right: 47%; bottom: 48%;
+  background: radial-gradient(circle at 32% 28%, rgba(56, 166, 255, 0.92), rgba(16, 86, 168, 0.90));
 }
 .circle-btn.drop {
-  width: 31%; height: 34.3%; right: 66%; bottom: 24%;
-  background: radial-gradient(circle at 32% 28%, rgba(44, 224, 152, 0.90), rgba(12, 130, 84, 0.88));
-}
-.circle-btn.drive {
-  width: 30%; height: 33.2%; right: 40%; bottom: 1%;
-  background: radial-gradient(circle at 32% 28%, rgba(168, 96, 255, 0.90), rgba(92, 34, 178, 0.88));
+  width: 35%; height: 38.0%; right: 54%; bottom: 3%;
+  background: radial-gradient(circle at 32% 28%, rgba(44, 224, 152, 0.92), rgba(12, 130, 84, 0.90));
 }
 
-/* LEFT-HANDED SWAP LAYOUT (Joystick on Right, 5-Button Action Pad on Left!) */
+/* LEFT-HANDED SWAP LAYOUT (Joystick on Right, 4-Button Action Pad on Left!) */
 body.swap-hands .joystick-zone { left: auto; right: 0; }
 body.swap-hands .joystick-bg { left: auto; right: calc(18px + var(--sar)); }
 body.swap-hands .circle-pad { right: auto; left: calc(10px + var(--sal)); }
-body.swap-hands .circle-btn.jump  { right: auto; left: 2%; }
+body.swap-hands .circle-btn.jump  { right: auto; left: 4%; }
 body.swap-hands .circle-btn.smash { right: auto; left: 2%; }
-body.swap-hands .circle-btn.clear { right: auto; left: 43%; }
-body.swap-hands .circle-btn.drop  { right: auto; left: 66%; }
-body.swap-hands .circle-btn.drive { right: auto; left: 40%; }
+body.swap-hands .circle-btn.clear { right: auto; left: 47%; }
+body.swap-hands .circle-btn.drop  { right: auto; left: 54%; }
 body.swap-hands .drag-hint { right: auto; left: calc(28px + var(--sal)); }
 
 /* Keep BWF Speed Box out of the right thumb's way on mobile/touch screens! */
