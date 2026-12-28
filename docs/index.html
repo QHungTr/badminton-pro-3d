@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=64" />
+  <link rel="stylesheet" href="style.css?v=65" />
   <script type="importmap">
     {
       "imports": {
@@ -53,62 +53,75 @@
     </div>
   </div>
 
-  <!-- LIVE ANIMATED ARENA MAIN MENU (No opaque wall — showcases live 3D exhibition rally!) -->
+  <!-- LIVE ANIMATED ARENA MAIN MENU (BWF Broadcast Bottom-Dock Hub — showcases full 3D court!) -->
   <div id="menu-screen" class="overlay menu-live-overlay">
     <div class="menu-topbar">
-      <div class="brand-lockup">
-        <span class="live-dot"></span>
-        <span class="live-tag">LIVE ARENA • BWF SUPER 1000</span>
+      <div class="menu-brand-group">
+        <div class="brand-lockup">
+          <span class="live-dot"></span>
+          <span class="live-tag">LIVE ARENA • BWF SUPER 1000</span>
+        </div>
+        <h1 class="brand-title menu-brand-title">BADMINTON PRO 3D</h1>
       </div>
       <div class="topbar-right">
         <div class="stat-pill gold" id="menu-coins">XU: 500</div>
         <div class="stat-pill cyan" id="menu-rank">HẠNG TG: #150</div>
         <button class="icon-pill lang-pill" id="btn-menu-lang" title="Switch Language (VI / EN)">🌐 VI</button>
         <button class="icon-pill" id="btn-menu-fs" title="Toàn màn hình">⛶</button>
+        <button class="icon-pill settings-pill" id="btn-settings" title="Cài đặt & Điều khiển">⚙<span class="mc-title sr-only">CÀI ĐẶT & ĐIỀU KHIỂN</span></button>
       </div>
     </div>
 
-    <div class="menu-dock">
-      <div class="hero-header">
-        <h1 class="brand-title compact">BADMINTON PRO 3D</h1>
-        <p class="hero-sub">Cơ chế vật lý & âm thanh chuẩn Pure Badminton • Tự động thuận/trái tay theo vị trí cầu</p>
+    <div class="menu-dock broadcast-dock">
+      <div class="menu-primary-row">
+        <button class="mode-card emerald hero-cta" id="btn-singles">
+          <span class="mc-icon">🏸</span>
+          <span class="mc-copy">
+            <span class="mc-title">ĐẤU NHANH 1v1</span>
+            <span class="mc-sub">Luật BWF 21 điểm • 4 cấp độ AI</span>
+          </span>
+        </button>
+        <button class="mode-card sky hero-cta" id="btn-doubles">
+          <span class="mc-icon">🤝</span>
+          <span class="mc-copy">
+            <span class="mc-title">ĐÁNH ĐÔI 2v2</span>
+            <span class="mc-sub">Phối hợp đồng đội • Biên đôi</span>
+          </span>
+        </button>
+        <button class="mode-card cyan-multi hero-cta" id="btn-mp-lobby">
+          <span class="mc-icon">🌐</span>
+          <span class="mc-copy">
+            <span class="mc-title">👥 KẾT BẠN • MULTI & CO-OP (1v1 / 2v2) <span id="menu-friend-badge" class="notif-badge" style="display:none;">0</span></span>
+            <span class="mc-sub">Add Friend bằng mã BP-XXXX • 1v1 / Co-op 2v2</span>
+          </span>
+        </button>
       </div>
 
-      <div class="menu-grid">
-        <button class="mode-card emerald" id="btn-singles">
-          <span class="mc-title">ĐẤU NHANH 1v1</span>
-          <span class="mc-sub">Luật BWF 21 điểm • 4 cấp độ AI</span>
-        </button>
-        <button class="mode-card sky" id="btn-doubles">
-          <span class="mc-title">ĐÁNH ĐÔI 2v2</span>
-          <span class="mc-sub">Phối hợp đồng đội • Biên đôi</span>
-        </button>
-        <button class="mode-card cyan-multi full-span" id="btn-mp-lobby">
-          <span class="mc-title">👥 KẾT BẠN • MULTI & CO-OP (1v1 / 2v2) <span id="menu-friend-badge" class="notif-badge" style="display:none;">0</span></span>
-          <span class="mc-sub">Add Friend bằng mã BP-XXXX • Mời đánh 1v1 đối kháng hoặc Co-op 2v2 cùng đội</span>
-        </button>
-        <button class="mode-card gold" id="btn-knockout">
+      <div class="menu-secondary-row">
+        <button class="mode-card gold nav-tile" id="btn-knockout">
+          <span class="mc-tile-ico">🏆</span>
           <span class="mc-title">GIẢI LOẠI TRỰC TIẾP</span>
           <span class="mc-sub">Nhánh 8 VĐV • Tứ kết → Chung kết</span>
         </button>
-        <button class="mode-card amber" id="btn-career">
+        <button class="mode-card amber nav-tile" id="btn-career">
+          <span class="mc-tile-ico">🌍</span>
           <span class="mc-title">SỰ NGHIỆP BWF TOUR</span>
           <span class="mc-sub">8 giải đấu quốc tế & BXH Thế giới</span>
         </button>
-        <button class="mode-card violet" id="btn-training">
+        <button class="mode-card violet nav-tile" id="btn-training">
+          <span class="mc-tile-ico">🎯</span>
           <span class="mc-title">HỌC VIỆN LUYỆN TẬP</span>
           <span class="mc-sub">Nhảy đập • Gài lưới • Phòng thủ • Ép trái</span>
         </button>
-        <button class="mode-card teal-tut" id="btn-tutorial">
-          <span class="mc-title">🎓 HƯỚNG DẪN CHƠI (TUTORIAL)</span>
-          <span class="mc-sub">Tập 6 bước thực hành trên sân 3D • Tặng +200 Xu</span>
+        <button class="mode-card teal-tut nav-tile" id="btn-tutorial">
+          <span class="mc-tile-ico">🎓</span>
+          <span class="mc-title">HƯỚNG DẪN CHƠI</span>
+          <span class="mc-sub">Tập 6 bước • Tặng +200 Xu</span>
         </button>
-        <button class="mode-card slate" id="btn-shop">
+        <button class="mode-card shop-gold nav-tile" id="btn-shop">
+          <span class="mc-tile-ico">🛍️</span>
           <span class="mc-title">CỬA HÀNG & VĐV</span>
-          <span class="mc-sub">Vợt • Giày thi đấu • 4 Chỉ số RPG • 4 VĐV</span>
-        </button>
-        <button class="mode-card slate compact-row" id="btn-settings">
-          <span class="mc-title">CÀI ĐẶT & ĐIỀU KHIỂN</span>
+          <span class="mc-sub">Vợt • Giày • Quay Hòm • Tạo VĐV</span>
         </button>
       </div>
     </div>
@@ -622,6 +635,6 @@
   </div>
 
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=64"></script>
+  <script type="module" src="js/main.js?v=65"></script>
 </body>
 </html>
