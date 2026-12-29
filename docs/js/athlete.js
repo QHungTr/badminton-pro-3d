@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=102';
-import { getShoePalette } from './shoes.js?v=102';
-import { getRacketVisualPalette } from './rackets.js?v=102';
-import { stepShuttle } from './physics.js?v=102';
-import { createSoftBlobShadow } from './vfx.js?v=102';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=103';
+import { getShoePalette } from './shoes.js?v=103';
+import { getRacketVisualPalette } from './rackets.js?v=103';
+import { stepShuttle } from './physics.js?v=103';
+import { createSoftBlobShadow } from './vfx.js?v=103';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -558,142 +558,168 @@ export class AthleteActor {
 
   static _getShoeGeometries() {
     if (AthleteActor._shoeGeos) return AthleteActor._shoeGeos;
-    // Helper: draw side silhouette in (Z_forward, Y_up) cm, extrude centered across X via rotateY(-PI/2)
-    const buildProfile = (pts, width, bevelThick, bevelSize, curveSegs = 6) => {
-      const sh = new THREE.Shape();
-      sh.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) {
-        const p = pts[i];
-        if (p.length === 4) sh.quadraticCurveTo(p[0], p[1], p[2], p[3]);
-        else sh.lineTo(p[0], p[1]);
-      }
-      sh.closePath();
-      const innerDepth = Math.max(0.4, width - bevelThick * 2);
-      const geo = new THREE.ExtrudeGeometry(sh, {
-        depth: innerDepth,
-        bevelEnabled: bevelThick > 0,
-        bevelThickness: bevelThick,
-        bevelSize: Math.min(bevelSize, 0.22),
-        bevelSegments: 1,
-        curveSegments: curveSegs
-      });
-      geo.translate(0, 0, -innerDepth * 0.5);
-      geo.rotateY(-Math.PI / 2);
-      geo.computeVertexNormals();
-      return geo;
-    };
 
-    // Organic rounded BWF sneaker taper along Z (eliminates boxy brick front/back!)
-    const taperShoeEnds = (geo, zMin = -11.5, zMax = 29.8, toeFactor = 0.30, heelFactor = 0.22) => {
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        let x = pos.getX(i);
-        const y = pos.getY(i);
-        const z = pos.getZ(i);
-        // Smoothly round forefoot toe box (keeps midfoot wide enough to hide 100% of white GLB sneaker!)
-        if (z > 16.5) {
-          const t = Math.min(1, (z - 16.5) / Math.max(1, zMax - 16.5));
-          const sx = 1.0 - toeFactor * t * t;
-          // Also slightly dome the top vamp edge toward the toe center
-          x *= sx;
-          pos.setX(i, x);
-          if (y > 5.0) pos.setY(i, y - 0.9 * t * t * Math.min(1, Math.abs(x) / 6.0));
-        } else if (z < -4.5) {
-          const t = Math.min(1, (-4.5 - z) / Math.max(1, -4.5 - zMin));
-          x *= (1.0 - heelFactor * t * t);
-          pos.setX(i, x);
+    // TRUE PARAMETRIC SMOOTH ROUNDED 3D SNEAKER LOFT (ZERO flat boxy ExtrudeGeometry slabs!)
+    // Measures matched 1:1 to real athlete ankle stump (7.6cm wide, y=11.1..15.7, centered at x=0, z=+1.3):
+    //   Total sneaker: ~27.0cm long (heel -6.8 .. toe +20.2), ~9.2cm max forefoot width, ~12.2cm collar!
+    // Each ring profile: { z, rx, yBot, yTop, archBias (flat bottom vs domed top!) }
+    const buildSmoothLoft = (slices, segs = 20, capEnds = true) => {
+      const positions = [];
+      const indices = [];
+      const nS = slices.length;
+      const ringSize = segs;
+
+      for (let i = 0; i < nS; i++) {
+        const s = slices[i];
+        const cy = (s.yBot + s.yTop) * 0.5;
+        const ry = Math.max(0.08, (s.yTop - s.yBot) * 0.5);
+        const rx = Math.max(0.08, s.rx);
+        const flatBot = s.flatBot ?? 0.55; // flatter sole bottom, smoothly domed upper top!
+        const zOff = s.z;
+        const xOff = s.xOff ?? 0;
+
+        for (let j = 0; j < ringSize; j++) {
+          const ang = (j / ringSize) * Math.PI * 2;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          // Smooth superellipse: plump rounded sneaker sides, gently flattened outsole contact!
+          const sx = Math.sign(ca) * Math.pow(Math.abs(ca), s.roundX ?? 0.86);
+          const syRaw = Math.sign(sa) * Math.pow(Math.abs(sa), sa < 0 ? flatBot : (s.roundTop ?? 0.90));
+          // Slight natural forward tuck on lower edge
+          const y = cy + ry * syRaw;
+          const x = xOff + rx * sx;
+          // Slight heel/toe curve warp along Z so front & back round smoothly
+          positions.push(x, y, zOff);
         }
       }
-      pos.needsUpdate = true;
+
+      for (let i = 0; i < nS - 1; i++) {
+        const a0 = i * ringSize;
+        const b0 = (i + 1) * ringSize;
+        for (let j = 0; j < ringSize; j++) {
+          const j1 = (j + 1) % ringSize;
+          // Outward-facing CCW winding for +Z sweep with (cos(ang), sin(ang)) ring!
+          indices.push(a0 + j, a0 + j1, b0 + j);
+          indices.push(a0 + j1, b0 + j1, b0 + j);
+        }
+      }
+
+      if (capEnds) {
+        const sBack = slices[0];
+        const cBackIdx = positions.length / 3;
+        positions.push(sBack.xOff ?? 0, (sBack.yBot + sBack.yTop) * 0.5, sBack.z - (sBack.capBulge ?? 0.45));
+        for (let j = 0; j < ringSize; j++) {
+          const j1 = (j + 1) % ringSize;
+          indices.push(cBackIdx, 0 + j1, 0 + j);
+        }
+
+        const sFront = slices[nS - 1];
+        const cFrontIdx = positions.length / 3;
+        const lastBase = (nS - 1) * ringSize;
+        positions.push(sFront.xOff ?? 0, (sFront.yBot + sFront.yTop) * 0.5, sFront.z + (sFront.capBulge ?? 0.55));
+        for (let j = 0; j < ringSize; j++) {
+          const j1 = (j + 1) % ringSize;
+          indices.push(cFrontIdx, lastBase + j, lastBase + j1);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
       geo.computeVertexNormals();
       return geo;
     };
 
-    // Distinct stepped widths (>=0.5cm apart!) + non-overlapping Y bands -> ZERO coplanar z-fighting!
-    // 1. Gum / rubber court outsole (widest base, y=0.0..2.6)
-    const sole = taperShoeEnds(buildProfile([
-      [-8.8, 0.0],
-      [17.5, 0.0],
-      [24.4, 1.0],
-      [24.8, 2.5],
-      [14.0, 2.5],
-      [-9.2, 2.6],
-      [-9.6, 1.3]
-    ], 13.4, 0.35, 0.12, 4), -9.6, 25.0, 0.28, 0.22);
+    // 1. Sleek rounded rubber/gum outsole (flat ground contact, smooth curved toe rocker!)
+    const sole = buildSmoothLoft([
+      { z: -6.2, rx: 1.9, yBot: 0.35, yTop: 1.65, flatBot: 0.65, capBulge: 0.65 },
+      { z: -4.8, rx: 3.8, yBot: 0.05, yTop: 1.65, flatBot: 0.42 },
+      { z: -1.5, rx: 4.1, yBot: 0.00, yTop: 1.60, flatBot: 0.36 },
+      { z:  3.0, rx: 3.9, yBot: 0.02, yTop: 1.55, flatBot: 0.36 },
+      { z:  8.5, rx: 4.3, yBot: 0.00, yTop: 1.50, flatBot: 0.34 },
+      { z: 13.0, rx: 4.8, yBot: 0.00, yTop: 1.55, flatBot: 0.34 },
+      { z: 16.5, rx: 4.5, yBot: 0.15, yTop: 1.75, flatBot: 0.40 },
+      { z: 19.0, rx: 3.2, yBot: 0.60, yTop: 2.15, flatBot: 0.55 },
+      { z: 20.3, rx: 1.4, yBot: 1.25, yTop: 2.40, flatBot: 0.72, capBulge: 0.45 }
+    ], 22, true);
 
-    // 2. Sculpted cushioning midsole foam (cleanly inset above outsole, y=2.55..4.75)
-    const midsole = taperShoeEnds(buildProfile([
-      [-9.1, 2.55],
-      [16.8, 2.55],
-      [24.4, 2.65],
-      [24.6, 4.55],
-      [13.8, 4.65],
-      [-8.8, 5.2],
-      [-9.4, 3.8]
-    ], 12.7, 0.32, 0.10, 4), -9.4, 25.0, 0.28, 0.22);
+    // 2. Contoured cushioning midsole foam (smooth curved layer tucked slightly inside sole!)
+    const midsole = buildSmoothLoft([
+      { z: -6.3, rx: 1.8, yBot: 1.50, yTop: 3.60, flatBot: 0.60, capBulge: 0.55 },
+      { z: -4.7, rx: 3.7, yBot: 1.35, yTop: 3.65, flatBot: 0.48 },
+      { z: -1.5, rx: 3.9, yBot: 1.30, yTop: 3.50, flatBot: 0.48 },
+      { z:  3.0, rx: 3.8, yBot: 1.28, yTop: 3.25, flatBot: 0.48 },
+      { z:  8.5, rx: 4.1, yBot: 1.26, yTop: 3.15, flatBot: 0.48 },
+      { z: 13.0, rx: 4.6, yBot: 1.28, yTop: 3.15, flatBot: 0.46 },
+      { z: 16.4, rx: 4.3, yBot: 1.45, yTop: 3.25, flatBot: 0.50 },
+      { z: 18.8, rx: 3.0, yBot: 1.80, yTop: 3.35, flatBot: 0.60 },
+      { z: 20.1, rx: 1.3, yBot: 2.15, yTop: 3.35, flatBot: 0.72, capBulge: 0.40 }
+    ], 22, true);
 
-    // 3. Sleek athletic BWF shoe upper (cleanly inset above midsole, y=4.6..15.5)
-    const upper = taperShoeEnds(buildProfile([
-      [-8.9, 4.6],
-      [23.8, 4.4],
-      [24.8, 6.4, 23.0, 8.2],
-      [18.6, 9.8, 12.6, 11.4],
-      [7.6, 13.5, 4.8, 15.1],
-      [1.8, 15.6, -1.8, 13.2],
-      [-5.6, 13.2, -7.8, 14.6],
-      [-9.5, 12.2, -9.7, 7.6],
-      [-9.5, 5.4]
-    ], 11.7, 0.55, 0.14, 6), -9.7, 25.0, 0.28, 0.22);
+    // 3. Plump, aerodynamic, completely rounded BWF sneaker upper!
+    const upper = buildSmoothLoft([
+      { z: -6.4, rx: 1.8, yBot: 3.2, yTop: 10.6, roundTop: 0.85, capBulge: 0.65 },
+      { z: -4.9, rx: 3.7, yBot: 3.0, yTop: 11.7, roundTop: 0.85 },
+      { z: -1.8, rx: 4.1, yBot: 2.8, yTop: 12.1, roundTop: 0.82 },
+      { z:  2.2, rx: 4.1, yBot: 2.7, yTop: 12.0, roundTop: 0.85 },
+      { z:  5.8, rx: 4.0, yBot: 2.7, yTop: 11.2, roundTop: 0.90 },
+      { z:  9.2, rx: 4.2, yBot: 2.6, yTop:  9.3, roundTop: 0.92 },
+      { z: 12.8, rx: 4.5, yBot: 2.6, yTop:  7.8, roundTop: 0.90 },
+      { z: 16.0, rx: 4.2, yBot: 2.7, yTop:  6.7, roundTop: 0.88 },
+      { z: 18.4, rx: 3.0, yBot: 2.8, yTop:  5.5, roundTop: 0.85 },
+      { z: 19.9, rx: 1.2, yBot: 3.0, yTop:  4.3, roundTop: 0.88, capBulge: 0.48 }
+    ], 22, true);
 
-    // 4. Padded ankle collar & athletic tongue cuff wrapping sock/ankle seam cleanly (zero gap!)
-    const collar = taperShoeEnds(buildProfile([
-      [-8.2, 11.8],
-      [5.8, 12.1],
-      [6.4, 14.5, 4.6, 16.0],
-      [1.8, 16.4, -1.4, 13.9],
-      [-5.6, 14.0, -7.6, 15.4],
-      [-9.3, 14.2, -8.8, 11.9]
-    ], 11.2, 0.45, 0.12, 5), -9.3, 6.5, 0.16, 0.20);
+    // 4. Padded rounded ankle collar hugging the athlete's real 7.6cm ankle seamlessly!
+    const collar = new THREE.TorusGeometry(4.05, 1.05, 10, 22);
+    collar.rotateX(Math.PI / 2);
+    collar.scale(1.04, 1.28, 1.22);
 
-    // 5. Dynamic swept side brand wing / speed chevron (0.35cm proud of upper on BOTH sides!)
-    const wing = taperShoeEnds(buildProfile([
-      [-7.4, 6.4],
-      [2.2, 9.8],
-      [11.8, 5.7],
-      [15.6, 6.4],
-      [2.0, 11.7],
-      [-8.0, 8.2]
-    ], 12.45, 0.18, 0.06, 3), -9.7, 25.0, 0.28, 0.22);
+    // 5. Smooth curved athletic side brand swooshes (outer & inner contoured TubeGeometry!)
+    const mkSideSwoosh = (sgn) => {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sgn * 3.85, 7.6, -4.0),
+        new THREE.Vector3(sgn * 4.22, 6.2,  1.2),
+        new THREE.Vector3(sgn * 4.28, 5.1,  6.8),
+        new THREE.Vector3(sgn * 4.52, 4.9, 12.2)
+      ]);
+      return new THREE.TubeGeometry(curve, 16, 0.56, 8, false);
+    };
+    const wing = mkSideSwoosh(1);
+    const wingInner = mkSideSwoosh(-1);
 
-    // 6. Forefoot lateral stability claw & toe bumper wrap (starts ABOVE midsole y=4.7 -> ZERO z-fighting!)
-    const bumper = taperShoeEnds(buildProfile([
-      [14.2, 4.7],
-      [24.1, 4.7],
-      [25.2, 6.2, 23.9, 7.8],
-      [19.2, 8.2, 14.6, 6.3]
-    ], 12.35, 0.18, 0.06, 5), -9.7, 25.2, 0.28, 0.22);
+    // 6. Smooth curved rounded toe cap guard (slightly proud of upper -> zero z-fighting!)
+    const bumper = buildSmoothLoft([
+      { z: 16.0, rx: 4.38, yBot: 2.65, yTop: 6.50, roundTop: 0.88, capBulge: 0.1 },
+      { z: 18.6, rx: 3.22, yBot: 2.75, yTop: 5.65, roundTop: 0.86 },
+      { z: 20.2, rx: 1.44, yBot: 2.95, yTop: 4.45, roundTop: 0.88, capBulge: 0.58 }
+    ], 20, true);
 
-    // 7. Rear heel stabilizer clip (starts ABOVE midsole y=4.8 -> ZERO z-fighting!)
-    const heelClip = taperShoeEnds(buildProfile([
-      [-10.2, 4.8],
-      [-5.4, 4.8],
-      [-4.6, 8.3],
-      [-7.8, 10.9],
-      [-10.4, 9.2],
-      [-10.4, 6.0]
-    ], 12.35, 0.18, 0.06, 4), -10.4, 25.0, 0.28, 0.22);
+    // 7. Smooth curved heel counter stabilizer cradling the rounded heel (slightly proud -> zero z-fighting!)
+    const heelClip = buildSmoothLoft([
+      { z: -6.7, rx: 2.02, yBot: 3.05, yTop: 8.65, roundTop: 0.86, capBulge: 0.68 },
+      { z: -4.9, rx: 4.02, yBot: 2.90, yTop: 8.45, roundTop: 0.86 },
+      { z: -2.4, rx: 4.28, yBot: 2.80, yTop: 6.80, roundTop: 0.86, capBulge: 0.15 }
+    ], 18, true);
 
-    // 8. Crisp instep lace bars (4 angled strips sitting cleanly atop tongue slope!)
-    const laceBar = new THREE.BoxGeometry(6.8, 0.95, 1.35);
+    // 8. Smooth arched rounded shoelace cords draped cleanly over the curved vamp!
+    const laceCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.6, -0.35, 0),
+      new THREE.Vector3(-1.3,  0.30, 0),
+      new THREE.Vector3( 0.0,  0.48, 0),
+      new THREE.Vector3( 1.3,  0.30, 0),
+      new THREE.Vector3( 2.6, -0.35, 0)
+    ]);
+    const laceBar = new THREE.TubeGeometry(laceCurve, 12, 0.30, 6, false);
 
-    // 9. Soft radial ground aura disc directly beneath each MYTHIC shoe (replaces harsh torus pipe!)
-    const auraRing = new THREE.PlaneGeometry(34, 48);
+    // 9. Compact soft radial ground aura discs scaled right around the sleek 27cm sneaker!
+    const auraRing = new THREE.PlaneGeometry(24, 34);
     auraRing.rotateX(-Math.PI / 2);
 
-    const auraDisc = new THREE.PlaneGeometry(46, 62);
+    const auraDisc = new THREE.PlaneGeometry(32, 44);
     auraDisc.rotateX(-Math.PI / 2);
 
-    AthleteActor._shoeGeos = { sole, midsole, upper, collar, wing, bumper, heelClip, laceBar, auraRing, auraDisc };
+    AthleteActor._shoeGeos = { sole, midsole, upper, collar, wing, wingInner, bumper, heelClip, laceBar, auraRing, auraDisc };
     return AthleteActor._shoeGeos;
   }
 
@@ -820,25 +846,35 @@ export class AthleteActor {
     this._shoeMounts.forEach(({ mount, side }, mi) => {
       const grp = new THREE.Group();
       grp.name = mi === 0 ? 'CourtShoeLeft' : 'CourtShoeRight';
-      // Align 1:1 with exact measured athlete.glb sneaker center & toe-out yaw!
-      grp.position.set(side * 1.66 * footScale, -0.15, 0.0);
-      grp.rotation.y = side * 0.073;
+      // Centered DIRECTLY beneath real athlete ankle stump (x=0, z=+1.3) -> tailored true-to-size fit!
+      grp.position.set(0.0, 0.0, 0.0);
+      grp.rotation.y = side * 0.055;
       grp.scale.set(footScale, footScale, footScale);
 
       const mSole = new THREE.Mesh(geos.sole, soleMat);
       const mMid = new THREE.Mesh(geos.midsole, midsoleMat);
       const mUpper = new THREE.Mesh(geos.upper, upperMat);
       const mCollar = new THREE.Mesh(geos.collar, collarMat);
+      mCollar.position.set(0, 11.7, -0.2);
       const mWing = new THREE.Mesh(geos.wing, accentMat);
+      const mWingIn = new THREE.Mesh(geos.wingInner, accentMat);
       const mBumper = new THREE.Mesh(geos.bumper, accentMat);
       const mHeel = new THREE.Mesh(geos.heelClip, accentMat);
-      grp.add(mSole, mMid, mUpper, mCollar, mWing, mBumper, mHeel);
+      grp.add(mSole, mMid, mUpper, mCollar, mWing, mWingIn, mBumper, mHeel);
 
-      // 4 crisp instep lace bars sitting clearly atop the tongue slope
-      for (let li = 0; li < 4; li++) {
+      // 4 crisp curved shoelace cords draped cleanly over the rounded vamp slope!
+      const laceCoords = [
+        [10.9,  6.2, 0.88],
+        [ 9.6,  8.1, 0.96],
+        [ 8.6, 10.1, 1.04],
+        [ 7.8, 12.1, 1.08]
+      ];
+      for (let li = 0; li < laceCoords.length; li++) {
+        const [ly, lz, lsx] = laceCoords[li];
         const lb = new THREE.Mesh(geos.laceBar, lacesMat);
-        lb.position.set(0, 14.3 - li * 1.12, 7.6 + li * 2.55);
-        lb.rotation.x = 0.40;
+        lb.position.set(0, ly, lz);
+        lb.scale.set(lsx, 1.0, 1.0);
+        lb.rotation.x = 0.42;
         grp.add(lb);
       }
 
@@ -858,79 +894,76 @@ export class AthleteActor {
             sizeAttenuation: true
           });
           const sp = new THREE.Sprite(mat);
-          const baseScale = (isMythic ? 12.5 : (isLegend ? 9.5 : 7.8)) * (i % 3 === 0 ? 1.3 : 0.85);
+          const baseScale = (isMythic ? 10.0 : (isLegend ? 7.8 : 6.4)) * (i % 3 === 0 ? 1.25 : 0.85);
           sp.scale.set(baseScale, baseScale, 1);
           grp.add(sp);
           this._shoeSparkleMotes.push({
             sprite: sp, mat, baseScale,
             footIdx: mi,
             phase: mi * 1.9 + (Math.PI * 2 * i) / spCount,
-            radX: 9.2 + (i % 2) * 2.4,
-            radZ: 17.5 + (i % 3) * 2.2,
-            yBase: 7.2 + (i % 3) * 3.4,
+            radX: 6.2 + (i % 2) * 1.8,
+            radZ: 12.2 + (i % 3) * 1.8,
+            yBase: 5.5 + (i % 3) * 2.6,
             speed: (isMythic ? 2.1 : 1.4) + (i % 2) * 0.35,
             twinkleSpd: 3.6 + (i % 3) * 1.1
           });
         }
       }
 
-      // BLAZING RED AURA on ALL MYTHIC (TỐI THƯỢNG) shoes! (Soft volumetric glow — ZERO harsh pipe rings!)
+      // BLAZING RED AURA on ALL MYTHIC (TỐI THƯỢNG) shoes! (Sleek glow hugging the 27cm sneaker!)
       if (pbr.aura && auraTex && ringTex) {
-        // Outer soft crimson ground glow beneath each shoe
         const discMat = new THREE.MeshBasicMaterial({
           map: ringTex,
           color: 0xff1e38,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.80,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide
         });
         discMat.userData.ownedShoeMat = true;
         const disc = new THREE.Mesh(geos.auraDisc, discMat);
-        disc.position.set(0, 0.8, 9.0);
+        disc.position.set(0, 0.7, 6.2);
         grp.add(disc);
         this._shoeAuraDiscs.push({ mesh: disc, mat: discMat, phase: mi * 1.4 });
 
-        // Soft pulsing inner crimson floor ripple (replaces solid torus pipe!)
         const rMat = new THREE.MeshBasicMaterial({
           map: ringTex,
           color: 0xff4848,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.62,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide
         });
         rMat.userData.ownedShoeMat = true;
         const ring = new THREE.Mesh(geos.auraRing, rMat);
-        ring.position.set(0, 1.3, 9.0);
+        ring.position.set(0, 1.0, 6.2);
         grp.add(ring);
         this._shoeAuraRings.push({ mesh: ring, mat: rMat, phase: mi * 1.2, idx: 0 });
 
-        // Rising blazing crimson flame/ember aura sprites hugging the shoe
         const emCount = _isMobGpu ? 5 : 9;
         for (let ei = 0; ei < emCount; ei++) {
           const eMat = new THREE.SpriteMaterial({
             map: auraTex,
             color: ei % 3 === 0 ? 0xff5a3c : (ei % 3 === 1 ? 0xff1832 : 0xd90a2a),
             transparent: true,
-            opacity: 0.78,
+            opacity: 0.76,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
             sizeAttenuation: true
           });
           const sp = new THREE.Sprite(eMat);
-          const baseScale = 15.5 + (ei % 3) * 5.2;
+          const baseScale = 12.2 + (ei % 3) * 3.8;
           sp.scale.set(baseScale, baseScale * 1.22, 1);
           grp.add(sp);
           this._shoeAuraMotes.push({
             sprite: sp, mat: eMat, baseScale,
             phase: mi * 1.7 + ei * (Math.PI * 2 / emCount),
             ang: (Math.PI * 2 * ei) / emCount,
-            radX: 7.4 + (ei % 2) * 2.4,
-            radZ: 14.5 + (ei % 3) * 3.5,
-            zCenter: 8.8,
+            radX: 5.2 + (ei % 2) * 1.6,
+            radZ: 10.6 + (ei % 3) * 2.4,
+            zCenter: 6.2,
             speed: 0.95 + (ei % 3) * 0.28,
             riseSpd: 0.88 + (ei % 2) * 0.32
           });
@@ -956,8 +989,8 @@ export class AthleteActor {
       const ang = m.phase + t * m.speed;
       m.sprite.position.set(
         Math.cos(ang) * m.radX,
-        m.yBase + Math.sin(ang * 1.7) * 2.8,
-        9.0 + Math.sin(ang) * m.radZ
+        m.yBase + Math.sin(ang * 1.7) * 2.4,
+        6.2 + Math.sin(ang) * m.radZ
       );
       const tw = Math.pow(Math.max(0, Math.sin(t * m.twinkleSpd + m.phase * 2.0)), 2.0);
       const s = m.baseScale * (0.35 + tw * 1.15);
