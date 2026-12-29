@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=82';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=82';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=82';
-import { SoundBank } from './audio.js?v=82';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=82';
-import { AthleteActor } from './athlete.js?v=82';
-import { SocialMultiManager } from './multiplayer.js?v=82';
-import { getLang, setLang, t } from './i18n.js?v=82';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=82';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=82';
+} from './constants.js?v=83';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=83';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=83';
+import { SoundBank } from './audio.js?v=83';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=83';
+import { AthleteActor } from './athlete.js?v=83';
+import { SocialMultiManager } from './multiplayer.js?v=83';
+import { getLang, setLang, t } from './i18n.js?v=83';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=83';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=83';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=82';
-import { TutorialManager } from './tutorial.js?v=82';
-import { AuthCloud } from './auth.js?v=82';
+} from './gacha.js?v=83';
+import { TutorialManager } from './tutorial.js?v=83';
+import { AuthCloud } from './auth.js?v=83';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2162,15 +2162,23 @@ class BadmintonGame {
         } else {
           const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
           const chordJump = !!this.keys['Space'];
-          if (localA && (localA.isJumping || localA.verticalY > 0.14 || chordJump)) {
-            if (chordJump && !localA.isJumping) this.triggerPlayerJump();
-            const airP = this.powerGauge.releaseCharge(localA.stamina, Math.max(0.55, this.footworkAssist));
-            this.onPlayerCircularShot(btnType, false, airP, true);
+          const isAirNow = !!(localA && (localA.isJumping || localA.verticalY > 0.14 || chordJump));
+          if (isAirNow) {
+            if (chordJump && !localA.isJumping) this.triggerPlayerJump(true);
+            else if (localA) localA.isHoldJump = true;
+            this.kbChargeKey = code;
+            this.kbChargeBtn = btnType;
+            this.kbChargeDrag = dragUp;
+            this.kbChargeAir = true;
+            this.kbChargePcCode = pcKeyCode;
+            this.lastPreviewShot = this._resolveShotType(btnType, false, true);
+            if (localA && this.isRallyActive) this.powerGauge.startCharge(btnType, localA.stamina, this.easyTouchMode, true);
             return;
           }
           this.kbChargeKey = code;
           this.kbChargeBtn = btnType;
           this.kbChargeDrag = dragUp;
+          this.kbChargeAir = false;
           this.kbChargePcCode = pcKeyCode;
           this.lastPreviewShot = this._resolveShotType(btnType, dragUp);
           if (localA && this.isRallyActive) this.powerGauge.startCharge(btnType, localA.stamina, this.easyTouchMode);
@@ -2187,12 +2195,14 @@ class BadmintonGame {
         if (pcEl) pcEl.classList.remove('pressed');
       }
       if (this.kbChargeKey && code === this.kbChargeKey) {
-        const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag;
-        this.kbChargeKey = null; this.kbChargeBtn = null;
-        if (this.umpireToss) { this.powerGauge.cancel(); return; }
+        const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag, wasAir = !!this.kbChargeAir;
+        this.kbChargeKey = null; this.kbChargeBtn = null; this.kbChargeAir = false;
         const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
-        const pRes = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, this.footworkAssist);
-        this.onPlayerCircularShot(btnType, dragUp, pRes);
+        if (localA) localA.isHoldJump = false;
+        if (this.umpireToss) { this.powerGauge.cancel(); return; }
+        const stillAir = wasAir || !!(localA && (localA.isJumping || localA.verticalY > 0.14));
+        const pRes = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, stillAir ? Math.max(0.55, this.footworkAssist) : this.footworkAssist);
+        this.onPlayerCircularShot(btnType, wasAir ? false : dragUp, pRes, stillAir);
       }
     });
 
@@ -7199,7 +7209,9 @@ class BadmintonGame {
         : 0;
       const isDiveRescueException = !!(localAct && (localAct.diveTimer > 0 || localAct.lungeTimer > 0)) ||
         (shuttleDistNow > 1.25 && this.shuttlePos.y < 1.85);
-      const isHoldingShotBtn = !!(this.kbChargeBtn || (this.touchChargeBtn && !this.touchChargeDrag && !isAirAiming));
+      // Jump ALONE (no skill selected) stays completely free!
+      // ANY skill held/locked — INCLUDING mid-air after jumping — LOCKS horizontal drift so player can aim!
+      const isHoldingShotBtn = !!(this.kbChargeBtn || this.touchChargeBtn);
       const isAimLocked = isHoldingShotBtn && !isDiveRescueException;
       this.isAtLandingAimLock = isAimLocked;
       if (this.waitingPlayerServe && !this.umpireToss) {
