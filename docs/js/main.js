@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=93';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=93';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=93';
-import { SoundBank } from './audio.js?v=93';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=93';
-import { AthleteActor } from './athlete.js?v=93';
-import { SocialMultiManager } from './multiplayer.js?v=93';
-import { getLang, setLang, t } from './i18n.js?v=93';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=93';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=93';
+} from './constants.js?v=94';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=94';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=94';
+import { SoundBank } from './audio.js?v=94';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=94';
+import { AthleteActor } from './athlete.js?v=94';
+import { SocialMultiManager } from './multiplayer.js?v=94';
+import { getLang, setLang, t } from './i18n.js?v=94';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=94';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=94';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=93';
-import { TutorialManager } from './tutorial.js?v=93';
-import { AuthCloud } from './auth.js?v=93';
+} from './gacha.js?v=94';
+import { TutorialManager } from './tutorial.js?v=94';
+import { AuthCloud } from './auth.js?v=94';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -5595,7 +5595,7 @@ class BadmintonGame {
 
     if (this.servingTeam < 0) {
       this.human.resetPos(playerBoxX, -2.30);
-      this.opp1.resetPos(-playerBoxX, 3.65);
+      this.opp1.resetPos(-playerBoxX, 2.85);
       if (doubles) { this.athletes[2].resetPos(-playerBoxX, -4.4); this.athletes[3].resetPos(playerBoxX, 4.4); }
       this.shuttlePos.set(playerBoxX - 0.16, 1.02, -1.98);
       this.shuttleInFlight = false;
@@ -6506,14 +6506,21 @@ class BadmintonGame {
     const gaugeErr = powerResult ? powerResult.errorMargin : 0.0;
     const gaugeSpeedMul = (powerResult ? powerResult.speedMultiplier : 1.0) * postureQuality * timingSpeedBonus;
     const baseScatter = timingState === 'PERFECT' ? 0.05 : (0.14 + (1 - sweetSpot) * 0.34 + (1 - postureQuality) * 0.30);
-    const scatter = (baseScatter + fatigueScatter + wearScatter + gaugeErr) / Math.max(0.6, actor.attrs.netPrecision);
+    let scatter = (baseScatter + fatigueScatter + wearScatter + gaugeErr) / Math.max(0.6, actor.attrs.netPrecision);
+    if (!actor.isHuman) {
+      // Keep higher-tier AI shots sharp and disciplined (especially BWF Legend — very rare unforced outs!)
+      const maxScat = [0.28, 0.22, 0.16, 0.10][THREE.MathUtils.clamp(this.difficulty, 0, 3)];
+      scatter = Math.min(scatter, maxScat);
+    }
     targetPos.x += (Math.random() - 0.5) * scatter;
     targetPos.z += (Math.random() - 0.5) * scatter;
-    // Clamp Club AI shots lightly inside court so beginner AI rallies fairly without bizarre wild unforced errors!
-    if (!actor.isHuman && this.difficulty === 0) {
-      const hwC = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.12;
+    // Keep ALL AI shots disciplined inside the court lines (prevents BWF Legend from constantly gifting OUT points!)
+    if (!actor.isHuman && !this.isMenuDemo) {
+      const marginX = [0.16, 0.20, 0.22, 0.26][THREE.MathUtils.clamp(this.difficulty, 0, 3)];
+      const marginZ = [0.18, 0.22, 0.26, 0.30][THREE.MathUtils.clamp(this.difficulty, 0, 3)];
+      const hwC = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - marginX;
       targetPos.x = THREE.MathUtils.clamp(targetPos.x, -hwC, hwC);
-      targetPos.z = THREE.MathUtils.clamp(targetPos.z, -(COURT.HALF_L - 0.15), COURT.HALF_L - 0.15);
+      targetPos.z = THREE.MathUtils.clamp(targetPos.z, -(COURT.HALF_L - marginZ), COURT.HALF_L - marginZ);
     }
 
     actor.isSwinging = true;
@@ -6702,18 +6709,20 @@ class BadmintonGame {
         // 2. Human-like AI Reaction + Wrong-Foot / Front↔Back Deception Penalty + Fatigue!
         const aiStamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
         const fatigueDelay = aiStamRatio < 0.30 ? 0.06 : 0;
-        const jsReward = (actor.teamSide > 0 && this.lastPlayerWasSweetJumpSmash) ? 0.09 : 0;
+        const jsReward = (actor.teamSide > 0 && this.lastPlayerWasSweetJumpSmash) ? (this.difficulty === 3 ? 0.11 : 0.09) : 0;
         // 2-Beat Mid-Air Deception Freeze! Opponent braced for Smash & got fooled by Fake-Smash Jump Drop / Jump Punch Clear!
-        const deceptionFreeze = (!this.isMenuDemo && actor.teamSide > 0 && this.lastPlayerWasDeception) ? ([0.30, 0.24, 0.16, 0.09][this.difficulty]) : 0;
+        const deceptionFreeze = (!this.isMenuDemo && actor.teamSide > 0 && this.lastPlayerWasDeception) ? ([0.30, 0.24, 0.16, 0.11][this.difficulty]) : 0;
         const isSweetJumpSmash = (this.lastShotType === 'JumpSmash' && this.lastPlayerWasSweetJumpSmash);
         const aiZ = Math.abs(actor.root.position.z);
         const landZ = Math.abs(simInit.pos.z);
         // If AI is trapped deep (>=4.7m) and receives a tight drop (<=2.35m), OR hugging net (<=2.35m) and receives a deep clear (>=5.0m)!
         const trappedFrontBack = (aiZ >= 4.70 && landZ <= 2.35) || (aiZ <= 2.35 && landZ >= 5.00);
-        const trapDelay = (!this.isMenuDemo && trappedFrontBack) ? ([0.24, 0.16, 0.09, 0.03][this.difficulty]) : 0;
+        const trapDelay = (!this.isMenuDemo && trappedFrontBack) ? ([0.24, 0.16, 0.09, 0.06][this.difficulty]) : 0;
         const easyFreeze = (!this.isMenuDemo && this.difficulty === 0 && actor.teamSide > 0 && isSweetJumpSmash && Math.random() < 0.22);
         actor.aiShotHitRadius = this.isMenuDemo ? 1.25 : (easyFreeze ? 0.62 : prof.aiHitRadius);
-        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (easyFreeze ? 0.32 : (prof.reaction + fatigueDelay + jsReward + trapDelay + deceptionFreeze));
+        // Short serve return readiness: react immediately on incoming serves so AI stops missing short serves!
+        const isIncomingServe = this.isServeShotInFlight && actor.teamSide !== this.servingTeam;
+        actor.aiReactionTimer = this.isMenuDemo ? 0.05 : (isIncomingServe ? Math.min(0.05, prof.reaction * 0.35) : (easyFreeze ? 0.32 : (prof.reaction + fatigueDelay + jsReward + trapDelay + deceptionFreeze)));
         actor.playAnim('SplitStep', 0.06, 1.3);
       }
       if (actor.aiReactionTimer > 0) {
@@ -6722,16 +6731,15 @@ class BadmintonGame {
         return;
       }
 
-      // Close-range visual homing: once shuttle approaches AI side or drops near AI, correct predictionError smoothly
-      // so Easy/Normal AI NEVER stands dumbly ignoring reachable shuttles right next to it!
+      // Smart anticipatory homing: read aimed cross-court & short-serve shots smoothly before the shuttle drops!
       const rawDist = Math.hypot(this.shuttlePos.x - actor.root.position.x, this.shuttlePos.z - actor.root.position.z);
       const intercept = actor.aiLockedTarget;
-      let txSteer = intercept.x + 0.12 * actor.teamSide;
-      let tzSteer = intercept.z + 0.18 * actor.teamSide;
-      if (rawDist < 2.85 || (this.shuttlePos.y < 2.15 && Math.sign(this.shuttlePos.z) === actor.teamSide)) {
-        const homing = THREE.MathUtils.clamp((2.85 - rawDist) / 2.0, 0.28, 0.92);
+      let txSteer = intercept.x + 0.10 * actor.teamSide;
+      let tzSteer = intercept.z + (this.isServeShotInFlight ? 0.05 : 0.14) * actor.teamSide;
+      if (rawDist < 3.60 || this.isServeShotInFlight || (this.shuttlePos.y < 2.55 && Math.sign(this.shuttlePos.z) === actor.teamSide)) {
+        const homing = this.isServeShotInFlight ? 0.85 : THREE.MathUtils.clamp((3.60 - rawDist) / 2.2, 0.35, 0.94);
         txSteer = THREE.MathUtils.lerp(txSteer, this.shuttlePos.x, homing);
-        tzSteer = THREE.MathUtils.lerp(tzSteer, this.shuttlePos.z + 0.10 * actor.teamSide, homing);
+        tzSteer = THREE.MathUtils.lerp(tzSteer, this.shuttlePos.z + (this.isServeShotInFlight ? 0.02 : 0.08) * actor.teamSide, homing);
       }
 
       if (actor.partner) {
@@ -8222,12 +8230,20 @@ class BadmintonGame {
         });
         this.social.sendHostSnapshot(this._buildOnlineSnapshot());
       } else {
-        // Offline singleplayer path
-        if (this.inServeBoxPhase && !this.isRallyActive && !this.shuttleInFlight && !this.umpireToss && !this.setBreakActive && !this.waitingPlayerServe && this.mode !== 'Training' && this.mode !== 'Tutorial') {
-          this.clampActorToServeBox(this.human, -1);
+        // Offline singleplayer path: STRICT serve-box freeze for BOTH player & AI before serve is struck!
+        const lockServeBoxes = this.inServeBoxPhase && !this.isRallyActive && !this.shuttleInFlight && !this.umpireToss && !this.setBreakActive && this.mode !== 'Training' && this.mode !== 'Tutorial';
+        if (lockServeBoxes) {
+          this.athletes.forEach(a => {
+            a.moveInput.set(0, 0, 0);
+            a.vel.set(0, 0, 0);
+            this.clampActorToServeBox(a, a.teamSide);
+          });
         }
         this.athletes.forEach(a => {
-          if (!a.isHuman && !a.isRemoteHuman) this.updateAI(a, dt);
+          if (!a.isHuman && !a.isRemoteHuman) {
+            if (lockServeBoxes) a.moveInput.set(0, 0, 0);
+            else this.updateAI(a, dt);
+          }
           if (this.isRallyActive && this.shuttleInFlight) {
             a.updatePreSwingGrip(this.shuttlePos);
             if (!a.isSwinging) a.resetBodyOrientation(this.shuttlePos);

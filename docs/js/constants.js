@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=93';
+export const ASSET_VERSION = 'v=94';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -208,10 +208,10 @@ export const SWING_TIMING = {
 };
 
 export const AI_PROFILES = [
-  { name: 'CÂU LẠC BỘ',   moveSpeed: 4.55, reaction: 0.24, aiHitRadius: 0.78, predictionError: 0.40, gripFactor: 5.5,  recovery: 0.48, iq: 0.35, margin: 0.46, unforcedErr: 0.08, jumpSmash: 0.20, smashPower: 0.88, netPrec: 0.96, stamRec: 1.00, maxStam: 100 },
-  { name: 'QUỐC GIA',     moveSpeed: 5.30, reaction: 0.18, aiHitRadius: 0.88, predictionError: 0.22, gripFactor: 7.8,  recovery: 0.68, iq: 0.65, margin: 0.30, unforcedErr: 0.04, jumpSmash: 0.50, smashPower: 1.00, netPrec: 1.06, stamRec: 1.06, maxStam: 112 },
-  { name: 'TOP 10 TG',    moveSpeed: 6.05, reaction: 0.12, aiHitRadius: 1.00, predictionError: 0.10, gripFactor: 10.6, recovery: 0.86, iq: 0.87, margin: 0.18, unforcedErr: 0.02, jumpSmash: 0.75, smashPower: 1.12, netPrec: 1.18, stamRec: 1.14, maxStam: 124 },
-  { name: 'HUYỀN THOẠI',  moveSpeed: 6.65, reaction: 0.08, aiHitRadius: 1.10, predictionError: 0.05, gripFactor: 14.0, recovery: 0.96, iq: 0.97, margin: 0.10, unforcedErr: 0.01, jumpSmash: 0.90, smashPower: 1.22, netPrec: 1.26, stamRec: 1.22, maxStam: 136 }
+  { name: 'CÂU LẠC BỘ',   moveSpeed: 4.85, reaction: 0.20, aiHitRadius: 0.80, predictionError: 0.24, gripFactor: 6.2,  recovery: 0.56, iq: 0.42, margin: 0.40, unforcedErr: 0.05, jumpSmash: 0.22, smashPower: 0.88, netPrec: 1.02, stamRec: 1.02, maxStam: 102 },
+  { name: 'QUỐC GIA',     moveSpeed: 5.55, reaction: 0.15, aiHitRadius: 0.88, predictionError: 0.14, gripFactor: 8.6,  recovery: 0.74, iq: 0.70, margin: 0.28, unforcedErr: 0.03, jumpSmash: 0.52, smashPower: 1.00, netPrec: 1.12, stamRec: 1.08, maxStam: 114 },
+  { name: 'TOP 10 TG',    moveSpeed: 6.20, reaction: 0.11, aiHitRadius: 0.94, predictionError: 0.07, gripFactor: 11.2, recovery: 0.88, iq: 0.89, margin: 0.22, unforcedErr: 0.015, jumpSmash: 0.76, smashPower: 1.12, netPrec: 1.24, stamRec: 1.16, maxStam: 126 },
+  { name: 'HUYỀN THOẠI',  moveSpeed: 6.72, reaction: 0.10, aiHitRadius: 0.96, predictionError: 0.04, gripFactor: 13.6, recovery: 0.94, iq: 0.96, margin: 0.24, unforcedErr: 0.004, jumpSmash: 0.88, smashPower: 1.20, netPrec: 1.38, stamRec: 1.24, maxStam: 138 }
 ];
 
 // Online multiplayer physics and synchronization constants
