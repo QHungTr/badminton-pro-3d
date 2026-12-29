@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=127';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=127';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=127';
-import { SoundBank } from './audio.js?v=127';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=127';
-import { AthleteActor } from './athlete.js?v=127';
-import { SocialMultiManager } from './multiplayer.js?v=127';
-import { getLang, setLang, t } from './i18n.js?v=127';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=127';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=127';
+} from './constants.js?v=128';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=128';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=128';
+import { SoundBank } from './audio.js?v=128';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=128';
+import { AthleteActor } from './athlete.js?v=128';
+import { SocialMultiManager } from './multiplayer.js?v=128';
+import { getLang, setLang, t } from './i18n.js?v=128';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=128';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=128';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=127';
-import { TutorialManager } from './tutorial.js?v=127';
-import { AuthCloud } from './auth.js?v=127';
+} from './gacha.js?v=128';
+import { TutorialManager } from './tutorial.js?v=128';
+import { AuthCloud } from './auth.js?v=128';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -7478,19 +7478,27 @@ class BadmintonGame {
         const isDeepBackcourt = intercept.z < -3.35;
         const isTightNet = intercept.z > -2.35;
         const humanClearlyAtNet = pPos.z > -2.55;
+        const dShuttlePartner = Math.hypot(aPos.x - this.shuttlePos.x, aPos.z - this.shuttlePos.z);
+        const partnerAlreadyCommitted = (dPartner <= 1.40 && dPartner + 0.35 < dPlayer)
+          || (this.partnerIsClaiming && dPartner + 0.45 < dPlayer)
+          || (this.partnerIsClaiming && dShuttlePartner <= 1.65 && dPlayer > 1.85);
+        const humanCloseAndReady = dPlayer <= 1.65 && (humanHoldingAction || humanMovingToward || dPlayer <= dPartner + 0.25);
 
-        // STRICT HUMAN PRIORITY:
-        //  1) If player is aiming/charging/jumping or running toward the shuttle -> Partner ALWAYS yields!
-        //  2) Deep clears/lobs (z < -3.35) belong to the player unless player is stranded at the net (z > -2.55) AND > 2.95m away!
-        //  3) Otherwise Partner only takes tight front-net shots (when player is deep z < -3.55) or hopeless far corners (dPlayer > 2.95m)!
-        if (humanHoldingAction || humanMovingToward) {
+        // SMART REAL-BADMINTON COMMITMENT:
+        //  1) If Partner ALREADY moved into position / is clearly closer while the player is slow/far (>1.65m):
+        //     Partner COMMITS and hits the shuttle — NEVER hesitate/drop the ball!
+        //  2) Only yield when the player is genuinely close (<=1.65m) and ready/charging/jumping,
+        //     or when the ball is clearly in the player's zone & reachable by the player.
+        if (partnerAlreadyCommitted && !humanCloseAndReady) {
+          this.partnerIsClaiming = true;
+        } else if (humanCloseAndReady) {
           this.partnerIsClaiming = false;
         } else if (isDeepBackcourt && !humanClearlyAtNet) {
-          this.partnerIsClaiming = (dPlayer > 3.65 && dPartner + 0.90 < dPlayer);
-        } else if (isTightNet && pPos.z < -3.55) {
-          this.partnerIsClaiming = (dPartner + 0.50 < dPlayer);
+          this.partnerIsClaiming = (dPartner + 0.75 < dPlayer && dPlayer > 2.25) || (dPlayer > 3.25 && dPartner < dPlayer);
+        } else if (isTightNet && pPos.z < -3.15) {
+          this.partnerIsClaiming = (dPartner + 0.35 < dPlayer);
         } else {
-          this.partnerIsClaiming = (dPlayer > 2.95 && dPartner + 0.90 < dPlayer);
+          this.partnerIsClaiming = (dPartner + 0.65 < dPlayer && dPlayer > 2.05) || (dPlayer > 2.55 && dPartner < dPlayer);
         }
 
         if (this.partnerIsClaiming) {
