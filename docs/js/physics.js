@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, GRAVITY } from './constants.js?v=99';
+import { COURT, GRAVITY } from './constants.js?v=100';
 
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER

@@ -2268,8 +2268,50 @@ body.is-pc .bh-indicator {
   .hero-header { margin-bottom: 6px; }
   .hero-sub { display: none; }
   .mode-card { padding: 7px 10px; }
-  .bwf-board { padding: 4px 10px; }
-  .bwf-subbar { margin-top: 3px; padding-top: 3px; }
+  /* Ultra-compact mobile landscape in-match HUD (frees maximum court view!) */
+  .hud-top {
+    padding: calc(4px + var(--sat)) calc(8px + var(--sar)) 0 calc(8px + var(--sal));
+    gap: 5px;
+    align-items: flex-start;
+  }
+  .bwf-board {
+    min-width: 0;
+    max-width: 270px;
+    padding: 3px 8px;
+    border-radius: 10px;
+  }
+  .bwf-row { gap: 5px; }
+  .bwf-team { gap: 4px; }
+  .team-stripe { width: 3px; height: 15px; }
+  .team-code { font-size: 9.5px; max-width: 72px; }
+  .srv-ind { width: 6px; height: 6px; }
+  .set-pip { font-size: 8.5px; padding: 1px 4px; border-radius: 4px; }
+  .pts-num { font-size: 16px; min-width: 18px; }
+  .bwf-vs { font-size: 8px; padding: 1px 4px; border-radius: 4px; letter-spacing: 0.4px; }
+  .bwf-subbar { gap: 5px; margin-top: 2px; padding-top: 2px; }
+  .micro-meter { gap: 4px; }
+  .micro-meter span { font-size: 8.5px; }
+  .micro-track { height: 3.5px; }
+  .challenge-badge { font-size: 8.5px; }
+  .hud-utils { gap: 4px; flex-wrap: nowrap; }
+  .util-btn { padding: 4px 7px; font-size: 9.5px; border-radius: 7px; }
+  .util-btn.pause-btn { padding: 4px 8px; }
+  .ping-pill { font-size: 9px; padding: 3px 6px; }
+  .bwf-speed-box {
+    top: calc(32px + var(--sat)) !important;
+    right: calc(8px + var(--sar)) !important;
+    bottom: auto !important;
+    padding: 2px 7px !important;
+    gap: 3px !important;
+    border-radius: 6px !important;
+    border-left-width: 3px !important;
+  }
+  .bwf-speed-box .spd-lbl { font-size: 7.5px !important; }
+  .bwf-speed-box .spd-val { font-size: 12.5px !important; min-width: 22px !important; }
+  .bwf-speed-box .spd-unit { font-size: 7.5px !important; }
+  body:has(#hud-screen.active) .mp-invite-popup {
+    top: calc(52px + var(--sat));
+  }
 }
 
 /* ============================================================================
