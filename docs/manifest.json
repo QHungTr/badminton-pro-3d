@@ -5,5 +5,19 @@
   "display": "fullscreen",
   "background_color": "#08101f",
   "theme_color": "#08101f",
-  "orientation": "any"
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png?v=77",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icons/icon-512.png?v=77",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

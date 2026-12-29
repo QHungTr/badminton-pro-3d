@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Deep PokéSurvivor-inspired royal navy gradient -->
+    <radialGradient id="bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#1f49a8"/>
+      <stop offset="52%" stop-color="#10275e"/>
+      <stop offset="100%" stop-color="#07122e"/>
+    </radialGradient>
+    <!-- Subtle inner glow halo behind the emblem -->
+    <radialGradient id="halo" cx="50%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#35f5c6" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#ffd65a" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffd65a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldFrame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff09c"/>
+      <stop offset="50%" stop-color="#f5b32e"/>
+      <stop offset="100%" stop-color="#c97706"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#35f5c6" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#35f5c6" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#fff3b0" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="featherGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#e3f0ff"/>
+      <stop offset="100%" stop-color="#a8c9f5"/>
+    </linearGradient>
+    <linearGradient id="corkGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe77a"/>
+      <stop offset="58%" stop-color="#f5a623"/>
+      <stop offset="100%" stop-color="#c76e06"/>
+    </linearGradient>
+    <linearGradient id="racketRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe478"/>
+      <stop offset="48%" stop-color="#35f5c6"/>
+      <stop offset="100%" stop-color="#1d6fe8"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="drop" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#030816" flood-opacity="0.72"/>
+    </filter>
+    <clipPath id="racketClip">
+      <ellipse cx="222" cy="222" rx="92" ry="118" transform="rotate(-38 222 222)"/>
+    </clipPath>
+  </defs>
+
+  <!-- Edge-to-edge royal navy canvas -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+
+  <!-- Subtle court geometry lines -->
+  <g opacity="0.16" stroke="#8cbcff" stroke-width="4" fill="none">
+    <line x1="256" y1="20" x2="256" y2="492"/>
+    <line x1="20" y1="336" x2="492" y2="336"/>
+    <rect x="44" y="44" width="424" height="424" rx="84"/>
+  </g>
+
+  <!-- Ambient radial halo -->
+  <circle cx="256" cy="242" r="225" fill="url(#halo)"/>
+
+  <!-- Crisp PokéSurvivor-style double inner badge frame (white outer + gold inner) -->
+  <rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="rgba(235,244,255,0.88)" stroke-width="9"/>
+  <rect x="33" y="33" width="446" height="446" rx="86" fill="none" stroke="url(#goldFrame)" stroke-width="5" opacity="0.92"/>
+
+  <!-- Diagonal smash speed trail -->
+  <path d="M98 394 C156 350, 210 290, 286 206 L312 228 C236 318, 178 378, 108 408 Z" fill="url(#trail)" filter="url(#glow)" opacity="0.92"/>
+
+  <!-- Stylized golden-chrome racket behind shuttlecock -->
+  <g filter="url(#drop)">
+    <!-- Handle & shaft -->
+    <path d="M306 326 L388 426" stroke="#0b1736" stroke-width="34" stroke-linecap="round"/>
+    <path d="M306 326 L388 426" stroke="#223e7a" stroke-width="26" stroke-linecap="round"/>
+    <path d="M332 358 L382 419" stroke="#f5b32e" stroke-width="22" stroke-linecap="round"/>
+    <path d="M337 355 L387 416" stroke="#fff3b0" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+    <line x1="274" y1="286" x2="334" y2="360" stroke="#dfe9f7" stroke-width="14" stroke-linecap="round"/>
+    <!-- Racket strings clipped inside oval -->
+    <g clip-path="url(#racketClip)" stroke="#c7dcfa" stroke-width="3.2" opacity="0.62">
+      <line x1="110" y1="120" x2="330" y2="340"/>
+      <line x1="138" y1="100" x2="352" y2="314"/>
+      <line x1="166" y1="80"  x2="372" y2="286"/>
+      <line x1="88"  y1="146" x2="306" y2="364"/>
+      <line x1="68"  y1="174" x2="284" y2="390"/>
+      <line x1="110" y1="330" x2="330" y2="110"/>
+      <line x1="138" y1="352" x2="352" y2="138"/>
+      <line x1="88"  y1="306" x2="306" y2="88"/>
+      <line x1="166" y1="374" x2="372" y2="168"/>
+      <line x1="194" y1="394" x2="394" y2="194"/>
+    </g>
+    <!-- Bold oval rim -->
+    <ellipse cx="222" cy="222" rx="92" ry="118" transform="rotate(-38 222 222)" fill="none" stroke="#081430" stroke-width="30"/>
+    <ellipse cx="222" cy="222" rx="92" ry="118" transform="rotate(-38 222 222)" fill="none" stroke="url(#racketRim)" stroke-width="18"/>
+    <ellipse cx="222" cy="222" rx="92" ry="118" transform="rotate(-38 222 222)" fill="none" stroke="#ffffff" stroke-width="3" opacity="0.72"/>
+  </g>
+
+  <!-- Hero gleaming feathered shuttlecock soaring upward-right -->
+  <g transform="translate(292 204) rotate(38)" filter="url(#drop)">
+    <!-- Feathered skirt (5 crisp sculpted petals + ribs) -->
+    <polygon points="-78,-126 78,-126 36,22 -36,22" fill="url(#featherGrad)" stroke="#142d68" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M-78,-126 L-36,22 M-40,-128 L-18,22 M0,-130 L0,22 M40,-128 L18,22 M78,-126 L36,22"
+          stroke="#4b7bc7" stroke-width="4.5" stroke-linecap="round" opacity="0.78"/>
+    <!-- Twin golden string collar bands -->
+    <path d="M-56,-56 Q0,-44 56,-56" fill="none" stroke="#1b3a80" stroke-width="11" stroke-linecap="round"/>
+    <path d="M-56,-56 Q0,-44 56,-56" fill="none" stroke="#ffd65a" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M-43,-12 Q0,-2 43,-12" fill="none" stroke="#1b3a80" stroke-width="11" stroke-linecap="round"/>
+    <path d="M-43,-12 Q0,-2 43,-12" fill="none" stroke="#35f5c6" stroke-width="5.5" stroke-linecap="round"/>
+    <!-- Heavy cork base (gold-to-amber gradient) -->
+    <path d="M-38,18 L38,18 C40,56 26,80 0,80 C-26,80 -40,56 -38,18 Z" fill="url(#corkGrad)" stroke="#142d68" stroke-width="8" stroke-linejoin="round"/>
+    <!-- Red BWF speed band -->
+    <rect x="-36" y="14" width="72" height="14" rx="5" fill="#e63928" stroke="#142d68" stroke-width="4"/>
+    <!-- Glossy specular highlight on cork -->
+    <path d="M-20,38 C-16,55 -8,64 4,66" fill="none" stroke="#fff9d6" stroke-width="7" stroke-linecap="round" opacity="0.82"/>
+  </g>
+
+  <!-- Crisp 4-point star sparkles (matching Mythic/Gold badminton polish!) -->
+  <g fill="#fff6b8" filter="url(#glow)">
+    <path d="M398 92 L405 114 L427 121 L405 128 L398 150 L391 128 L369 121 L391 114 Z"/>
+    <path d="M126 112 L131 126 L145 131 L131 136 L126 150 L121 136 L107 131 L121 126 Z" fill="#5ef7d4"/>
+    <path d="M402 272 L406 284 L418 288 L406 292 L402 304 L398 292 L386 288 L398 284 Z" opacity="0.9"/>
+  </g>
+</svg>
