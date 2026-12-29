@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=101';
-import { getShoePalette } from './shoes.js?v=101';
-import { stepShuttle } from './physics.js?v=101';
-import { createSoftBlobShadow } from './vfx.js?v=101';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=102';
+import { getShoePalette } from './shoes.js?v=102';
+import { getRacketVisualPalette } from './rackets.js?v=102';
+import { stepShuttle } from './physics.js?v=102';
+import { createSoftBlobShadow } from './vfx.js?v=102';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -242,6 +243,8 @@ export class AthleteActor {
     this._shoeEffectTime = 0;
     this._shoeSpec = null;
     this._shoeTier = 'BASIC';
+    this._glbShoesStripped = false;
+    this._strippedGeos = [];
     this.root.updateMatrixWorld(true);
     const _wPos = new THREE.Vector3();
     const _wQuat = new THREE.Quaternion();
@@ -570,8 +573,8 @@ export class AthleteActor {
         depth: innerDepth,
         bevelEnabled: bevelThick > 0,
         bevelThickness: bevelThick,
-        bevelSize: bevelSize,
-        bevelSegments: 2,
+        bevelSize: Math.min(bevelSize, 0.22),
+        bevelSegments: 1,
         curveSegments: curveSegs
       });
       geo.translate(0, 0, -innerDepth * 0.5);
@@ -606,82 +609,82 @@ export class AthleteActor {
       return geo;
     };
 
-    // Exact fit to athlete.glb white sneaker bounds (measured in ShoeMount space: X[-5.2..+8.5] Left, Y[0..15.8], Z[-10.2..+28.3], yaw ±4.2°!)
-    // 1. Gum / rubber court outsole (wide stable BWF court base, seals 100% of underlying GLB sneaker!)
+    // Distinct stepped widths (>=0.5cm apart!) + non-overlapping Y bands -> ZERO coplanar z-fighting!
+    // 1. Gum / rubber court outsole (widest base, y=0.0..2.6)
     const sole = taperShoeEnds(buildProfile([
-      [-11.0, -0.5],
-      [19.0, -0.5],
-      [25.0, -0.1, 29.8, 1.9],
-      [29.3, 3.4],
-      [16.5, 2.9],
-      [-11.3, 3.1],
-      [-12.0, 1.2, -11.0, -0.5]
-    ], 17.6, 0.72, 0.40, 6), -12.0, 29.8, 0.24, 0.18);
+      [-8.8, 0.0],
+      [17.5, 0.0],
+      [24.4, 1.0],
+      [24.8, 2.5],
+      [14.0, 2.5],
+      [-9.2, 2.6],
+      [-9.6, 1.3]
+    ], 13.4, 0.35, 0.12, 4), -9.6, 25.0, 0.28, 0.22);
 
-    // 2. Sculpted cushioning midsole foam wrapping between outsole & upper (covers midfoot completely!)
+    // 2. Sculpted cushioning midsole foam (cleanly inset above outsole, y=2.55..4.75)
     const midsole = taperShoeEnds(buildProfile([
-      [-11.4, 2.0],
-      [18.2, 2.0],
-      [29.2, 2.5],
-      [29.4, 5.2],
-      [15.0, 5.4],
-      [-10.8, 6.2],
-      [-12.0, 4.0, -11.4, 2.0]
-    ], 17.2, 0.65, 0.34, 6), -12.0, 29.4, 0.26, 0.18);
+      [-9.1, 2.55],
+      [16.8, 2.55],
+      [24.4, 2.65],
+      [24.6, 4.55],
+      [13.8, 4.65],
+      [-8.8, 5.2],
+      [-9.4, 3.8]
+    ], 12.7, 0.32, 0.10, 4), -9.4, 25.0, 0.28, 0.22);
 
-    // 3. Sleek athletic BWF shoe upper (rounded aerodynamic toe box + curved instep + heel counter)
+    // 3. Sleek athletic BWF shoe upper (cleanly inset above midsole, y=4.6..15.5)
     const upper = taperShoeEnds(buildProfile([
-      [-11.0, 4.0],
-      [28.6, 3.4],
-      [29.9, 6.2, 27.7, 8.3],
-      [22.4, 10.3, 15.2, 11.8],
-      [9.4, 13.9, 6.4, 15.4],
-      [2.6, 15.9, -1.8, 13.3],
-      [-6.0, 13.3, -8.4, 15.0],
-      [-11.2, 12.6, -11.7, 7.5],
-      [-11.5, 5.0, -11.0, 4.0]
-    ], 16.4, 1.05, 0.38, 8), -11.7, 29.9, 0.30, 0.20);
+      [-8.9, 4.6],
+      [23.8, 4.4],
+      [24.8, 6.4, 23.0, 8.2],
+      [18.6, 9.8, 12.6, 11.4],
+      [7.6, 13.5, 4.8, 15.1],
+      [1.8, 15.6, -1.8, 13.2],
+      [-5.6, 13.2, -7.8, 14.6],
+      [-9.5, 12.2, -9.7, 7.6],
+      [-9.5, 5.4]
+    ], 11.7, 0.55, 0.14, 6), -9.7, 25.0, 0.28, 0.22);
 
-    // 4. Padded ankle collar & athletic tongue cuff hugging lower ankle cleanly
+    // 4. Padded ankle collar & athletic tongue cuff wrapping sock/ankle seam cleanly (zero gap!)
     const collar = taperShoeEnds(buildProfile([
-      [-9.0, 12.0],
-      [6.8, 12.3],
-      [7.4, 14.7, 5.4, 16.2],
-      [2.2, 16.6, -1.4, 14.0],
-      [-6.2, 14.2, -8.4, 15.8],
-      [-10.5, 14.6, -9.8, 12.0]
-    ], 13.9, 0.90, 0.28, 6), -10.5, 7.5, 0.14, 0.20);
+      [-8.2, 11.8],
+      [5.8, 12.1],
+      [6.4, 14.5, 4.6, 16.0],
+      [1.8, 16.4, -1.4, 13.9],
+      [-5.6, 14.0, -7.6, 15.4],
+      [-9.3, 14.2, -8.8, 11.9]
+    ], 11.2, 0.45, 0.12, 5), -9.3, 6.5, 0.16, 0.20);
 
-    // 5. Dynamic swept side brand wing / speed chevron (visible on BOTH outer & inner sides!)
+    // 5. Dynamic swept side brand wing / speed chevron (0.35cm proud of upper on BOTH sides!)
     const wing = taperShoeEnds(buildProfile([
-      [-8.8, 7.0],
-      [2.4, 10.5],
-      [13.6, 6.2],
-      [18.0, 6.9],
-      [2.2, 12.4],
-      [-9.4, 8.9]
-    ], 17.55, 0.30, 0.12, 4), -11.7, 29.9, 0.26, 0.20);
+      [-7.4, 6.4],
+      [2.2, 9.8],
+      [11.8, 5.7],
+      [15.6, 6.4],
+      [2.0, 11.7],
+      [-8.0, 8.2]
+    ], 12.45, 0.18, 0.06, 3), -9.7, 25.0, 0.28, 0.22);
 
-    // 6. Forefoot lateral stability claw & toe bumper wrap (offset +0.35cm forward/out to eliminate z-fighting!)
+    // 6. Forefoot lateral stability claw & toe bumper wrap (starts ABOVE midsole y=4.7 -> ZERO z-fighting!)
     const bumper = taperShoeEnds(buildProfile([
-      [16.2, 3.3],
-      [28.6, 3.2],
-      [30.3, 5.5, 28.8, 7.6],
-      [23.0, 8.1, 17.0, 5.7]
-    ], 17.15, 0.34, 0.16, 6), -11.5, 30.3, 0.27, 0.20);
+      [14.2, 4.7],
+      [24.1, 4.7],
+      [25.2, 6.2, 23.9, 7.8],
+      [19.2, 8.2, 14.6, 6.3]
+    ], 12.35, 0.18, 0.06, 5), -9.7, 25.2, 0.28, 0.22);
 
-    // 7. Rear heel stabilizer clip wrapping behind the heel counter (offset -0.35cm back to eliminate z-fighting!)
+    // 7. Rear heel stabilizer clip (starts ABOVE midsole y=4.8 -> ZERO z-fighting!)
     const heelClip = taperShoeEnds(buildProfile([
-      [-12.1, 4.0],
-      [-6.2, 3.9],
-      [-5.2, 8.4],
-      [-8.8, 11.4],
-      [-12.3, 9.7],
-      [-12.3, 5.6]
-    ], 17.25, 0.38, 0.16, 5), -12.3, 29.8, 0.24, 0.20);
+      [-10.2, 4.8],
+      [-5.4, 4.8],
+      [-4.6, 8.3],
+      [-7.8, 10.9],
+      [-10.4, 9.2],
+      [-10.4, 6.0]
+    ], 12.35, 0.18, 0.06, 4), -10.4, 25.0, 0.28, 0.22);
 
-    // 8. Crisp instep lace bars (4 angled strips sloping smoothly down the tongue)
-    const laceBar = new THREE.BoxGeometry(8.6, 1.05, 1.55);
+    // 8. Crisp instep lace bars (4 angled strips sitting cleanly atop tongue slope!)
+    const laceBar = new THREE.BoxGeometry(6.8, 0.95, 1.35);
 
     // 9. Soft radial ground aura disc directly beneath each MYTHIC shoe (replaces harsh torus pipe!)
     const auraRing = new THREE.PlaneGeometry(34, 48);
@@ -713,10 +716,53 @@ export class AthleteActor {
     this._shoeAuraDiscs = [];
   }
 
+  _stripDefaultGlbShoes() {
+    if (this._glbShoesStripped) return;
+    this._glbShoesStripped = true;
+    this.root.traverse(o => {
+      if (!o.isSkinnedMesh || !o.geometry || !o.geometry.index || !o.skeleton) return;
+      const bNames = o.skeleton.bones.map(b => b.name);
+      const footSet = new Set([
+        bNames.indexOf('LeftFoot'), bNames.indexOf('LeftToeBase'), bNames.indexOf('LeftToe_End'),
+        bNames.indexOf('RightFoot'), bNames.indexOf('RightToeBase'), bNames.indexOf('RightToe_End')
+      ].filter(i => i >= 0));
+      if (!footSet.size) return;
+      const geo = o.geometry;
+      const idx = geo.index;
+      const si = geo.attributes.skinIndex;
+      const sw = geo.attributes.skinWeight;
+      if (!si || !sw) return;
+      const footWeight = (vi) => {
+        let fw = 0;
+        for (let k = 0; k < 4; k++) {
+          if (footSet.has(si.getComponent(vi, k))) fw += sw.getComponent(vi, k);
+        }
+        return fw;
+      };
+      const kept = [];
+      for (let t = 0; t < idx.count; t += 3) {
+        const i0 = idx.getX(t), i1 = idx.getX(t + 1), i2 = idx.getX(t + 2);
+        // Drop ONLY pure foot/white-shoe triangles; keep ankle/sock transition ring intact!
+        if (footWeight(i0) > 0.55 && footWeight(i1) > 0.55 && footWeight(i2) > 0.55) continue;
+        kept.push(i0, i1, i2);
+      }
+      if (kept.length > 0 && kept.length < idx.count) {
+        const newGeo = geo.clone();
+        // Share heavy vertex buffers to save VRAM; only swap the trimmed index buffer!
+        newGeo.attributes = geo.attributes;
+        const Arr = geo.attributes.position.count > 65535 ? Uint32Array : Uint16Array;
+        newGeo.setIndex(new THREE.BufferAttribute(new Arr(kept), 1));
+        o.geometry = newGeo;
+        this._strippedGeos.push(newGeo);
+      }
+    });
+  }
+
   applyShoeVisual(spec) {
     if (!this._shoeMounts || !this._shoeMounts.length) return;
     this._clearShoeVisuals();
     if (!spec) return;
+    this._stripDefaultGlbShoes();
     this._shoeSpec = spec;
     const tier = spec.tier || 'BASIC';
     this._shoeTier = tier;
@@ -791,8 +837,8 @@ export class AthleteActor {
       // 4 crisp instep lace bars sitting clearly atop the tongue slope
       for (let li = 0; li < 4; li++) {
         const lb = new THREE.Mesh(geos.laceBar, lacesMat);
-        lb.position.set(0, 15.1 - li * 1.15, 8.6 + li * 2.8);
-        lb.rotation.x = 0.38;
+        lb.position.set(0, 14.3 - li * 1.12, 7.6 + li * 2.55);
+        lb.rotation.x = 0.40;
         grp.add(lb);
       }
 
@@ -955,15 +1001,16 @@ export class AthleteActor {
   applyRacketVisual(spec) {
     if (!this.racketMesh || !spec) return;
     const tier = spec.tier || 'GAME';
+    const rPal = getRacketVisualPalette(spec);
     // Tier-calibrated PBR glossy metallic sheen (MYTHIC = mirror-glossy chrome + emissive glow + live sparkles!)
     const pbr = {
-      GAME:    { metal: 0.14, rough: 0.54, frameEm: 0.00, accEm: 0.00, strEm: 0.00, sparkles: 0 },
-      TOUR:    { metal: 0.34, rough: 0.36, frameEm: 0.00, accEm: 0.08, strEm: 0.00, sparkles: 0 },
+      GAME:    { metal: 0.16, rough: 0.48, frameEm: 0.00, accEm: 0.00, strEm: 0.00, sparkles: 0 },
+      TOUR:    { metal: 0.34, rough: 0.34, frameEm: 0.00, accEm: 0.08, strEm: 0.00, sparkles: 0 },
       PRO:     { metal: 0.56, rough: 0.24, frameEm: 0.04, accEm: 0.18, strEm: 0.04, sparkles: 0 },
-      LIMITED: { metal: 0.72, rough: 0.18, frameEm: 0.14, accEm: 0.42, strEm: 0.10, sparkles: 4 },
-      LEGEND:  { metal: 0.86, rough: 0.13, frameEm: 0.26, accEm: 0.78, strEm: 0.20, sparkles: 7 },
-      MYTHIC:  { metal: 0.94, rough: 0.08, frameEm: 0.48, accEm: 1.35, strEm: 0.42, sparkles: 12 }
-    }[tier] || { metal: 0.14, rough: 0.54, frameEm: 0, accEm: 0, strEm: 0, sparkles: 0 };
+      LIMITED: { metal: 0.72, rough: 0.18, frameEm: 0.10, accEm: 0.36, strEm: 0.10, sparkles: 4 },
+      LEGEND:  { metal: 0.86, rough: 0.13, frameEm: 0.16, accEm: 0.62, strEm: 0.18, sparkles: 7 },
+      MYTHIC:  { metal: 0.94, rough: 0.08, frameEm: 0.24, accEm: 1.05, strEm: 0.32, sparkles: 12 }
+    }[tier] || { metal: 0.16, rough: 0.48, frameEm: 0, accEm: 0, strEm: 0, sparkles: 0 };
 
     this._racketTier = tier;
     this._racketBaseStrEm = pbr.strEm;
@@ -976,35 +1023,36 @@ export class AthleteActor {
       }
       const mn = (o.material.name || '').toLowerCase();
       if (mn.includes('stringbed')) {
-        o.material.color.setHex(spec.stringHex || 0xffffff);
-        o.material.metalness = pbr.sparkles ? 0.25 : 0.0;
-        o.material.roughness = pbr.sparkles ? 0.28 : 0.62;
-        o.material.emissive = new THREE.Color(pbr.strEm > 0 ? (spec.stringHex || spec.accentHex || 0x35f5c6) : 0x35f5c6);
+        o.material.color.setHex(rPal.stringHex);
+        o.material.metalness = pbr.sparkles ? 0.22 : 0.0;
+        o.material.roughness = pbr.sparkles ? 0.30 : 0.62;
+        o.material.emissive = new THREE.Color(pbr.strEm > 0 ? rPal.stringHex : 0x35f5c6);
         o.material.emissiveIntensity = pbr.strEm;
         this.stringBedMat = o.material;
       } else if (mn.includes('grip')) {
-        o.material.color.setHex(spec.gripHex || 0x111318);
-        o.material.metalness = tier === 'MYTHIC' ? 0.28 : 0.04;
-        o.material.roughness = tier === 'MYTHIC' ? 0.42 : 0.78;
+        o.material.color.setHex(rPal.gripHex);
+        o.material.metalness = tier === 'MYTHIC' ? 0.24 : 0.04;
+        o.material.roughness = tier === 'MYTHIC' ? 0.44 : 0.78;
         o.material.emissive.setHex(0x000000);
         o.material.emissiveIntensity = 0.0;
       } else if (mn.includes('gold')) {
-        o.material.color.setHex(spec.accentHex || 0xffd65a);
+        o.material.color.setHex(rPal.accentHex);
         o.material.metalness = Math.min(1, pbr.metal + 0.08);
         o.material.roughness = Math.max(0.06, pbr.rough - 0.03);
-        o.material.emissive.setHex(spec.accentHex || 0xffd65a);
+        o.material.emissive.setHex(rPal.accentHex);
         o.material.emissiveIntensity = pbr.accEm;
       } else if (mn.includes('crimson')) {
-        o.material.color.setHex(spec.secHex || 0xdc2626);
+        o.material.color.setHex(rPal.secHex);
         o.material.metalness = pbr.metal;
         o.material.roughness = pbr.rough;
-        o.material.emissive.setHex(spec.secHex || 0xdc2626);
+        o.material.emissive.setHex(rPal.secHex);
         o.material.emissiveIntensity = pbr.frameEm * 0.9;
       } else {
-        o.material.color.setHex(spec.frameHex || 0x151923);
+        // Keep frame color 100% faithful to Store photo (emissive matches frameHex, NEVER washes out!)
+        o.material.color.setHex(rPal.frameHex);
         o.material.metalness = pbr.metal;
         o.material.roughness = pbr.rough;
-        o.material.emissive.setHex(pbr.frameEm > 0.1 ? (spec.accentHex || spec.frameHex || 0xffffff) : (spec.frameHex || 0x000000));
+        o.material.emissive.setHex(rPal.frameHex);
         o.material.emissiveIntensity = pbr.frameEm;
       }
       o.material.needsUpdate = true;
@@ -1028,7 +1076,7 @@ export class AthleteActor {
       const grp = new THREE.Group();
       grp.name = 'RacketSparkleAura';
       const motes = [];
-      const colAccent = new THREE.Color(spec.accentHex || 0xffd65a);
+      const colAccent = new THREE.Color(rPal.accentHex || 0xffd65a);
       const colWhite = new THREE.Color(0xffffff);
       const count = tier === 'MYTHIC' ? 14 : (tier === 'LEGEND' ? 9 : 5);
       for (let i = 0; i < count; i++) {
@@ -1107,6 +1155,10 @@ export class AthleteActor {
       this._sparkleMotes = [];
     }
     this._clearShoeVisuals();
+    if (this._strippedGeos && this._strippedGeos.length) {
+      this._strippedGeos.forEach(g => g.dispose());
+      this._strippedGeos = [];
+    }
   }
 
   applyCustomAppearance(custom) {

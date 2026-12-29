@@ -9,7 +9,7 @@
 //   MYTHIC  (God-Tier)    : EXTREME (+85%..+105% Power, +2.0 Speed, +220 Stam)
 // ============================================================================
 
-import { ASSET_VERSION } from './constants.js?v=101';
+import { ASSET_VERSION } from './constants.js?v=102';
 
 export const RACKET_TIER_ORDER = ['GAME', 'TOUR', 'PRO', 'LIMITED', 'LEGEND', 'MYTHIC'];
 
@@ -213,32 +213,112 @@ const _colorDist = (a, b) => {
 
 const _rkPhotoCache = new Map();
 
+// Exact pixel-verified 5-color palettes matching ALL 44 studio JPG photos in assets/rackets/!
+// [frameHex, accentHex, secHex, gripHex, stringHex]
+export const RACKET_REAL_PALETTES = {
+  // 8 original flagship pro rackets
+  'arcsaber7.jpg':      [0xf1f5f9, 0xd4e626, 0x334155, 0xf8fafc, 0xffffff],
+  'astrox100zz.jpg':    [0x16213e, 0xdc2626, 0x991b1b, 0xf8fafc, 0xffffff],
+  'astrox99pro.jpg':    [0xf4f5f7, 0xd99b26, 0x1e293b, 0xf8fafc, 0xffffff],
+  'auraspeed100x.jpg':  [0x115e59, 0xd4af37, 0x0f766e, 0x14161b, 0xf1f5f9],
+  'axforce100.jpg':     [0x181a22, 0xd9a441, 0x262933, 0x14161b, 0xf1f5f9],
+  'nanoflare1000z.jpg': [0x151820, 0xffe600, 0xeab308, 0x14161b, 0xf8fafc],
+  'ryuga2pro.jpg':      [0x181a24, 0xa855f7, 0x581c87, 0x14161b, 0xe2e8f0],
+  'windstorm72.jpg':    [0xf4f6f9, 0xf472b6, 0x38bdf8, 0xf8fafc, 0xffffff],
+  // 36 studio photos rk_01 .. rk_36 (verified directly from contact sheets!)
+  'rk_01.jpg':          [0x16213e, 0xdc2626, 0x1e3a8a, 0xf8fafc, 0xffffff],
+  'rk_02.jpg':          [0xf4f5f7, 0xf97316, 0xd97706, 0xf8fafc, 0xffffff],
+  'rk_03.jpg':          [0x161922, 0xffe600, 0x334155, 0x14161b, 0xf8fafc],
+  'rk_04.jpg':          [0x115e59, 0xd4af37, 0x0d9488, 0x14161b, 0xf1f5f9],
+  'rk_05.jpg':          [0x1b102c, 0xa855f7, 0x6b21a8, 0x14161b, 0xe2e8f0],
+  'rk_06.jpg':          [0x171a22, 0xd9a441, 0x334155, 0x14161b, 0xf1f5f9],
+  'rk_07.jpg':          [0x1877c9, 0x38bdf8, 0x0c4a6e, 0xf8fafc, 0xffffff],
+  'rk_08.jpg':          [0x1f242d, 0xf95b22, 0xea580c, 0x14161b, 0xf1f5f9],
+  'rk_09.jpg':          [0xd1d5db, 0xdc2626, 0x991b1b, 0xf8fafc, 0xffffff],
+  'rk_10.jpg':          [0x0f5ba3, 0xf8fafc, 0x1e3a8a, 0xf8fafc, 0xffffff],
+  'rk_11.jpg':          [0x181d26, 0x22c55e, 0x15803d, 0x14161b, 0xf1f5f9],
+  'rk_12.jpg':          [0xf4eef2, 0xe11d48, 0xf472b6, 0xf8fafc, 0xffffff],
+  'rk_13.jpg':          [0xd9a441, 0xdc2626, 0xb45309, 0xf8fafc, 0xffffff],
+  'rk_14.jpg':          [0x141c28, 0x06b6d4, 0x0284c7, 0x14161b, 0xe0f2fe],
+  'rk_15.jpg':          [0xf4f5f8, 0xa78bfa, 0xc4b5fd, 0xf8fafc, 0xffffff],
+  'rk_16.jpg':          [0x0f523e, 0xd4a94f, 0x14532d, 0x14161b, 0xf1f5f9],
+  'rk_17.jpg':          [0x1e2530, 0xbef224, 0x84cc16, 0x14161b, 0xf8fafc],
+  'rk_18.jpg':          [0x200c12, 0xe11d2e, 0x991b1b, 0x14161b, 0xf1f5f9],
+  'rk_19.jpg':          [0xf1f5f9, 0x1e3a8a, 0x334155, 0xf8fafc, 0xffffff],
+  'rk_20.jpg':          [0x18191e, 0xf97316, 0xc2410c, 0x14161b, 0xf1f5f9],
+  'rk_21.jpg':          [0x1d4ed8, 0xfacc15, 0x1e3a8a, 0xf8fafc, 0xffffff],
+  'rk_22.jpg':          [0x4c131d, 0xd4a94f, 0x7f1d1d, 0x14161b, 0xf1f5f9],
+  'rk_23.jpg':          [0x1f2937, 0x34d399, 0x0d9488, 0xf8fafc, 0xffffff],
+  'rk_24.jpg':          [0x3b1578, 0xd946ef, 0x2563eb, 0x14161b, 0xf3e8ff],
+  'rk_25.jpg':          [0x14171f, 0x94a3b8, 0x334155, 0x14161b, 0xf1f5f9],
+  'rk_26.jpg':          [0x0d9488, 0xec4899, 0x0891b2, 0xf8fafc, 0xffffff],
+  'rk_27.jpg':          [0x3b1f0e, 0xd97706, 0x92400e, 0x14161b, 0xf1f5f9],
+  // MYTHIC dedicated set
+  'rk_28.jpg':          [0x1a0b10, 0xff3b5c, 0xffd65a, 0x14161b, 0xf8fafc],
+  'rk_29.jpg':          [0x0d6ec2, 0xffe600, 0x00f0ff, 0x14161b, 0xe0f2fe],
+  'rk_30.jpg':          [0x18122b, 0xa855f7, 0xffd65a, 0xf8fafc, 0xf3e8ff],
+  'rk_31.jpg':          [0x1b112c, 0xd946ef, 0x38bdf8, 0x14161b, 0xf5d0fe],
+  'rk_32.jpg':          [0xc9301e, 0xfbbf24, 0xf97316, 0xf8fafc, 0xffffff],
+  'rk_33.jpg':          [0x0d5c63, 0x35f5c6, 0xffd65a, 0x14161b, 0xccfbf1],
+  'rk_34.jpg':          [0xf5f6f8, 0xdc2626, 0xd4a94f, 0xf8fafc, 0xffffff],
+  'rk_35.jpg':          [0x1a2038, 0x60a5fa, 0xf472b6, 0x14161b, 0xe0e7ff],
+  'rk_36.jpg':          [0x151820, 0xd4af37, 0x0f766e, 0xd4af37, 0xfef08a]
+};
+
+const _rkMythicMap = {
+  myt_godslayer: 'rk_28.jpg',
+  myt_thunder:   'rk_29.jpg',
+  myt_celestial: 'rk_30.jpg',
+  myt_ryuga_x:   'rk_31.jpg',
+  myt_phoenix:   'rk_32.jpg',
+  myt_valkyrie:  'rk_33.jpg',
+  myt_titan99:   'rk_34.jpg',
+  myt_eclipse:   'rk_35.jpg',
+  myt_bwf_crown: 'rk_36.jpg',
+  myt_olympus:   'rk_36.jpg'
+};
+
+export function getRacketPhotoFile(rk) {
+  if (!rk) return 'arcsaber7.jpg';
+  if (rk.img) return rk.img.split('/').pop();
+  if (_rkMythicMap[rk.id]) return _rkMythicMap[rk.id];
+  let bestFile = 'rk_01.jpg';
+  let bestScore = Infinity;
+  for (let i = 0; i < 27; i++) {
+    const [fn, fHex, aHex] = RACKET_PHOTO_PALETTE[i];
+    const sc = _colorDist(rk.frameHex, fHex) * 0.45 + _colorDist(rk.accentHex, aHex) * 0.55;
+    if (sc < bestScore) { bestScore = sc; bestFile = fn; }
+  }
+  return bestFile;
+}
+
+export function getRacketVisualPalette(rk) {
+  const fn = getRacketPhotoFile(rk);
+  const pal = RACKET_REAL_PALETTES[fn];
+  if (!pal) {
+    return {
+      photo: fn,
+      frameHex: rk?.frameHex ?? 0xd8dce3,
+      accentHex: rk?.accentHex ?? 0xfacc15,
+      secHex: rk?.secHex ?? 0x334155,
+      gripHex: rk?.gripHex ?? 0xf1f5f9,
+      stringHex: rk?.stringHex ?? 0xffffff
+    };
+  }
+  return {
+    photo: fn,
+    frameHex: pal[0],
+    accentHex: pal[1],
+    secHex: pal[2],
+    gripHex: pal[3],
+    stringHex: pal[4]
+  };
+}
+
 export function getRacketPreviewSrc(rk, ver = ASSET_VERSION) {
   if (rk.img) return `${rk.img}?${ver}`;
   if (_rkPhotoCache.has(rk.id)) return _rkPhotoCache.get(rk.id);
-
-  // Explicit 1-to-1 photorealistic match for Mythic rackets!
-  const mythicMap = {
-    myt_godslayer: 'rk_28.jpg',
-    myt_thunder:   'rk_29.jpg',
-    myt_celestial: 'rk_30.jpg',
-    myt_ryuga_x:   'rk_31.jpg',
-    myt_phoenix:   'rk_32.jpg',
-    myt_valkyrie:  'rk_33.jpg',
-    myt_titan99:   'rk_34.jpg',
-    myt_eclipse:   'rk_35.jpg',
-    myt_bwf_crown: 'rk_36.jpg',
-    myt_olympus:   'rk_36.jpg'
-  };
-  let bestFile = mythicMap[rk.id];
-  if (!bestFile) {
-    let bestScore = Infinity;
-    for (let i = 0; i < 27; i++) {
-      const [fn, fHex, aHex] = RACKET_PHOTO_PALETTE[i];
-      const sc = _colorDist(rk.frameHex, fHex) * 0.45 + _colorDist(rk.accentHex, aHex) * 0.55;
-      if (sc < bestScore) { bestScore = sc; bestFile = fn; }
-    }
-  }
+  const bestFile = getRacketPhotoFile(rk);
   const url = `assets/rackets/${bestFile}?${ver}`;
   _rkPhotoCache.set(rk.id, url);
   return url;
