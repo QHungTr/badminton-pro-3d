@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=77';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=77';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=77';
-import { SoundBank } from './audio.js?v=77';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=77';
-import { AthleteActor } from './athlete.js?v=77';
-import { SocialMultiManager } from './multiplayer.js?v=77';
-import { getLang, setLang, t } from './i18n.js?v=77';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=77';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=77';
+} from './constants.js?v=78';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=78';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=78';
+import { SoundBank } from './audio.js?v=78';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=78';
+import { AthleteActor } from './athlete.js?v=78';
+import { SocialMultiManager } from './multiplayer.js?v=78';
+import { getLang, setLang, t } from './i18n.js?v=78';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=78';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=78';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=77';
-import { TutorialManager } from './tutorial.js?v=77';
-import { AuthCloud } from './auth.js?v=77';
+} from './gacha.js?v=78';
+import { TutorialManager } from './tutorial.js?v=78';
+import { AuthCloud } from './auth.js?v=78';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -547,8 +547,28 @@ class BadmintonGame {
     const s1 = document.getElementById('og-step-1');
     const s2 = document.getElementById('og-step-2');
     const s3 = document.getElementById('og-step-3');
+    const contBtn = document.getElementById('btn-og-continue');
 
-    if (isIPhone && !isStandalone) {
+    if (contBtn && !contBtn._boundOg) {
+      contBtn._boundOg = true;
+      contBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._ogBrowserBypass = true;
+        try { sessionStorage.setItem('bp_og_bypass', '1'); } catch {}
+        this._orientationBlocked = false;
+        gate.classList.remove('active', 'mode-ios', 'mode-rotate');
+        gate.setAttribute('aria-hidden', 'true');
+        this.updateViewportAndCamera();
+      });
+    }
+    if (contBtn) contBtn.textContent = t('ogContinueBtn', l);
+
+    if (this._ogBrowserBypass === undefined) {
+      try { this._ogBrowserBypass = sessionStorage.getItem('bp_og_bypass') === '1'; } catch { this._ogBrowserBypass = false; }
+    }
+
+    if (isIPhone && !isStandalone && !this._ogBrowserBypass) {
       this._orientationBlocked = true;
       gate.classList.add('active', 'mode-ios');
       gate.classList.remove('mode-rotate');
@@ -562,7 +582,7 @@ class BadmintonGame {
       return;
     }
 
-    if ((isIPhone || isAndroidPhone || isPhoneSize) && isPortrait) {
+    if ((isIPhone || isAndroidPhone || isPhoneSize) && isPortrait && !this._ogBrowserBypass) {
       this._orientationBlocked = true;
       gate.classList.add('active', 'mode-rotate');
       gate.classList.remove('mode-ios');

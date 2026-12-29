@@ -188,7 +188,8 @@ export const I18N = {
     iosSub: 'Trên iPhone, Safari không hỗ trợ toàn màn hình ngang chuẩn. Hãy thêm game ra Màn hình chính để trải nghiệm mượt 100% không bị che thanh địa chỉ!',
     iosStep1: '1. Nhấn nút Chia sẻ (⬆) ở thanh dưới Safari',
     iosStep2: '2. Chọn "Thêm vào MH chính" (Add to Home Screen)',
-    iosStep3: '3. Mở lại biểu tượng game từ Màn hình chính & xoay ngang!'
+    iosStep3: '3. Mở lại biểu tượng game từ Màn hình chính & xoay ngang!',
+    ogContinueBtn: 'Tiếp tục trên trình duyệt →'
   },
   en: {
     langBtn: '🌐 EN',
@@ -375,7 +376,8 @@ export const I18N = {
     iosSub: 'On iPhone Safari, full-screen landscape requires launching from your Home Screen without browser bars.',
     iosStep1: '1. Tap the Share button (⬆) at the bottom of Safari',
     iosStep2: '2. Select "Add to Home Screen"',
-    iosStep3: '3. Launch the game from your Home Screen & rotate sideways!'
+    iosStep3: '3. Launch the game from your Home Screen & rotate sideways!',
+    ogContinueBtn: 'Continue in browser →'
   }
 };
 
