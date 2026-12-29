@@ -402,6 +402,9 @@ export class AuthCloudManager {
           displayName: row.display_name || this.profile?.displayName || row.username,
           provider: row.provider || this.profile?.provider || 'password'
         };
+        if (this.profile.displayName && !localStorage.getItem('bp_player_name')) {
+          try { localStorage.setItem('bp_player_name', String(this.profile.displayName).slice(0, 16)); } catch {}
+        }
       }
 
       if (hasCloudData && preferCloud) {
@@ -444,6 +447,21 @@ export class AuthCloudManager {
     }, delayMs);
   }
 
+  async setDisplayName(rawName) {
+    const clean = String(rawName || '').trim().slice(0, 16);
+    if (clean.length < 2) return { ok: false, error: 'INVALID_NAME' };
+    try { localStorage.setItem('bp_player_name', clean); } catch {}
+    if (this.profile) this.profile.displayName = clean;
+    else this.profile = { username: normalizeUserKey(clean) || 'player', displayName: clean, provider: 'local' };
+    this._emit();
+    if (this.sb && this.user) {
+      try { await this.sb.auth.updateUser({ data: { display_name: clean } }); } catch {}
+      const res = await this.pushSaveNow();
+      return { ok: true, name: clean, synced: !!res.ok };
+    }
+    return { ok: true, name: clean, synced: false };
+  }
+
   async pushSaveNow() {
     if (!this.sb || !this.user) return { ok: false };
     this.syncState = 'syncing';
@@ -474,9 +492,10 @@ export class AuthCloudManager {
       return { ok: true };
     } catch (err) {
       this.syncState = 'error';
+      this.lastSyncError = String(err?.message || err || 'ERROR');
       console.warn('[AuthCloud] pushSaveNow error:', err);
       this._emit();
-      return { ok: false, error: err?.message };
+      return { ok: false, error: this.lastSyncError };
     }
   }
 }

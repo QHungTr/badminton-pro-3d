@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=85';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=85';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=85';
-import { SoundBank } from './audio.js?v=85';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=85';
-import { AthleteActor } from './athlete.js?v=85';
-import { SocialMultiManager } from './multiplayer.js?v=85';
-import { getLang, setLang, t } from './i18n.js?v=85';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=85';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=85';
+} from './constants.js?v=86';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=86';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=86';
+import { SoundBank } from './audio.js?v=86';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=86';
+import { AthleteActor } from './athlete.js?v=86';
+import { SocialMultiManager } from './multiplayer.js?v=86';
+import { getLang, setLang, t } from './i18n.js?v=86';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=86';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=86';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=85';
-import { TutorialManager } from './tutorial.js?v=85';
-import { AuthCloud } from './auth.js?v=85';
+} from './gacha.js?v=86';
+import { TutorialManager } from './tutorial.js?v=86';
+import { AuthCloud } from './auth.js?v=86';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2734,6 +2734,37 @@ class BadmintonGame {
         ? (this.lang === 'en' ? 'Cloud Save synced ✓' : 'Đã đồng bộ Cloud Save ✓')
         : (this.lang === 'en' ? 'Cloud sync failed' : 'Đồng bộ Cloud thất bại'));
     };
+    const saveNick = async () => {
+      const en = this.lang === 'en';
+      const inp = $('acct-nick-input');
+      const raw = (inp?.value || '').trim().slice(0, 16);
+      if (raw.length < 2) {
+        this.showToast(en ? 'Nickname must be 2–16 characters' : 'Tên hiển thị cần 2–16 ký tự');
+        inp?.focus();
+        return;
+      }
+      this.sound.play('click');
+      // Unified rename across Multiplayer, Custom Athlete, Scoreboard, Account Pill & Cloud Save!
+      if (this.social && typeof this.social.setMyName === 'function') this.social.setMyName(raw);
+      else localStorage.setItem('bp_player_name', raw);
+      Save.setCustomAthlete({ name: raw });
+      const res = await AuthCloud.setDisplayName(raw);
+      const l = this.lang || getLang();
+      const p1CodeEl = document.querySelector('.bwf-team.p1 .team-code');
+      if (p1CodeEl && !this.isOnlineMatch) {
+        p1CodeEl.textContent = `${Save.customAthlete.flag || ''} ${raw.toUpperCase()}`.trim();
+      }
+      this.updateAccountPill();
+      this.openAccountModal();
+      if (this.isMenuDemo) this.startMenuExhibition();
+      this.showToast(en
+        ? (res.synced ? `Nickname saved & synced: ${raw} ☁` : `Nickname saved: ${raw}`)
+        : (res.synced ? `Đã đổi tên & lưu Cloud: ${raw} ☁` : `Đã đổi tên: ${raw}`));
+    };
+    if ($('btn-acct-save-nick')) $('btn-acct-save-nick').onclick = saveNick;
+    if ($('acct-nick-input')) $('acct-nick-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); saveNick(); }
+    });
     if ($('btn-acct-open-login')) $('btn-acct-open-login').onclick = () => {
       this.sound.play('click');
       $('account-screen')?.classList.remove('active');
@@ -2835,6 +2866,10 @@ class BadmintonGame {
     setT('btn-auth-rec-copy', en ? '📋 Copy code' : '📋 Sao chép mã');
     setT('btn-auth-rec-done', en ? '▶ Enter game' : '▶ Vào game');
     setT('acct-modal-title', en ? 'ACCOUNT & CLOUD' : 'TÀI KHOẢN & CLOUD');
+    setT('lbl-acct-nick', en ? 'NICKNAME (MULTIPLAYER & SCOREBOARD)' : 'TÊN HIỂN THỊ (MULTIPLAYER & BẢNG ĐIỂM)');
+    setT('btn-acct-save-nick', en ? 'SAVE' : 'LƯU');
+    const nkInp = document.getElementById('acct-nick-input');
+    if (nkInp) nkInp.placeholder = en ? 'Enter nickname...' : 'Nhập nickname...';
     setT('btn-acct-sync', en ? '☁ SYNC CLOUD NOW' : '☁ ĐỒNG BỘ CLOUD NGAY');
     setT('btn-acct-open-login', en ? 'LOG IN / SIGN UP' : 'ĐĂNG NHẬP / ĐĂNG KÝ');
     setT('btn-acct-logout', en ? 'SIGN OUT' : 'ĐĂNG XUẤT');
@@ -2887,6 +2922,10 @@ class BadmintonGame {
     if (btnSync) btnSync.style.display = st.loggedIn ? '' : 'none';
     if (btnLogin) btnLogin.style.display = st.loggedIn ? 'none' : '';
     if (btnOut) btnOut.style.display = st.loggedIn ? '' : 'none';
+    const nkInp = document.getElementById('acct-nick-input');
+    if (nkInp && document.activeElement !== nkInp) {
+      nkInp.value = (Save.customAthlete.name || st.displayName || (this.social && this.social.myName) || '').slice(0, 16);
+    }
     this.applyAuthLang();
     document.getElementById('account-screen')?.classList.add('active');
   }
