@@ -343,73 +343,83 @@ POSE_FH_DRIVE_HIT = {
     "r_hand": (0.38, 0.28, 0.88),
 }
 
-# Backhand Drive (full sideways turn to left +82 deg -> right shoulder leading -> explosive snap!)
+# Backhand Drive (clean sideways-back turn +98 deg -> right shoulder leading -> crisp straight snap, ZERO noodle twist!)
 POSE_BH_PREP = {
-    "hips_offset": (0.0, -0.08, 0.0), "hips_yaw": 84, "spine_pitch": 18, "spine_yaw": 20, "head_pitch": -16, "head_yaw": -90,
-    "lu_leg": (0.22, -0.86, -0.42), "ll_leg": (0.16, -0.94, -0.30),
-    "ru_leg": (-0.18, -0.82, 0.54), "rl_leg": (-0.12, -0.95, -0.26),
-    "l_arm": (0.42, -0.58, -0.52), "l_forearm": (0.35, -0.40, 0.55),
-    "r_arm": (0.68, -0.18, 0.71), "r_forearm": (0.35, 0.52, -0.78), "r_fa_roll": -50,
-    "r_hand": (0.25, 0.65, -0.72),
+    "hips_offset": (0.0, -0.09, 0.0), "hips_yaw": 88, "spine_pitch": 15, "spine_yaw": 16, "head_pitch": -14, "head_yaw": -86,
+    "lu_leg": (0.20, -0.88, -0.40), "ll_leg": (0.14, -0.94, -0.28),
+    "ru_leg": (-0.20, -0.82, 0.52), "rl_leg": (-0.12, -0.95, -0.24),
+    "l_arm": (0.42, -0.66, -0.44), "l_forearm": (0.36, -0.42, 0.42),
+    "r_arm": (0.44, -0.14, 0.88), "r_forearm": (0.46, 0.30, 0.82), "r_fa_roll": -28,
+    "r_hand": (0.40, 0.38, 0.82),
 }
 
 POSE_BH_HIT = {
-    "hips_offset": (0.0, -0.07, 0.04), "hips_yaw": 34, "spine_pitch": 16, "spine_yaw": -14, "head_pitch": -14, "head_yaw": -20,
-    "lu_leg": (0.22, -0.88, -0.36), "ll_leg": (0.16, -0.94, -0.32),
-    "ru_leg": (-0.25, -0.84, 0.50), "rl_leg": (-0.18, -0.96, -0.22),
-    "l_arm": (0.45, -0.75, -0.35), "l_forearm": (0.38, -0.45, 0.45),
-    "r_arm": (-0.52, 0.14, 0.84), "r_forearm": (-0.68, 0.25, 0.68), "r_fa_roll": 62,
-    "r_hand": (-0.65, 0.35, 0.67),
+    "hips_offset": (0.0, -0.07, 0.04), "hips_yaw": 68, "spine_pitch": 13, "spine_yaw": 4, "head_pitch": -12, "head_yaw": -64,
+    "lu_leg": (0.20, -0.88, -0.36), "ll_leg": (0.14, -0.94, -0.28),
+    "ru_leg": (-0.24, -0.84, 0.48), "rl_leg": (-0.16, -0.96, -0.22),
+    "l_arm": (0.46, -0.74, -0.36), "l_forearm": (0.40, -0.46, 0.38),
+    "r_arm": (-0.36, 0.16, 0.92), "r_forearm": (-0.42, 0.28, 0.86), "r_fa_roll": 34,
+    "r_hand": (-0.40, 0.36, 0.84),
 }
 
 # TAUFIK HIDAYAT SIGNATURE 180-DEGREE BACK-TO-NET BACKHAND (Clear / Smash / Drop!)
-# 1. Plant right foot deep across to back-left, turn ENTIRE BACK to net (+152 deg!), compact 90-deg elbow coil!
+# 1. Plant right foot deep across, turn FULL BACK to net (hips +150 + spine +20 = +170 deg!), clean compact elbow coil!
 POSE_BH_CLEAR_PREP = {
-    "hips_offset": (0.0, -0.11, -0.04), "hips_yaw": 146, "spine_pitch": 14, "spine_yaw": 22, "head_pitch": -22, "head_yaw": -118,
-    "lu_leg": (0.22, -0.86, -0.44), "ll_leg": (0.16, -0.92, -0.34),
-    "ru_leg": (-0.26, -0.76, 0.60), "rl_leg": (-0.18, -0.94, -0.26),
-    "l_arm": (0.42, -0.68, -0.42), "l_forearm": (0.36, -0.38, 0.48),
-    "r_arm": (0.38, 0.18, 0.90), "r_forearm": (0.76, -0.26, 0.58), "r_fa_roll": -70,
-    "r_hand": (0.78, -0.32, 0.52),
+    "hips_offset": (0.0, -0.11, -0.03), "hips_yaw": 150, "spine_pitch": 12, "spine_yaw": 20, "head_pitch": -20, "head_yaw": -122,
+    "lu_leg": (0.22, -0.86, -0.42), "ll_leg": (0.16, -0.92, -0.32),
+    "ru_leg": (-0.26, -0.78, 0.56), "rl_leg": (-0.18, -0.94, -0.26),
+    "l_arm": (0.42, -0.68, -0.40), "l_forearm": (0.36, -0.42, 0.42),
+    "r_arm": (0.34, 0.22, 0.91), "r_forearm": (0.44, 0.16, 0.88), "r_fa_roll": -32,
+    "r_hand": (0.42, 0.20, 0.88),
 }
 
-# 2. Elbow drives sharply UP & back-outward while back still faces net (+138 deg)
+# 2. Clean vertical elbow drive while ENTIRE BACK still faces net (+142 + 16 = +158 deg!)
 POSE_BH_CLEAR_ELBOW = {
-    "hips_offset": (0.0, -0.04, 0.0), "hips_yaw": 134, "spine_pitch": 10, "spine_yaw": 16, "head_pitch": -25, "head_yaw": -108,
+    "hips_offset": (0.0, -0.05, 0.0), "hips_yaw": 142, "spine_pitch": 10, "spine_yaw": 16, "head_pitch": -24, "head_yaw": -116,
     "lu_leg": (0.20, -0.88, -0.38), "ll_leg": (0.14, -0.94, -0.28),
-    "ru_leg": (-0.24, -0.82, 0.52), "rl_leg": (-0.16, -0.95, -0.24),
-    "l_arm": (0.46, -0.68, -0.42), "l_forearm": (0.40, -0.40, 0.36),
-    "r_arm": (-0.10, 0.72, 0.68), "r_forearm": (0.35, 0.12, 0.92), "r_fa_roll": -20,
-    "r_hand": (0.42, 0.05, 0.90),
+    "ru_leg": (-0.24, -0.82, 0.50), "rl_leg": (-0.16, -0.95, -0.24),
+    "l_arm": (0.46, -0.68, -0.40), "l_forearm": (0.40, -0.42, 0.36),
+    "r_arm": (-0.06, 0.72, 0.69), "r_forearm": (0.16, 0.52, 0.84), "r_fa_roll": -6,
+    "r_hand": (0.18, 0.54, 0.82),
 }
 
-# 3. Explosive Taufik forearm supination (+80 deg) + high snap punch while back faces net (+112 deg)!
+# 3. Crisp overhead extension & gentle forearm supination (+38 deg, zero corkscrew!) while back faces net (+126 + 10 = +136 deg!)
 POSE_BH_CLEAR_HIT = {
-    "hips_offset": (0.0, 0.04, 0.02), "hips_yaw": 112, "spine_pitch": 6, "spine_yaw": 10, "head_pitch": -26, "head_yaw": -86,
-    "lu_leg": (0.18, -0.92, -0.30), "ll_leg": (0.14, -0.96, -0.22),
-    "ru_leg": (-0.22, -0.88, 0.44), "rl_leg": (-0.16, -0.96, -0.20),
-    "l_arm": (0.48, -0.68, -0.42), "l_forearm": (0.42, -0.40, 0.35),
-    "r_arm": (-0.30, 0.88, 0.36), "r_forearm": (-0.18, 0.95, 0.24), "r_fa_roll": 82,
-    "r_hand": (-0.12, 0.94, 0.30), "r_hand_hint": (1, 0, 0), "r_hand_roll": 28,
+    "hips_offset": (0.0, 0.02, 0.02), "hips_yaw": 126, "spine_pitch": 6, "spine_yaw": 10, "head_pitch": -25, "head_yaw": -102,
+    "lu_leg": (0.18, -0.91, -0.32), "ll_leg": (0.14, -0.95, -0.24),
+    "ru_leg": (-0.22, -0.86, 0.44), "rl_leg": (-0.16, -0.96, -0.22),
+    "l_arm": (0.48, -0.70, -0.38), "l_forearm": (0.42, -0.44, 0.34),
+    "r_arm": (-0.20, 0.90, 0.38), "r_forearm": (-0.14, 0.94, 0.30), "r_fa_roll": 38,
+    "r_hand": (-0.10, 0.94, 0.32), "r_hand_hint": (1, 0, 0), "r_hand_roll": 14,
 }
 
-# TAUFIK HIDAYAT JUMPING BACKHAND SMASH (Mid-air 150-deg back-to-net leap + high whip!)
+# 4. Balanced natural follow-through still turned sideways-back (+96 deg) — smoothly transitions to ReadyIdle!
+POSE_BH_CLEAR_FOLLOW = {
+    "hips_offset": (0.0, -0.05, 0.02), "hips_yaw": 96, "spine_pitch": 11, "spine_yaw": 4, "head_pitch": -16, "head_yaw": -84,
+    "lu_leg": (0.20, -0.88, -0.36), "ll_leg": (0.14, -0.94, -0.28),
+    "ru_leg": (-0.22, -0.84, 0.46), "rl_leg": (-0.16, -0.95, -0.24),
+    "l_arm": (0.46, -0.72, -0.36), "l_forearm": (0.40, -0.46, 0.38),
+    "r_arm": (-0.32, 0.38, 0.86), "r_forearm": (-0.34, 0.42, 0.84), "r_fa_roll": 22,
+    "r_hand": (-0.30, 0.44, 0.84),
+}
+
+# TAUFIK HIDAYAT JUMPING BACKHAND SMASH (Mid-air 156-deg back-to-net leap + relaxed straight legs + high clean whip!)
 POSE_JBH_APEX_PREP = {
     **POSE_BH_CLEAR_PREP,
     "airborne": True,
-    "hips_offset": (0.0, 0.38, -0.02), "hips_yaw": 152, "head_yaw": -120,
-    "lu_leg": (0.20, -0.74, -0.62), "ll_leg": (0.14, -0.76, -0.62),
-    "ru_leg": (-0.22, -0.68, 0.68), "rl_leg": (-0.16, -0.78, -0.60),
+    "hips_offset": (0.0, 0.24, -0.02), "hips_yaw": 156, "head_yaw": -126,
+    "lu_leg": (0.16, -0.94, 0.28), "ll_leg": (0.12, -0.97, 0.14),
+    "ru_leg": (-0.18, -0.92, -0.32), "rl_leg": (-0.12, -0.97, -0.18),
 }
 
 POSE_JBH_APEX_HIT = {
     **POSE_BH_CLEAR_HIT,
     "airborne": True,
-    "hips_offset": (0.0, 0.42, 0.02), "hips_yaw": 118, "head_yaw": -92,
-    "lu_leg": (0.20, -0.78, 0.56), "ll_leg": (0.14, -0.84, -0.50),
-    "ru_leg": (-0.20, -0.76, -0.60), "rl_leg": (-0.16, -0.84, -0.52),
-    "r_arm": (-0.28, 0.86, 0.42), "r_forearm": (-0.14, 0.84, 0.52), "r_fa_roll": 84,
-    "r_hand": (-0.08, 0.72, 0.68), "r_hand_hint": (1, 0, 0), "r_hand_roll": 30,
+    "hips_offset": (0.0, 0.28, 0.02), "hips_yaw": 132, "head_yaw": -106,
+    "lu_leg": (0.18, -0.93, 0.32), "ll_leg": (0.12, -0.97, 0.16),
+    "ru_leg": (-0.18, -0.92, -0.30), "rl_leg": (-0.12, -0.97, -0.18),
+    "r_arm": (-0.20, 0.88, 0.42), "r_forearm": (-0.12, 0.86, 0.48), "r_fa_roll": 40,
+    "r_hand": (-0.08, 0.78, 0.62), "r_hand_hint": (1, 0, 0), "r_hand_roll": 16,
 }
 
 POSE_DIVE_RESCUE = {
@@ -434,9 +444,11 @@ POSE_NET_LUNGE_FH = {
 
 POSE_NET_LUNGE_BH = {
     **POSE_NET_LUNGE_FH,
-    "hips_yaw": 24, "spine_yaw": 16,
-    "r_arm": (0.10, -0.15, 0.98), "r_forearm": (-0.28, 0.18, 0.94), "r_fa_roll": 45,
-    "r_hand": (-0.32, 0.28, 0.90),
+    "hips_offset": (0.0, -0.22, 0.16), "hips_yaw": 84, "spine_pitch": 20, "spine_yaw": 16, "head_pitch": -18, "head_yaw": -86,
+    "lu_leg": (0.18, -0.68, -0.68), "ll_leg": (0.12, -0.76, -0.62),
+    "ru_leg": (-0.22, -0.34, 0.90), "rl_leg": (-0.12, -0.96, 0.14),
+    "r_arm": (-0.18, -0.10, 0.97), "r_forearm": (-0.26, 0.14, 0.95), "r_fa_roll": 30,
+    "r_hand": (-0.28, 0.22, 0.93),
 }
 
 # Underhand Defensive Lift (low crouch scoop upward)

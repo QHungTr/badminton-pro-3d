@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=111';
-import { getShoePalette } from './shoes.js?v=111';
-import { getRacketVisualPalette } from './rackets.js?v=111';
-import { stepShuttle } from './physics.js?v=111';
-import { createSoftBlobShadow } from './vfx.js?v=111';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=113';
+import { getShoePalette } from './shoes.js?v=113';
+import { getRacketVisualPalette } from './rackets.js?v=113';
+import { stepShuttle } from './physics.js?v=113';
+import { createSoftBlobShadow } from './vfx.js?v=113';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -1475,6 +1475,8 @@ export class AthleteActor {
   }
 
   playStrokeAnim(name, fullBody = false, timeScale = 1.38, gripMode = 'forehand', shotKey = null, startFromAirApex = false) {
+    // Always play Backhand / JumpBackhand clips FULL-BODY so the Hips 90–170° back-to-net pivot is never masked out!
+    if (name && (name.startsWith('Backhand') || name === 'JumpBackhand')) fullBody = true;
     this.setGrip(gripMode);
     let act = null;
     let impactDelay = 0.14;

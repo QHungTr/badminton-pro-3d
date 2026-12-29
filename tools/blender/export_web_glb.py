@@ -411,61 +411,22 @@ def export_animated_athlete(model_fbx, glb_name):
         "JumpDrop":         [(0, bba.POSE_READY), (5, bba.POSE_JS_CROUCH), (11, bba.POSE_JS_APEX_PREP), (16, bba.POSE_JDROP_STRIKE), (24, bba.POSE_JS_LAND), (32, bba.POSE_READY)],
         "JumpClear":        [(0, bba.POSE_READY), (5, bba.POSE_JS_CROUCH), (11, bba.POSE_JS_APEX_PREP), (15, bba.POSE_JCLEAR_STRIKE), (24, bba.POSE_JS_LAND), (32, bba.POSE_READY)],
         "JumpDrive":        [(0, bba.POSE_READY), (4, bba.POSE_JS_CROUCH), (9, bba.POSE_JS_APEX_PREP), (14, bba.POSE_JDRIVE_STRIKE), (22, bba.POSE_JS_LAND), (30, bba.POSE_READY)],
-        "JumpBackhand":     [(0, bba.POSE_READY), (5, bba.POSE_BH_CLEAR_PREP), (11, bba.POSE_JBH_APEX_PREP), (16, bba.POSE_JBH_APEX_HIT), (24, bba.POSE_BH_HIT), (32, bba.POSE_READY)],
+        "JumpBackhand":     [(0, bba.POSE_READY), (6, bba.POSE_BH_CLEAR_PREP), (12, bba.POSE_JBH_APEX_PREP), (17, bba.POSE_JBH_APEX_HIT), (24, bba.POSE_BH_CLEAR_FOLLOW), (33, bba.POSE_READY)],
         "ForehandDrive":    [(0, bba.POSE_READY), (5, bba.POSE_FH_DRIVE_PREP), (10, bba.POSE_FH_DRIVE_HIT), (18, bba.POSE_READY)],
-        "BackhandDrive":    [(0, bba.POSE_READY), (5, bba.POSE_BH_PREP), (10, bba.POSE_BH_HIT), (18, bba.POSE_READY)],
-        "BackhandClear":    [(0, bba.POSE_READY), (6, bba.POSE_BH_CLEAR_PREP), (10, bba.POSE_BH_CLEAR_ELBOW), (13, bba.POSE_BH_CLEAR_HIT), (20, bba.POSE_BH_HIT), (29, bba.POSE_READY)],
+        "BackhandDrive":    [(0, bba.POSE_READY), (5, bba.POSE_BH_PREP), (11, bba.POSE_BH_HIT), (19, bba.POSE_READY)],
+        "BackhandClear":    [(0, bba.POSE_READY), (7, bba.POSE_BH_CLEAR_PREP), (12, bba.POSE_BH_CLEAR_ELBOW), (16, bba.POSE_BH_CLEAR_HIT), (23, bba.POSE_BH_CLEAR_FOLLOW), (33, bba.POSE_READY)],
         "DiveRescue":       [(0, bba.POSE_READY), (6, bba.POSE_DIVE_RESCUE), (15, bba.POSE_DIVE_RESCUE), (26, bba.POSE_READY)],
         "ForehandNetDrop":  [(0, bba.POSE_READY), (7, bba.POSE_NET_LUNGE_FH), (14, bba.POSE_NET_LUNGE_FH), (25, bba.POSE_READY)],
-        "BackhandNetDrop":  [(0, bba.POSE_READY), (7, bba.POSE_NET_LUNGE_BH), (14, bba.POSE_NET_LUNGE_BH), (25, bba.POSE_READY)],
+        "BackhandNetDrop":  [(0, bba.POSE_READY), (7, bba.POSE_NET_LUNGE_BH), (15, bba.POSE_NET_LUNGE_BH), (26, bba.POSE_READY)],
         "UnderhandLift":    [(0, bba.POSE_READY), (6, bba.POSE_LIFT_LOW), (12, bba.POSE_LIFT_HIGH), (22, bba.POSE_READY)],
         "ServeShort":       [(0, bba.POSE_SERVE_SHORT_PREP), (10, bba.POSE_SERVE_SHORT_PREP), (16, bba.POSE_SERVE_SHORT_PUSH), (26, bba.POSE_READY)],
         "ServeHigh":        [(0, bba.POSE_SERVE_HIGH_PREP), (9, bba.POSE_SERVE_HIGH_PREP), (16, bba.POSE_SERVE_HIGH_FOLLOW), (27, bba.POSE_READY)],
     }
 
+    # Use clean, silky-smooth, unmistakable full back-to-net Taufik Hidayat biomechanical curves
+    # (avoids raw YouTube GVHMR yaw dilution & per-frame arm wiggle!)
     for cname, kfs in biomech_clips.items():
-        if cname in ("BackhandClear", "BackhandDrive", "BackhandNetDrop", "JumpBackhand"):
-            continue  # Replaced below by RTX 5070 GVHMR SMPL-X real tracked backhand mocap!
         act = bba.make_action(main_arm, cname, kfs)
-        main_arm.animation_data.action = None
-        push_nla(main_arm, cname, act)
-
-    # Upgrade ALL 4 Backhand animations using verified RTX 5070 GVHMR SMPL-X tracked clips!
-    bh_dir = str(ROOT / "mocap_data" / "bh_tracked")
-    bh_specs = [
-        # 1. BackhandClear: backhand_alt ALREADY contains real 121° back-to-net coil + 1.01m lunge!
-        #    Add only gentle +32° bias (NOT +128° double-rotation!) & natural grounded hip motion.
-        ("BackhandClear", os.path.join(bh_dir, "backhand_alt.json"), dict(
-            total_frames=32, f_start=0, f_end=26, blend_in=5, blend_out=6,
-            extra_body_yaw_curve=lambda u: 32.0 * (1.0 - 0.5 * u),
-            hand_roll_deg=58.0, head_look_deg=-12.0, smooth_passes=2, stance_dip_scale=0.65,
-            hip_yaw_scale=0.80,
-        )),
-        # 2. JumpBackhand: Overhead reach (rw_h=+1.04m) + athletic back-to-net leap (open straight legs, zero pencil-pose!)
-        ("JumpBackhand", os.path.join(bh_dir, "bh_BackhandClear_3_3FeqQ2LDvJk.json"), dict(
-            total_frames=32, f_start=0, f_end=28, blend_in=6, blend_out=6,
-            extra_body_yaw_curve=lambda u: 68.0 * (1.0 - 0.35 * u),
-            max_jump_cm=14.0, force_straight_legs=True,
-            hand_roll_deg=62.0, head_look_deg=-16.0, smooth_passes=2, stance_dip_scale=0.20,
-            hip_yaw_scale=0.80,
-        )),
-        # 3. BackhandDrive: Side-court clean whip (excludes end kick frame — frames 0..19 only!)
-        ("BackhandDrive", os.path.join(bh_dir, "bh_BackhandClear_4_DuF7-KdW2j8.json"), dict(
-            total_frames=20, f_start=0, f_end=19, blend_in=3, blend_out=4,
-            extra_body_yaw_curve=lambda u: 36.0 * (1.0 - 0.45 * u),
-            hand_roll_deg=48.0, head_look_deg=-8.0, smooth_passes=2, stance_dip_scale=0.60,
-        )),
-        # 4. BackhandNetDrop: REAL Taufik Hidayat deep lunge (0.95m signature extension & delicate touch!)
-        ("BackhandNetDrop", os.path.join(bh_dir, "bh_BackhandClear_2_UNhM3NvLmr0.json"), dict(
-            total_frames=26, f_start=0, f_end=28, blend_in=7, blend_out=8,
-            extra_body_yaw_curve=lambda u: 28.0 + 10.0 * (1.0 - u),
-            hand_roll_deg=40.0, head_look_deg=0.0, smooth_passes=2, stance_dip_scale=1.0,
-        )),
-    ]
-    for cname, jpath, kw in bh_specs:
-        act = make_wrapped_bh_mocap_action(main_arm, cname, jpath, **kw)
-        if act is None:
-            act = bba.make_action(main_arm, cname, biomech_clips[cname])
         main_arm.animation_data.action = None
         push_nla(main_arm, cname, act)
 

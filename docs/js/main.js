@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=111';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=111';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=111';
-import { SoundBank } from './audio.js?v=111';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=111';
-import { AthleteActor } from './athlete.js?v=111';
-import { SocialMultiManager } from './multiplayer.js?v=111';
-import { getLang, setLang, t } from './i18n.js?v=111';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=111';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=111';
+} from './constants.js?v=113';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=113';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=113';
+import { SoundBank } from './audio.js?v=113';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=113';
+import { AthleteActor } from './athlete.js?v=113';
+import { SocialMultiManager } from './multiplayer.js?v=113';
+import { getLang, setLang, t } from './i18n.js?v=113';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=113';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=113';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=111';
-import { TutorialManager } from './tutorial.js?v=111';
-import { AuthCloud } from './auth.js?v=111';
+} from './gacha.js?v=113';
+import { TutorialManager } from './tutorial.js?v=113';
+import { AuthCloud } from './auth.js?v=113';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -5121,7 +5121,7 @@ class BadmintonGame {
         : (ev.shot === 'NetShot' || ev.shot === 'Drop' ? (ev.bh ? 'BackhandNetDrop' : 'ForehandNetDrop')
         : (ev.shot === 'Drive' ? (ev.bh ? 'BackhandDrive' : 'ForehandDrive')
         : (ev.bh ? 'BackhandClear' : 'ForehandOverhead')));
-      hitter.playStrokeAnim(anim, ev.shot === 'JumpSmash', 1.32, ev.bh ? 'backhand' : 'forehand');
+      hitter.playStrokeAnim(anim, ev.shot === 'JumpSmash' || !!ev.bh, 1.32, ev.bh ? 'backhand' : 'forehand');
     }
     this.sound.playHit(ev.shot || 'Clear', !!ev.bh, this.shuttlePos.x, 0.9, false, this.shuttlePos.z);
     const spdVal = document.getElementById('bwf-speed-val');
@@ -6090,7 +6090,7 @@ class BadmintonGame {
       : (hitChk.resolvedShot === 'NetShot' || hitChk.resolvedShot === 'Drop' || hitChk.resolvedShot === 'JumpDrop' ? (isBH ? 'BackhandNetDrop' : 'ForehandNetDrop')
       : (hitChk.resolvedShot === 'Drive' || hitChk.resolvedShot === 'JumpDrive' ? (isBH ? 'BackhandDrive' : 'ForehandDrive')
       : (isBH ? 'BackhandClear' : 'ForehandOverhead')));
-    myAct.playStrokeAnim(anim, hitChk.resolvedShot === 'JumpSmash', 1.30, isBH ? 'backhand' : 'forehand');
+    myAct.playStrokeAnim(anim, hitChk.resolvedShot === 'JumpSmash' || !!isBH, 1.30, isBH ? 'backhand' : 'forehand');
 
     const pRatio = powerResult && typeof powerResult.powerRatio === 'number' ? powerResult.powerRatio : 0.68;
     const effAim = aimOverride || this._getEffectiveAim(stick);
@@ -6556,6 +6556,7 @@ class BadmintonGame {
         }
       } else {
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
+        if (isBackhand) fullBody = true;
         impactDelay = 0.08;
         stamCost = 6.0;
       }
@@ -6623,7 +6624,7 @@ class BadmintonGame {
       } else {
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
-        fullBody = actor.vel.length() < 4.4;
+        fullBody = isBackhand || actor.vel.length() < 4.4;
         impactDelay = 0.075;
         stamCost = 4.2;
       }
@@ -6645,7 +6646,7 @@ class BadmintonGame {
         // Mid/low shuttle -> automatically turns into fast flat Drive (Tạt cầu)!
         shot = 'Drive';
         animName = isBackhand ? 'BackhandDrive' : 'ForehandDrive';
-        fullBody = actor.vel.length() < 4.4;
+        fullBody = isBackhand || actor.vel.length() < 4.4;
         impactDelay = 0.08;
         stamCost = 4.2;
       }
