@@ -1103,6 +1103,37 @@ button, input, select, textarea {
   text-align: left;
 }
 .joy-size-row input[type="range"] { touch-action: pan-x; }
+.joy-quick-card {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(12, 24, 46, 0.86);
+  border: 1px solid rgba(53, 245, 198, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.joy-preset-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 4px;
+}
+.joy-preset-btn {
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: 8px;
+  padding: 4px 0;
+  background: rgba(15, 23, 42, 0.88);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.joy-preset-btn.active {
+  border-color: #35f5c6;
+  background: rgba(53, 245, 198, 0.20);
+  color: #fff;
+}
 
 .toast-msg {
   position: fixed;

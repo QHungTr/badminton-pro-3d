@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=125';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=125';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=125';
-import { SoundBank } from './audio.js?v=125';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=125';
-import { AthleteActor } from './athlete.js?v=125';
-import { SocialMultiManager } from './multiplayer.js?v=125';
-import { getLang, setLang, t } from './i18n.js?v=125';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=125';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=125';
+} from './constants.js?v=126';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=126';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=126';
+import { SoundBank } from './audio.js?v=126';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=126';
+import { AthleteActor } from './athlete.js?v=126';
+import { SocialMultiManager } from './multiplayer.js?v=126';
+import { getLang, setLang, t } from './i18n.js?v=126';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=126';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=126';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=125';
-import { TutorialManager } from './tutorial.js?v=125';
-import { AuthCloud } from './auth.js?v=125';
+} from './gacha.js?v=126';
+import { TutorialManager } from './tutorial.js?v=126';
+import { AuthCloud } from './auth.js?v=126';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -307,7 +307,7 @@ class BadmintonGame {
     this.umpireRightForeArm = null;
     this.umpireSpine = null;
     this.umpireToss = null;
-    this.joystickScale = Math.max(70, Math.min(150, +(localStorage.getItem('bp_joy_scale') ?? 100)));
+    this.joystickScale = Math.max(50, Math.min(160, +(localStorage.getItem('bp_joy_scale') ?? 100)));
     this.officialMixers = [];
     this.crowdData = null;
     this.queuedShot = null;
@@ -2166,6 +2166,12 @@ class BadmintonGame {
     };
     bindJoySlider('joy-size-settings');
     bindJoySlider('joy-size-pause');
+    document.querySelectorAll('[data-joy-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.sound.play('click');
+        this.setJoystickScale(+btn.dataset.joyPreset);
+      });
+    });
     this.setJoystickScale(this.joystickScale);
 
     const bindBtnSlider = (id) => {
@@ -2405,7 +2411,7 @@ class BadmintonGame {
     let jPid = null, jOriginX = 0, jOriginY = 0;
     const updateJoy = (cx, cy) => {
       const r = jBg.getBoundingClientRect();
-      const maxR = Math.max(36, r.width * 0.44);
+      const maxR = Math.max(24, r.width * 0.44);
       const dx = cx - jOriginX;
       const dy = cy - jOriginY;
       const dist = Math.hypot(dx, dy);
@@ -2626,7 +2632,7 @@ class BadmintonGame {
   }
 
   setJoystickScale(pct) {
-    const clamped = Math.max(70, Math.min(150, Math.round(pct)));
+    const clamped = Math.max(50, Math.min(160, Math.round(pct)));
     this.joystickScale = clamped;
     localStorage.setItem('bp_joy_scale', clamped);
     document.documentElement.style.setProperty('--joy-scale', (clamped / 100).toFixed(2));
@@ -2635,6 +2641,9 @@ class BadmintonGame {
       if (el) el.value = clamped;
       const vl = document.getElementById(id + '-val');
       if (vl) vl.textContent = `${clamped}%`;
+    });
+    document.querySelectorAll('[data-joy-preset]').forEach(btn => {
+      btn.classList.toggle('active', +btn.dataset.joyPreset === clamped);
     });
   }
 

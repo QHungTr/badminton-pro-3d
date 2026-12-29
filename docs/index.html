@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=125" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=125" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=125" />
-  <link rel="manifest" href="manifest.json?v=125" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=126" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=126" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=126" />
+  <link rel="manifest" href="manifest.json?v=126" />
   <title>Badminton Pro 3D • BWF World Tour</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=125" />
+  <link rel="stylesheet" href="style.css?v=126" />
   <script type="importmap">
     {
       "imports": {
@@ -451,6 +451,20 @@
         <button class="btn dark" id="btn-toggle-sfx">ÂM THANH TỔNG: BẬT</button>
         <button class="btn gold-btn full-span" id="btn-settings-tutorial">🎓 MỞ HƯỚNG DẪN THỰC HÀNH (6 BƯỚC)</button>
       </div>
+      <div class="joy-quick-card">
+        <label class="mixer-row joy-size-row">
+          <span class="joy-size-lbl">🕹️ Kích cỡ Joystick</span>
+          <input type="range" id="joy-size-settings" min="50" max="160" step="5" value="100" />
+          <b id="joy-size-settings-val">100%</b>
+        </label>
+        <div class="joy-preset-row">
+          <button type="button" class="joy-preset-btn" data-joy-preset="80">80%</button>
+          <button type="button" class="joy-preset-btn" data-joy-preset="100">100%</button>
+          <button type="button" class="joy-preset-btn" data-joy-preset="125">125%</button>
+          <button type="button" class="joy-preset-btn" data-joy-preset="145">145%</button>
+        </div>
+        <button type="button" class="btn dark small-btn full-span" id="btn-toggle-joymode" style="margin-top:4px;">JOYSTICK: DI ĐỘNG (MOVED)</button>
+      </div>
       <div class="audio-mixer-box">
         <div class="mixer-title">BỘ TRỘN ÂM THANH (PURE BADMINTON HD)</div>
         <label class="mixer-row">
@@ -473,12 +487,6 @@
           <input type="range" id="vol-crowd" min="0" max="100" value="75" />
           <b id="vol-crowd-val">75%</b>
         </label>
-        <label class="mixer-row joy-size-row">
-          <span class="joy-size-lbl">Kích cỡ Joystick</span>
-          <input type="range" id="joy-size-settings" min="70" max="150" step="5" value="100" />
-          <b id="joy-size-settings-val">100%</b>
-        </label>
-        <button type="button" class="btn dark small-btn full-span" id="btn-toggle-joymode" style="margin:6px 0;">JOYSTICK: DI ĐỘNG (MOVED)</button>
         <label class="mixer-row joy-size-row">
           <span class="btn-size-lbl">Kích cỡ nút đánh</span>
           <input type="range" id="btn-size-settings" min="80" max="135" step="5" value="100" />
@@ -711,6 +719,19 @@
         <button class="btn dark" id="btn-pause-sfx">ÂM THANH</button>
         <button class="btn dark" id="btn-pause-cam">ĐỔI GÓC CAMERA</button>
         <button class="btn dark full-span" id="btn-pause-replay">REPLAY: BẬT</button>
+        <div class="pause-slider-card full-span">
+          <label class="mixer-row joy-size-row">
+            <span class="joy-size-lbl">🕹️ Kích cỡ Joystick</span>
+            <input type="range" id="joy-size-pause" min="50" max="160" step="5" value="100" />
+            <b id="joy-size-pause-val">100%</b>
+          </label>
+          <div class="joy-preset-row">
+            <button type="button" class="joy-preset-btn" data-joy-preset="80">80%</button>
+            <button type="button" class="joy-preset-btn" data-joy-preset="100">100%</button>
+            <button type="button" class="joy-preset-btn" data-joy-preset="125">125%</button>
+            <button type="button" class="joy-preset-btn" data-joy-preset="145">145%</button>
+          </div>
+        </div>
         <button class="btn red full-span pause-exit-btn" id="btn-pause-menu">VỀ MENU CHÍNH</button>
       </div>
       <details class="pause-more">
@@ -726,11 +747,6 @@
           </div>
           <div class="pause-slider-card">
             <label class="mixer-row joy-size-row">
-              <span class="joy-size-lbl">Kích cỡ Joystick</span>
-              <input type="range" id="joy-size-pause" min="70" max="150" step="5" value="100" />
-              <b id="joy-size-pause-val">100%</b>
-            </label>
-            <label class="mixer-row joy-size-row" style="margin-top:8px;">
               <span class="btn-size-lbl">Kích cỡ nút đánh</span>
               <input type="range" id="btn-size-pause" min="80" max="135" step="5" value="100" />
               <b id="btn-size-pause-val">100%</b>
@@ -777,7 +793,7 @@
     <div class="auth-card">
       <div class="auth-head">
         <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
-        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=125" alt="Badminton Pro 3D" width="52" height="52" />
+        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=126" alt="Badminton Pro 3D" width="52" height="52" />
         <h1 class="auth-title">BADMINTON PRO 3D</h1>
         <div class="auth-subtitle">BWF WORLD TOUR</div>
         <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
@@ -897,6 +913,6 @@
 
   <div id="mp-invite-popup" class="mp-invite-popup" aria-live="polite"></div>
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=125"></script>
+  <script type="module" src="js/main.js?v=126"></script>
 </body>
 </html>
