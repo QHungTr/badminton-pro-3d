@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=94';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=94';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=94';
-import { SoundBank } from './audio.js?v=94';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=94';
-import { AthleteActor } from './athlete.js?v=94';
-import { SocialMultiManager } from './multiplayer.js?v=94';
-import { getLang, setLang, t } from './i18n.js?v=94';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=94';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=94';
+} from './constants.js?v=95';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=95';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=95';
+import { SoundBank } from './audio.js?v=95';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=95';
+import { AthleteActor } from './athlete.js?v=95';
+import { SocialMultiManager } from './multiplayer.js?v=95';
+import { getLang, setLang, t } from './i18n.js?v=95';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=95';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=95';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=94';
-import { TutorialManager } from './tutorial.js?v=94';
-import { AuthCloud } from './auth.js?v=94';
+} from './gacha.js?v=95';
+import { TutorialManager } from './tutorial.js?v=95';
+import { AuthCloud } from './auth.js?v=95';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -6993,21 +6993,35 @@ class BadmintonGame {
     }
 
     this._clearChallengeWindow();
-    this.lastImpactIn = inB;
-    this.lastImpactEval = { ...evalRes, isIn: inB };
-    this.lastPointWinner = winner;
+    // Subtle realistic human line-judge mistake on ultra-close shots (<= 0.10m from line, ~14% chance offline)
+    // Player can catch & overturn wrong calls with Hawk-Eye Challenge!
+    const trueInB = inB;
+    const trueWinner = winner;
+    let calledInB = trueInB;
+    let calledWinner = trueWinner;
+    const isCloseLine = !this.isOnlineMatch && !this.isMenuDemo && Math.abs(evalRes.signedEdgeDist) <= 0.10 && (pos.z * this.shuttleLastTeam < 0);
+    if (isCloseLine && this.challengesLeft > 0 && Math.random() < 0.14) {
+      calledInB = !trueInB;
+      calledWinner = -trueWinner;
+    }
+    this.lastImpactIn = trueInB;
+    this.lastCalledIn = calledInB;
+    this.lastImpactEval = { ...evalRes, isIn: trueInB };
+    this.lastTrueWinner = trueWinner;
+    this.lastPointWinner = calledWinner;
+    this.lastUmpireWrong = (calledWinner !== trueWinner);
     this.lastLineDistMM = evalRes.distanceToLineMM;
-    // STRICT BWF RULE: Offer Hawk-Eye Challenge ONLY when the referee calls YOUR shot OUT!
-    const myTeam = (this.isOnlineMatch && !this.onlineIsHost && this.onlineSlot >= 2) ? 1 : -1;
-    const myShotCalledOut = (this.shuttleLastTeam === myTeam) && !inB && (pos.z * this.shuttleLastTeam < 0);
-    this.canChallenge = myShotCalledOut && this.challengesLeft > 0;
+    // Always offer Hawk-Eye Challenge after any live rally landing while player still has challenges left (max 2/set)!
+    this.canChallenge = (this.challengesLeft > 0 && !this.isMenuDemo && this.mode !== 'Training' && this.mode !== 'Tutorial');
     if (this.canChallenge) {
-      if (this.sound && typeof this.sound.playRefereeWhistle === 'function') this.sound.playRefereeWhistle('OUT');
-      this._startChallengeWindow();
+      if (!calledInB && this.sound && typeof this.sound.playRefereeWhistle === 'function') this.sound.playRefereeWhistle('OUT');
+      this._startChallengeWindow(4);
     } else {
       const cBtn = document.getElementById('btn-challenge');
       if (cBtn) cBtn.style.display = 'none';
     }
+    inB = calledInB;
+    winner = calledWinner;
 
     if (this.mode !== 'Training' && this.mode !== 'Tutorial' && this.curSetStats && this.matchStats) {
       this.curSetStats.rallies++; this.matchStats.rallies++;
@@ -7129,30 +7143,34 @@ class BadmintonGame {
       this.social.sendReliableMatchEvent({ kind: 'SCORE', sc });
       this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
     }
-    // Synchronized FIFA-style Replay in BOTH Offline & Multiplayer!
-    // If Hawk-Eye Challenge is offered (player's shot called OUT), hold 6s for player decision before advancing!
-    const proceedAfterPoint = () => {
-      this._clearChallengeWindow();
-      this.canChallenge = false;
-      const cBtn = document.getElementById('btn-challenge');
-      if (cBtn) cBtn.style.display = 'none';
-      const canReplay = this.pointReplayEnabled && !this.isMenuDemo && this.mode !== 'Training' && this.mode !== 'Tutorial' &&
-                        !this.hawkEyeActive && this.replayFrames.length >= 14;
-      if (canReplay) {
-        this._replayScorerTeam = winner;
+    // Replay ON: start Replay quickly and keep Hawk-Eye Challenge (4s) active RIGHT DURING Replay!
+    // Replay OFF: wait 5s between points (4s Challenge window + breather so players recover Stamina naturally!).
+    const canReplay = this.pointReplayEnabled && !this.isMenuDemo && this.mode !== 'Training' && this.mode !== 'Tutorial' &&
+                      !this.hawkEyeActive && this.replayFrames.length >= 14;
+    if (canReplay) {
+      this._replayScorerTeam = winner;
+      this._challengeAdvanceId = setTimeout(() => {
         if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.isRallyActive && !this.setBreakActive) {
           this.startPointReplay(false);
         }
-      } else if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.setBreakActive) {
-        this.prepareServe();
-      }
-    };
-    if (this.canChallenge) {
-      this._challengeAdvanceId = setTimeout(proceedAfterPoint, 6100);
+      }, 550);
     } else {
-      const canReplay = this.pointReplayEnabled && !this.isMenuDemo && this.mode !== 'Training' && this.mode !== 'Tutorial' &&
-                        !this.hawkEyeActive && this.replayFrames.length >= 14;
-      this._challengeAdvanceId = setTimeout(proceedAfterPoint, canReplay ? 700 : 1500);
+      // Gentle between-point stamina recovery breather when waiting 5s without Replay!
+      const waitMs = this.canChallenge ? 5000 : 1500;
+      if (this.canChallenge && !this.isMenuDemo) {
+        this.athletes.forEach(a => {
+          a.stamina = Math.min(a.attrs.maxStamina, a.stamina + Math.round(a.attrs.maxStamina * 0.14));
+        });
+      }
+      this._challengeAdvanceId = setTimeout(() => {
+        this._clearChallengeWindow();
+        this.canChallenge = false;
+        const cBtn = document.getElementById('btn-challenge');
+        if (cBtn) cBtn.style.display = 'none';
+        if (!this.isMatchOver && !this.hawkEyeActive && !this.isMenuDemo && !this.setBreakActive) {
+          this.prepareServe();
+        }
+      }, waitMs);
     }
   }
 
@@ -7162,14 +7180,14 @@ class BadmintonGame {
     this.challengeSecLeft = 0;
   }
 
-  _startChallengeWindow() {
-    this._clearChallengeWindow();
+  _startChallengeWindow(seconds = 4) {
+    if (this._challengeTickId) { clearInterval(this._challengeTickId); this._challengeTickId = null; }
     const btn = document.getElementById('btn-challenge');
     if (!btn) return;
-    this.challengeSecLeft = 6;
+    this.challengeSecLeft = seconds;
     const renderBtn = () => {
       btn.textContent = `🦅 CHALLENGE • ${this.challengeSecLeft}s`;
-      btn.classList.toggle('urgent', this.challengeSecLeft <= 2);
+      btn.classList.toggle('urgent', this.challengeSecLeft <= 1);
       btn.style.display = 'inline-flex';
     };
     renderBtn();
@@ -7178,6 +7196,7 @@ class BadmintonGame {
       if (this.challengeSecLeft <= 0) {
         clearInterval(this._challengeTickId);
         this._challengeTickId = null;
+        this.canChallenge = false;
         btn.style.display = 'none';
         btn.classList.remove('urgent');
         return;
@@ -7471,8 +7490,26 @@ class BadmintonGame {
     }, this.athletes, () => {
       if (this.shadowBlob) this.shadowBlob.visible = true;
       if (this.shuttleObj) this.shuttleObj.visible = true;
-      const playerWasAwarded = this.lastPointWinner < 0;
-      if (!playerWasAwarded) this.challengesLeft = Math.max(0, this.challengesLeft - 1);
+      const en = this.lang === 'en';
+      if (this.lastUmpireWrong) {
+        // Umpire made a wrong line call -> overturn point & keep player's challenge!
+        if (this.lastTrueWinner < 0) {
+          this.oppScore = Math.max(0, this.oppScore - 1);
+          this.playerScore++;
+        } else {
+          this.playerScore = Math.max(0, this.playerScore - 1);
+          this.oppScore++;
+        }
+        this.servingTeam = this.lastTrueWinner;
+        this.lastPointWinner = this.lastTrueWinner;
+        this.lastUmpireWrong = false;
+        this.sound.play('win');
+        this.showToast(en ? '🦅 CALL OVERTURNED! Challenge retained.' : '🦅 LẬT NGƯỢC QUYẾT ĐỊNH! Giữ nguyên lượt Challenge.');
+      } else {
+        // Umpire was right -> deduct 1 challenge (max 2 per set)!
+        this.challengesLeft = Math.max(0, this.challengesLeft - 1);
+        this.showToast(en ? `🦅 Call stands • ${this.challengesLeft} challenge(s) left` : `🦅 Quyết định giữ nguyên • Còn ${this.challengesLeft} lượt Challenge`);
+      }
       this.refreshScoreboard();
       this.hawkEyeActive = false;
       this.aimReticle.visible = true;
