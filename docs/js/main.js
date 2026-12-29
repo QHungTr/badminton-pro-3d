@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=96';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=96';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=96';
-import { SoundBank } from './audio.js?v=96';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=96';
-import { AthleteActor } from './athlete.js?v=96';
-import { SocialMultiManager } from './multiplayer.js?v=96';
-import { getLang, setLang, t } from './i18n.js?v=96';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=96';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=96';
+} from './constants.js?v=97';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=97';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=97';
+import { SoundBank } from './audio.js?v=97';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=97';
+import { AthleteActor } from './athlete.js?v=97';
+import { SocialMultiManager } from './multiplayer.js?v=97';
+import { getLang, setLang, t } from './i18n.js?v=97';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=97';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=97';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=96';
-import { TutorialManager } from './tutorial.js?v=96';
-import { AuthCloud } from './auth.js?v=96';
+} from './gacha.js?v=97';
+import { TutorialManager } from './tutorial.js?v=97';
+import { AuthCloud } from './auth.js?v=97';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -7956,11 +7956,11 @@ class BadmintonGame {
           this.landingOuter.scale.setScalar(pulse);
         }
       }
-      // Landing circle is ALWAYS visible so players can read depth cleanly!
-      // ASSIST controls the closing timing helper ring + max-power Sweet-Spot snap & anti-whiff reach!
+      // Defense/landing circle shows ONLY when ASSIST is ON/MAX (hidden when ASSIST: OFF!).
+      // The shot-direction aim reticle (this.aimReticle) stays ALWAYS visible regardless of ASSIST!
       const assistActive = this.footworkAssist > 0.05;
       const assistMax = this.footworkAssist > 0.80;
-      this.landingGroup.visible = showLanding;
+      this.landingGroup.visible = showLanding && assistActive;
       if (this.landingTimerRing) this.landingTimerRing.visible = showLanding && assistActive;
       if (showLanding && assistActive && predSim && localAct && !this.waitingPlayerServe) {
         const readyNow = localAct.checkPreciseHitbox(this.shuttlePos, 'Clear', assistMax ? 1.26 : 1.12).canHit;
