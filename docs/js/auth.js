@@ -452,13 +452,15 @@ export class AuthCloudManager {
       const saveData = this.collectLocalSave();
       const baseUsername = this.profile?.username || normalizeUserKey(this.user.email?.split('@')[0] || 'player') || `p_${this.user.id.slice(0, 6)}`;
       const uniqueFallback = `${baseUsername.slice(0, 11)}_${this.user.id.slice(0, 4)}`;
+      const safeCoins = Math.min(9000000000000000, Math.max(0, Math.round(Number(saveData.coins) || 0)));
+      const safeRankPts = Math.min(9000000000000000, Math.max(0, Math.round(Number(saveData.rankPts) || 0)));
       const payload = {
         user_id: this.user.id,
         display_name: this.profile?.displayName || baseUsername,
         provider: this.profile?.provider || this.user.app_metadata?.provider || 'password',
         friend_code: saveData.friendCode || null,
-        coins: saveData.coins,
-        rank_pts: saveData.rankPts,
+        coins: safeCoins,
+        rank_pts: safeRankPts,
         save_data: saveData
       };
       let { error } = await this.sb.from('player_saves').upsert({ ...payload, username: baseUsername }, { onConflict: 'user_id' });
