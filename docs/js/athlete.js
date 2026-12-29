@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=86';
-import { stepShuttle } from './physics.js?v=86';
-import { createSoftBlobShadow } from './vfx.js?v=86';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=87';
+import { stepShuttle } from './physics.js?v=87';
+import { createSoftBlobShadow } from './vfx.js?v=87';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -1010,9 +1010,85 @@ export class AthleteActor {
     this.swingAssistActive = true;
   }
 
-  // Gentle 2-bone damped arm aim (RightArm + RightForeArm, strictly angle-clamped so shoulders NEVER distort!)
+  // Biomechanical overhead/jump arm correction:
+  // Fixes twisted forearm keyframes in JumpPrepCoil/JumpSmash/JumpClear/JumpDrop/JumpDrive/ForehandOverhead
+  // (cocked trophy pose snapped +92° behind neck; follow-through corkscrewed -66° axially!).
+  correctOverheadArmPose() {
+    const rA = this.rightArmBone, rF = this.rightForeArmBone, rH = this.rightHandBone;
+    if (!rA || !rF || !rH || !rA.parent) return;
+
+    const OH_FULL = new Set(['JumpPrepCoil', 'JumpSmash', 'JumpClear', 'JumpDrop', 'JumpDrive', 'ForehandOverhead']);
+    let act = null, nm = null;
+    if (this.activeOneShotBase && OH_FULL.has(this.activeOneShotBase.getClip().name) && this.activeOneShotBase.getEffectiveWeight() > 0.25) {
+      act = this.activeOneShotBase;
+      nm = act.getClip().name;
+    } else if (!this.isFullBodyAnim && this.currentUpperAction && this.currentUpperActionName === 'ForehandOverhead' && this.currentUpperAction.getEffectiveWeight() > 0.25) {
+      act = this.currentUpperAction;
+      nm = 'ForehandOverhead';
+    }
+    if (!act || !nm) return;
+
+    const dur = act.getClip().duration || 1;
+    const f = THREE.MathUtils.clamp(act.time / dur, 0, 1);
+
+    // Smooth trophy/cocked pose blend weight (zero pop entering or exiting!)
+    let tw = 0;
+    if (nm === 'JumpPrepCoil') {
+      tw = THREE.MathUtils.smoothstep(f, 0.04, 0.18) * 0.94;
+    } else {
+      const rampIn = THREE.MathUtils.smoothstep(f, 0.06, 0.22);
+      const rampOut = 1.0 - THREE.MathUtils.smoothstep(f, 0.36, 0.48);
+      tw = rampIn * rampOut * 0.92;
+    }
+
+    const aimDir = (bone, child, lx, ly, lz, w) => {
+      if (w <= 0.01) return;
+      this.root.updateMatrixWorld(true);
+      this._vDes.set(lx, ly, lz).normalize();
+      this.root.getWorldQuaternion(this._qArm);
+      this._vDes.applyQuaternion(this._qArm);
+      bone.getWorldPosition(this._vArm);
+      child.getWorldPosition(this._vHand);
+      this._vCur.subVectors(this._vHand, this._vArm);
+      if (this._vCur.lengthSq() < 1e-4) return;
+      this._vCur.normalize();
+      this._qDelta.setFromUnitVectors(this._vCur, this._vDes);
+      this._qSlerp.slerpQuaternions(this._qId, this._qDelta, w);
+      bone.parent.getWorldQuaternion(this._qParent);
+      bone.getWorldQuaternion(this._qArm);
+      this._qSlerp.multiply(this._qArm);
+      bone.quaternion.copy(this._qParent.invert().multiply(this._qSlerp));
+    };
+
+    if (tw > 0.01) {
+      // Textbook BWF bow-and-arrow trophy pose:
+      // Right upper arm abducted cleanly out-right & slightly back (no shoulder jam)
+      // Right forearm angled UP & slightly back above shoulder (no backwards chicken-wing snap)
+      aimDir(rA, rF, -0.88, 0.42, -0.22, tw);
+      aimDir(rF, rH, -0.18, 0.90, -0.38, tw);
+    }
+
+    // Smoothly eliminate impossible axial forearm twist & hyperextension across the whole overhead clip
+    const cw = (nm === 'JumpPrepCoil') ? 1.0 : (THREE.MathUtils.smoothstep(f, 0.06, 0.14) * (1.0 - THREE.MathUtils.smoothstep(f, 0.86, 0.97)));
+    if (cw > 0.01) {
+      const maxForeY = THREE.MathUtils.degToRad(22);
+      const clampedY = THREE.MathUtils.clamp(rF.rotation.y, -maxForeY, maxForeY);
+      rF.rotation.y = THREE.MathUtils.lerp(rF.rotation.y, clampedY, cw);
+      if (nm !== 'JumpPrepCoil' && f >= 0.45) {
+        const minZ = THREE.MathUtils.degToRad(-68);
+        const maxZ = THREE.MathUtils.degToRad(-8);
+        const clampedZ = THREE.MathUtils.clamp(rF.rotation.z, minZ, maxZ);
+        rF.rotation.z = THREE.MathUtils.lerp(rF.rotation.z, clampedZ, cw);
+      }
+      rH.rotation.x = THREE.MathUtils.lerp(rH.rotation.x, THREE.MathUtils.clamp(rH.rotation.x, -0.26, 0.26), cw);
+      rH.rotation.y = THREE.MathUtils.lerp(rH.rotation.y, THREE.MathUtils.clamp(rH.rotation.y, -0.28, 0.28), cw);
+      rH.rotation.z = THREE.MathUtils.lerp(rH.rotation.z, THREE.MathUtils.clamp(rH.rotation.z, -0.20, 0.20), cw);
+    }
+  }
+
+  // Gentle single-bone damped shoulder aim (skip during full-body overhead/jump/dive clips so elbows NEVER twist!)
   applyRightArmIK() {
-    if (this.ikTimer <= 0 || !this.rightArmBone || !this.rightHandBone) return;
+    if (this.ikTimer <= 0 || this.isFullBodyAnim || this.isJumping || !this.rightArmBone || !this.rightHandBone) return;
     const env = Math.sin(Math.min(1, this.ikTimer / 0.18) * Math.PI);
     if (env <= 0.02) return;
     const applyJoint = (bone, weight, maxRad) => {
@@ -1034,8 +1110,8 @@ export class AthleteActor {
       this._qSlerp.multiply(this._qArm);
       bone.quaternion.copy(this._qParent.invert().multiply(this._qSlerp));
     };
-    applyJoint(this.rightArmBone, 0.24, THREE.MathUtils.degToRad(18));
-    if (this.rightForeArmBone) applyJoint(this.rightForeArmBone, 0.30, THREE.MathUtils.degToRad(22));
+    // Shoulder-only subtle aim — NEVER twist the forearm hinge joint unconstrained!
+    applyJoint(this.rightArmBone, 0.14, THREE.MathUtils.degToRad(10));
   }
 
   triggerShaftFlex(shotType = 'Smash') {
@@ -1063,9 +1139,11 @@ export class AthleteActor {
     this.wristSnapTimer = Math.max(0, this.wristSnapTimer - dt);
     const t = this.wristSnapTimer / 0.15;
     const snapEnvelope = Math.sin(t * Math.PI);
-    const rad = THREE.MathUtils.degToRad(this.wristSnapDeg * snapEnvelope);
+    const cappedDeg = Math.min(22, this.wristSnapDeg);
+    const rad = THREE.MathUtils.degToRad(cappedDeg * snapEnvelope);
     const sign = this.wristSnapBackhand ? -1 : 1;
-    this._eWrist.set(rad * sign, rad * 0.35 * sign, rad * 0.25 * sign);
+    // Clean single-axis flexion/extension snap (avoids unnatural 3-axis wrist corkscrew)
+    this._eWrist.set(rad * sign, 0, 0);
     this._qWrist.setFromEuler(this._eWrist);
     this.rightHandBone.quaternion.multiply(this._qWrist);
   }
@@ -1486,6 +1564,7 @@ export class AthleteActor {
       this.spine1Bone.rotation.y += this.spineTwistY;
     }
     this.closeRightHandFingers();
+    this.correctOverheadArmPose();
     this.applyRightArmIK();
     this.applyWristSnap(dt);
     this.updateFacialExpressions(dt, speedRatio);
