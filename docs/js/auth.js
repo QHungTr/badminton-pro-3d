@@ -5,6 +5,8 @@
 // ============================================================================
 
 export const SUPABASE_URL = 'https://beohdqooppgstvijzhmk.supabase.co';
+export const SUPABASE_PROJECT_REF = 'beohdqooppgstvijzhmk';
+export const GOOGLE_CALLBACK_URL = `${SUPABASE_URL}/auth/v1/callback`;
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tOfcCXFoTOHnGTuOlMHUtg_Eppk2dm2';
 const SYNTH_DOMAIN = 'accounts.badmintonpro3d.app';
 const EDGE_AUTH_URL = `${SUPABASE_URL}/functions/v1/auth-account`;
@@ -105,12 +107,20 @@ export class AuthCloudManager {
         this.user = this.session?.user || null;
         if (this.user) {
           this.isGuest = false;
+          // Clean OAuth hash/query tokens from URL bar after redirect return
+          if (window.location.hash.includes('access_token=') || window.location.search.includes('code=')) {
+            try { window.history.replaceState({}, document.title, window.location.origin + window.location.pathname); } catch {}
+          }
           const meta = this.user.user_metadata || {};
+          const display = meta.display_name || meta.full_name || meta.name || meta.username || (this.user.email ? this.user.email.split('@')[0] : 'Player');
           this.profile = {
-            username: meta.username || normalizeUserKey(meta.full_name || this.user.email?.split('@')[0] || 'player'),
-            displayName: meta.display_name || meta.full_name || meta.name || meta.username || 'Player',
+            username: meta.username || normalizeUserKey(display || 'player'),
+            displayName: display,
             provider: this.user.app_metadata?.provider || 'password'
           };
+          if (this.profile.provider === 'google' && display && !localStorage.getItem('bp_player_name')) {
+            try { localStorage.setItem('bp_player_name', String(display).slice(0, 14)); } catch {}
+          }
           // Ensure row exists & pull latest cloud save on startup (important right after Google OAuth return!)
           await this.syncOnLogin(false);
         } else if (sessionStorage.getItem(GUEST_KEY) === '1') {
@@ -261,13 +271,85 @@ export class AuthCloudManager {
     return { ok: true, signedIn: true, recoveryCode: res.recoveryCode };
   }
 
+  async checkGoogleEnabled() {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4500);
+      const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (!r.ok) return false;
+      const j = await r.json();
+      return !!(j && j.external && j.external.google);
+    } catch {
+      return false;
+    }
+  }
+
+  async sendEmailOtp(rawEmail) {
+    await this.init();
+    if (!this.sb) return { ok: false, error: 'OFFLINE' };
+    const email = String(rawEmail || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, error: 'INVALID_EMAIL' };
+    }
+    const emailRedirectTo = window.location.origin + window.location.pathname;
+    const { error } = await this.sb.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo, shouldCreateUser: true }
+    });
+    if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      if (msg.includes('rate') || msg.includes('limit') || msg.includes('seconds')) {
+        return { ok: false, error: 'OTP_RATE_LIMIT' };
+      }
+      return { ok: false, error: error.message || 'OTP_SEND_FAILED' };
+    }
+    return { ok: true, email };
+  }
+
+  async verifyEmailOtp(rawEmail, rawToken) {
+    await this.init();
+    if (!this.sb) return { ok: false, error: 'OFFLINE' };
+    const email = String(rawEmail || '').trim().toLowerCase();
+    const token = String(rawToken || '').replace(/\s+/g, '');
+    if (!email || token.length < 6) return { ok: false, error: 'INVALID_OTP' };
+    const { data, error } = await this.sb.auth.verifyOtp({ email, token, type: 'email' });
+    if (error || !data?.session) {
+      return { ok: false, error: 'INVALID_OTP' };
+    }
+    this.session = data.session;
+    this.user = data.user;
+    this.isGuest = false;
+    try { sessionStorage.removeItem(GUEST_KEY); } catch {}
+    const display = email.split('@')[0].slice(0, 14);
+    this.profile = {
+      username: normalizeUserKey(display) || `g_${this.user.id.slice(0, 6)}`,
+      displayName: display,
+      provider: 'email'
+    };
+    const syncRes = await this.syncOnLogin(true);
+    this._emit();
+    return { ok: true, user: this.user, profile: this.profile, restored: syncRes.restored };
+  }
+
   async signInWithGoogle() {
     await this.init();
     if (!this.sb) return { ok: false, error: 'OFFLINE' };
+    // Pre-check provider status so user NEVER lands on raw Supabase HTTP 400 JSON page!
+    const enabled = await this.checkGoogleEnabled();
+    if (!enabled) {
+      return { ok: false, error: 'GOOGLE_NOT_ENABLED' };
+    }
     const redirectTo = window.location.origin + window.location.pathname;
     const { data, error } = await this.sb.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo }
+      options: {
+        redirectTo,
+        queryParams: { access_type: 'offline', prompt: 'select_account' }
+      }
     });
     if (error) {
       const msg = String(error.message || '').toLowerCase();

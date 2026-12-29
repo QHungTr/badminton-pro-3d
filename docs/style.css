@@ -2394,6 +2394,21 @@ body.is-pc .bh-indicator {
   gap: 8px;
   margin-bottom: 10px;
 }
+.auth-tabs.auth-tabs-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+#google-setup-screen, #auth-recovery-screen { z-index: 68; }
+.auth-setup-card { width: min(440px, 95vw); }
+.gs-steps { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; text-align: left; }
+.gs-step { font-size: 11px; color: #dbeafe; line-height: 1.35; }
+.gs-copy-box {
+  width: 100%; padding: 6px 9px; border-radius: 8px; text-align: left; cursor: pointer;
+  background: #07122e; border: 1px dashed rgba(255, 214, 90, 0.72);
+  color: #ffe999; font-size: 10.5px; font-weight: 700; word-break: break-all;
+}
+.gs-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.gs-actions a { text-decoration: none; }
 .auth-tab {
   padding: 8px 10px;
   border-radius: 9px;
