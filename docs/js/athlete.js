@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=110';
-import { getShoePalette } from './shoes.js?v=110';
-import { getRacketVisualPalette } from './rackets.js?v=110';
-import { stepShuttle } from './physics.js?v=110';
-import { createSoftBlobShadow } from './vfx.js?v=110';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=111';
+import { getShoePalette } from './shoes.js?v=111';
+import { getRacketVisualPalette } from './rackets.js?v=111';
+import { stepShuttle } from './physics.js?v=111';
+import { createSoftBlobShadow } from './vfx.js?v=111';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK

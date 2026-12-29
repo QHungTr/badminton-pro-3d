@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=110';
+export const ASSET_VERSION = 'v=111';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -189,7 +189,8 @@ export const CUSTOM_SKINS = [
 export const CUSTOM_BANDS = ['#d92626', '#0ea5e9', '#ffd65a', '#10b981', '#ffffff', '#111827', '#a855f7', '#f97316'];
 
 export const ATHLETE_KEYS = ['Athlete_Male_Red', 'Athlete_Male_Blue', 'Athlete_Female_Gold', 'Athlete_Female_Teal'];
-export const ATHLETE_NAMES = ['Nam Á (Đỏ)', 'Nam Pro (Xanh)', 'Nữ Tóc Búi', 'Nữ Tóc Ngọc'];
+export const ATHLETE_NAMES = ['Nam Á', 'Nam Âu', 'Nữ Á', 'Nữ Âu'];
+export const ATHLETE_NAMES_EN = ['Asian Male', 'European Male', 'Asian Female', 'European Female'];
 
 export const SWING_TIMING = {
   Drive:        { clipImpactRatio: 0.55, desiredImpactTime: 0.11, followThrough: 1.25 },

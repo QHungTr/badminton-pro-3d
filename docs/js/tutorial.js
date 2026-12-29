@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // ============================================================================
-// INTERACTIVE 6-STEP PLAYABLE TUTORIAL ON THE LIVE 3D COURT (MOBILE + PC)
+// INTERACTIVE 7-STEP PLAYABLE TUTORIAL ON THE LIVE 3D COURT (MOBILE + PC)
 // ============================================================================
 export const TUTORIAL_STEPS = [
   {
@@ -468,7 +468,7 @@ export class TutorialManager {
       return;
     }
 
-    // Steps 3–6: auto-feed shuttle whenever idle
+    // Steps 3–7: auto-feed shuttle whenever idle
     if (!g.shuttleInFlight && g.pendingImpacts.length === 0) {
       this.feedTimer -= dt;
       if (this.feedTimer <= 0) {
@@ -492,7 +492,8 @@ export class TutorialManager {
       localStorage.setItem('bp_tut_rewarded', '1');
       const curCoins = +(localStorage.getItem('bp_coins') ?? 500);
       localStorage.setItem('bp_coins', curCoins + 1000);
-      if (g.refreshMenuStats) g.refreshMenuStats();
+      const mc = document.getElementById('menu-coins');
+      if (mc) mc.textContent = `${g.lang === 'en' ? 'COINS' : 'XU'}: ${curCoins + 1000}`;
       if (g.authCloud && g.authCloud.scheduleSync) g.authCloud.scheduleSync();
     }
     const skipBtn = document.getElementById('btn-tut-skip');

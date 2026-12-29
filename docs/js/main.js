@@ -5,29 +5,29 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {
   ASSET_VERSION, COURT, GRAVITY, BASE_VT, SHUTTLE_RADIUS,
   TOURNAMENTS, ARENA_THEMES, CUSTOM_FLAGS, REGION_PRESETS, CUSTOM_JERSEYS, CUSTOM_SKINS, CUSTOM_BANDS,
-  ATHLETE_KEYS, ATHLETE_NAMES, AI_PROFILES,
+  ATHLETE_KEYS, ATHLETE_NAMES, ATHLETE_NAMES_EN, AI_PROFILES,
   NET_PHYSICS_DT, NET_MAX_SUBSTEPS, NET_HISTORY_MS, NET_MAX_REWIND_MS,
   NET_MAX_SHOT_AGE_MS, NET_INPUT_TIMEOUT_MS, NET_INTERP_DELAY_P2P_MS,
   NET_INTERP_DELAY_HIGH_P2P_MS, NET_INTERP_DELAY_CLOUD_MS, NET_REMOTE_MAX_EXTRAP_MS,
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=110';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=110';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=110';
-import { SoundBank } from './audio.js?v=110';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=110';
-import { AthleteActor } from './athlete.js?v=110';
-import { SocialMultiManager } from './multiplayer.js?v=110';
-import { getLang, setLang, t } from './i18n.js?v=110';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=110';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=110';
+} from './constants.js?v=111';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=111';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=111';
+import { SoundBank } from './audio.js?v=111';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=111';
+import { AthleteActor } from './athlete.js?v=111';
+import { SocialMultiManager } from './multiplayer.js?v=111';
+import { getLang, setLang, t } from './i18n.js?v=111';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=111';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=111';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=110';
-import { TutorialManager } from './tutorial.js?v=110';
-import { AuthCloud } from './auth.js?v=110';
+} from './gacha.js?v=111';
+import { TutorialManager } from './tutorial.js?v=111';
+import { AuthCloud } from './auth.js?v=111';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -162,6 +162,7 @@ class BadmintonGame {
     this.canvas = document.getElementById('game-canvas');
     this.lang = getLang();
     this.sound = new SoundBank();
+    this.authCloud = AuthCloud;
     this.social = new SocialMultiManager(this);
     this.shotActionTimer = 0;
     this.shotActionText = '';
@@ -4255,9 +4256,9 @@ class BadmintonGame {
               return `<button class="chip-btn region-chip ${c.flag === fl ? 'active' : ''}" data-flag="${fl}" title="${lbl}">${fl} <span>${lbl}</span></button>`;
             }).join('')}
           </div>
-          <div class="ca-lbl" style="margin-top:4px;">${en ? 'BASE MODEL / GENDER' : 'DÁNG NGƯỜI GỐC (NAM / NỮ)'}</div>
+          <div class="ca-lbl" style="margin-top:4px;">${en ? 'BASE MODEL / REGION' : 'DÁNG NGƯỜI & KHU VỰC GỐC'}</div>
           <div class="chip-row" id="ca-bases">
-            ${ATHLETE_NAMES.map((nm, i) => `<button class="chip-btn ${(c.baseIdx ?? 0) === i ? 'active' : ''}" data-base="${i}">${nm}</button>`).join('')}
+            ${(en ? ATHLETE_NAMES_EN : ATHLETE_NAMES).map((nm, i) => `<button class="chip-btn ${(c.baseIdx ?? 0) === i ? 'active' : ''}" data-base="${i}">${nm}</button>`).join('')}
           </div>
           <div class="ca-lbl" style="margin-top:6px;">${t('domHandLbl', this.lang)}</div>
           <div class="chip-row" id="ca-hands">
@@ -4763,7 +4764,7 @@ class BadmintonGame {
       const rkt = RACKET_TIERS[Save.racketTier] || RACKET_TIERS[0];
       const sh = SHOE_TIERS[Save.shoeTier] || SHOE_TIERS[0];
       specsEl.innerHTML = `
-        <span>${ATHLETE_NAMES[baseIdx]}</span> •
+        <span>${(en ? ATHLETE_NAMES_EN : ATHLETE_NAMES)[baseIdx]}</span> •
         <span><b>${c.heightCm || 178}cm</b></span> •
         <span>${en ? 'Racket' : 'Vợt'}: <b>${rkt.name.split(' ').slice(-2).join(' ')}</b></span> •
         <span>${en ? 'Shoe' : 'Giày'}: <b>${sh.name.split(' ').slice(-2).join(' ')}</b></span>
