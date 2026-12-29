@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=100';
-import { stepShuttle } from './physics.js?v=100';
-import { createSoftBlobShadow } from './vfx.js?v=100';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=101';
+import { getShoePalette } from './shoes.js?v=101';
+import { stepShuttle } from './physics.js?v=101';
+import { createSoftBlobShadow } from './vfx.js?v=101';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -231,6 +232,32 @@ export class AthleteActor {
       this.kneeBraceMesh = kb;
     }
 
+    // Build exact floor-aligned local mounts on LeftFoot / RightFoot in bind pose so real 3D shoes fit ALL 4 models cleanly!
+    this._shoeMounts = [];
+    this._shoeGroups = [];
+    this._shoeSparkleMotes = [];
+    this._shoeAuraMotes = [];
+    this._shoeAuraRings = [];
+    this._shoeAuraDiscs = [];
+    this._shoeEffectTime = 0;
+    this._shoeSpec = null;
+    this._shoeTier = 'BASIC';
+    this.root.updateMatrixWorld(true);
+    const _wPos = new THREE.Vector3();
+    const _wQuat = new THREE.Quaternion();
+    [this.leftFootBone, this.rightFootBone].forEach((fb, si) => {
+      if (!fb) return;
+      fb.getWorldPosition(_wPos);
+      fb.getWorldQuaternion(_wQuat);
+      const mount = new THREE.Group();
+      mount.name = si === 0 ? 'LeftShoeMount' : 'RightShoeMount';
+      const localFloor = fb.worldToLocal(new THREE.Vector3(_wPos.x, 0.0, _wPos.z));
+      mount.position.copy(localFloor);
+      mount.quaternion.copy(_wQuat).invert();
+      fb.add(mount);
+      this._shoeMounts.push({ bone: fb, mount, side: si === 0 ? 1 : -1 });
+    });
+
     this.blinkCooldown = 1.5 + Math.random() * 2.5;
     this.blinkPhase = 0;
     this.wristSnapTimer = 0;
@@ -446,6 +473,485 @@ export class AthleteActor {
     this._physZ = 0;
   }
 
+  static _ensureStarGlintTex() {
+    if (AthleteActor._starGlintTex) return AthleteActor._starGlintTex;
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const cx = 64, cy = 64;
+    const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24);
+    rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+    rg.addColorStop(0.28, 'rgba(255,255,255,0.75)');
+    rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
+    const drawSpike = (ang, len, thick, alpha) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      const lg = ctx.createLinearGradient(-len, 0, len, 0);
+      lg.addColorStop(0.0, 'rgba(255,255,255,0)');
+      lg.addColorStop(0.45, `rgba(255,255,255,${alpha})`);
+      lg.addColorStop(0.5, 'rgba(255,255,255,1)');
+      lg.addColorStop(0.55, `rgba(255,255,255,${alpha})`);
+      lg.addColorStop(1.0, 'rgba(255,255,255,0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(-len, 0);
+      ctx.lineTo(0, -thick);
+      ctx.lineTo(len, 0);
+      ctx.lineTo(0, thick);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    drawSpike(0, 62, 3.0, 0.94);
+    drawSpike(Math.PI / 2, 62, 3.0, 0.94);
+    drawSpike(Math.PI / 4, 34, 1.9, 0.72);
+    drawSpike(-Math.PI / 4, 34, 1.9, 0.72);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    AthleteActor._starGlintTex = tex;
+    return tex;
+  }
+
+  static _ensureRedAuraTex() {
+    if (AthleteActor._redAuraTex) return AthleteActor._redAuraTex;
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const rg = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    rg.addColorStop(0.00, 'rgba(255,230,210,1.0)');
+    rg.addColorStop(0.18, 'rgba(255,70,70,0.92)');
+    rg.addColorStop(0.45, 'rgba(235,18,45,0.58)');
+    rg.addColorStop(0.75, 'rgba(180,8,28,0.22)');
+    rg.addColorStop(1.00, 'rgba(120,0,18,0.0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    AthleteActor._redAuraTex = tex;
+    return tex;
+  }
+
+  static _ensureRedAuraRingTex() {
+    if (AthleteActor._redAuraRingTex) return AthleteActor._redAuraRingTex;
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const rg = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    rg.addColorStop(0.00, 'rgba(255,45,60,0.0)');
+    rg.addColorStop(0.32, 'rgba(255,35,55,0.34)');
+    rg.addColorStop(0.54, 'rgba(255,75,75,0.88)');
+    rg.addColorStop(0.70, 'rgba(255,15,40,0.45)');
+    rg.addColorStop(1.00, 'rgba(180,0,20,0.0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    AthleteActor._redAuraRingTex = tex;
+    return tex;
+  }
+
+  static _getShoeGeometries() {
+    if (AthleteActor._shoeGeos) return AthleteActor._shoeGeos;
+    // Helper: draw side silhouette in (Z_forward, Y_up) cm, extrude centered across X via rotateY(-PI/2)
+    const buildProfile = (pts, width, bevelThick, bevelSize, curveSegs = 6) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.length === 4) sh.quadraticCurveTo(p[0], p[1], p[2], p[3]);
+        else sh.lineTo(p[0], p[1]);
+      }
+      sh.closePath();
+      const innerDepth = Math.max(0.4, width - bevelThick * 2);
+      const geo = new THREE.ExtrudeGeometry(sh, {
+        depth: innerDepth,
+        bevelEnabled: bevelThick > 0,
+        bevelThickness: bevelThick,
+        bevelSize: bevelSize,
+        bevelSegments: 2,
+        curveSegments: curveSegs
+      });
+      geo.translate(0, 0, -innerDepth * 0.5);
+      geo.rotateY(-Math.PI / 2);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    // Organic rounded BWF sneaker taper along Z (eliminates boxy brick front/back!)
+    const taperShoeEnds = (geo, zMin = -11.5, zMax = 29.8, toeFactor = 0.30, heelFactor = 0.22) => {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        // Smoothly round forefoot toe box (keeps midfoot wide enough to hide 100% of white GLB sneaker!)
+        if (z > 16.5) {
+          const t = Math.min(1, (z - 16.5) / Math.max(1, zMax - 16.5));
+          const sx = 1.0 - toeFactor * t * t;
+          // Also slightly dome the top vamp edge toward the toe center
+          x *= sx;
+          pos.setX(i, x);
+          if (y > 5.0) pos.setY(i, y - 0.9 * t * t * Math.min(1, Math.abs(x) / 6.0));
+        } else if (z < -4.5) {
+          const t = Math.min(1, (-4.5 - z) / Math.max(1, -4.5 - zMin));
+          x *= (1.0 - heelFactor * t * t);
+          pos.setX(i, x);
+        }
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    // Exact fit to athlete.glb white sneaker bounds (measured in ShoeMount space: X[-5.2..+8.5] Left, Y[0..15.8], Z[-10.2..+28.3], yaw ±4.2°!)
+    // 1. Gum / rubber court outsole (wide stable BWF court base, seals 100% of underlying GLB sneaker!)
+    const sole = taperShoeEnds(buildProfile([
+      [-11.0, -0.5],
+      [19.0, -0.5],
+      [25.0, -0.1, 29.8, 1.9],
+      [29.3, 3.4],
+      [16.5, 2.9],
+      [-11.3, 3.1],
+      [-12.0, 1.2, -11.0, -0.5]
+    ], 17.6, 0.72, 0.40, 6), -12.0, 29.8, 0.24, 0.18);
+
+    // 2. Sculpted cushioning midsole foam wrapping between outsole & upper (covers midfoot completely!)
+    const midsole = taperShoeEnds(buildProfile([
+      [-11.4, 2.0],
+      [18.2, 2.0],
+      [29.2, 2.5],
+      [29.4, 5.2],
+      [15.0, 5.4],
+      [-10.8, 6.2],
+      [-12.0, 4.0, -11.4, 2.0]
+    ], 17.2, 0.65, 0.34, 6), -12.0, 29.4, 0.26, 0.18);
+
+    // 3. Sleek athletic BWF shoe upper (rounded aerodynamic toe box + curved instep + heel counter)
+    const upper = taperShoeEnds(buildProfile([
+      [-11.0, 4.0],
+      [28.6, 3.4],
+      [29.9, 6.2, 27.7, 8.3],
+      [22.4, 10.3, 15.2, 11.8],
+      [9.4, 13.9, 6.4, 15.4],
+      [2.6, 15.9, -1.8, 13.3],
+      [-6.0, 13.3, -8.4, 15.0],
+      [-11.2, 12.6, -11.7, 7.5],
+      [-11.5, 5.0, -11.0, 4.0]
+    ], 16.4, 1.05, 0.38, 8), -11.7, 29.9, 0.30, 0.20);
+
+    // 4. Padded ankle collar & athletic tongue cuff hugging lower ankle cleanly
+    const collar = taperShoeEnds(buildProfile([
+      [-9.0, 12.0],
+      [6.8, 12.3],
+      [7.4, 14.7, 5.4, 16.2],
+      [2.2, 16.6, -1.4, 14.0],
+      [-6.2, 14.2, -8.4, 15.8],
+      [-10.5, 14.6, -9.8, 12.0]
+    ], 13.9, 0.90, 0.28, 6), -10.5, 7.5, 0.14, 0.20);
+
+    // 5. Dynamic swept side brand wing / speed chevron (visible on BOTH outer & inner sides!)
+    const wing = taperShoeEnds(buildProfile([
+      [-8.8, 7.0],
+      [2.4, 10.5],
+      [13.6, 6.2],
+      [18.0, 6.9],
+      [2.2, 12.4],
+      [-9.4, 8.9]
+    ], 17.55, 0.30, 0.12, 4), -11.7, 29.9, 0.26, 0.20);
+
+    // 6. Forefoot lateral stability claw & toe bumper wrap (offset +0.35cm forward/out to eliminate z-fighting!)
+    const bumper = taperShoeEnds(buildProfile([
+      [16.2, 3.3],
+      [28.6, 3.2],
+      [30.3, 5.5, 28.8, 7.6],
+      [23.0, 8.1, 17.0, 5.7]
+    ], 17.15, 0.34, 0.16, 6), -11.5, 30.3, 0.27, 0.20);
+
+    // 7. Rear heel stabilizer clip wrapping behind the heel counter (offset -0.35cm back to eliminate z-fighting!)
+    const heelClip = taperShoeEnds(buildProfile([
+      [-12.1, 4.0],
+      [-6.2, 3.9],
+      [-5.2, 8.4],
+      [-8.8, 11.4],
+      [-12.3, 9.7],
+      [-12.3, 5.6]
+    ], 17.25, 0.38, 0.16, 5), -12.3, 29.8, 0.24, 0.20);
+
+    // 8. Crisp instep lace bars (4 angled strips sloping smoothly down the tongue)
+    const laceBar = new THREE.BoxGeometry(8.6, 1.05, 1.55);
+
+    // 9. Soft radial ground aura disc directly beneath each MYTHIC shoe (replaces harsh torus pipe!)
+    const auraRing = new THREE.PlaneGeometry(34, 48);
+    auraRing.rotateX(-Math.PI / 2);
+
+    const auraDisc = new THREE.PlaneGeometry(46, 62);
+    auraDisc.rotateX(-Math.PI / 2);
+
+    AthleteActor._shoeGeos = { sole, midsole, upper, collar, wing, bumper, heelClip, laceBar, auraRing, auraDisc };
+    return AthleteActor._shoeGeos;
+  }
+
+  _clearShoeVisuals() {
+    if (this._shoeGroups && this._shoeGroups.length) {
+      this._shoeGroups.forEach(g => {
+        if (g.parent) g.parent.remove(g);
+        g.traverse(c => {
+          if (c.isSprite && c.material) c.material.dispose();
+          else if (c.isMesh && c.material && c.material.userData && c.material.userData.ownedShoeMat) {
+            c.material.dispose();
+          }
+        });
+      });
+    }
+    this._shoeGroups = [];
+    this._shoeSparkleMotes = [];
+    this._shoeAuraMotes = [];
+    this._shoeAuraRings = [];
+    this._shoeAuraDiscs = [];
+  }
+
+  applyShoeVisual(spec) {
+    if (!this._shoeMounts || !this._shoeMounts.length) return;
+    this._clearShoeVisuals();
+    if (!spec) return;
+    this._shoeSpec = spec;
+    const tier = spec.tier || 'BASIC';
+    this._shoeTier = tier;
+
+    const pal = getShoePalette(spec);
+    const _isMobGpu = (typeof window !== 'undefined') && (Math.min(window.innerWidth || 999, window.innerHeight || 999) < 760 || /Mobi|Android/i.test(navigator.userAgent));
+    const isMythic = tier === 'MYTHIC';
+    const isLegend = tier === 'LEGEND';
+    const isLimited = tier === 'LIMITED';
+
+    // Tier PBR sheen calibrated to match applyRacketVisual quality (MYTHIC = mirror-glossy + crimson aura!)
+    const pbr = {
+      BASIC:   { metal: 0.06, rough: 0.68, upEm: 0.00, accEm: 0.00, sparkles: 0, aura: false },
+      TOUR:    { metal: 0.16, rough: 0.46, upEm: 0.00, accEm: 0.05, sparkles: 0, aura: false },
+      PRO:     { metal: 0.34, rough: 0.30, upEm: 0.03, accEm: 0.14, sparkles: 0, aura: false },
+      LIMITED: { metal: 0.54, rough: 0.22, upEm: 0.08, accEm: 0.32, sparkles: 2, aura: false },
+      LEGEND:  { metal: 0.72, rough: 0.15, upEm: 0.14, accEm: 0.55, sparkles: 4, aura: false },
+      MYTHIC:  { metal: 0.86, rough: 0.10, upEm: 0.22, accEm: 0.95, sparkles: 5, aura: true }
+    }[tier] || { metal: 0.06, rough: 0.68, upEm: 0, accEm: 0, sparkles: 0, aura: false };
+
+    const mkMat = (hex, metal, rough, emHex = 0x000000, emInt = 0) => {
+      const m = new THREE.MeshStandardMaterial({
+        color: hex,
+        metalness: metal,
+        roughness: rough,
+        emissive: emHex,
+        emissiveIntensity: emInt
+      });
+      m.userData.ownedShoeMat = true;
+      return m;
+    };
+
+    // Match midsole brightness to real studio photo (light midsole on bright shoes, dark midsole on dark shoes)
+    const upCol = new THREE.Color(pal.upperHex);
+    const upLum = 0.299 * upCol.r + 0.587 * upCol.g + 0.114 * upCol.b;
+    const midsoleHex = (pal.soleHex === 0xb87a3d || pal.soleHex === 0xa87035 || pal.soleHex === 0xa86f32 || pal.soleHex === 0x9c6d38 || upLum > 0.45)
+      ? 0xf4f5f8
+      : pal.upperHex;
+
+    // Keep shoe body 100% faithful to its real store photo colors (MYTHIC red aura radiates AROUND the shoe, NOT tinting blue shoes purple!)
+    const soleMat    = mkMat(pal.soleHex, isMythic ? 0.18 : 0.04, 0.72, 0x000000, 0);
+    const midsoleMat = mkMat(midsoleHex, isMythic ? 0.14 : 0.04, 0.58, 0x000000, 0);
+    const upperMat   = mkMat(pal.upperHex, pbr.metal * 0.70, pbr.rough, pal.upperHex, isMythic ? 0.12 : pbr.upEm);
+    const collarMat  = mkMat(pal.collarHex, pbr.metal * 0.35, Math.min(0.75, pbr.rough + 0.18), pal.collarHex, isMythic ? 0.16 : pbr.upEm * 0.6);
+    const accentMat  = mkMat(pal.accentHex, Math.min(1, pbr.metal + 0.12), Math.max(0.08, pbr.rough - 0.05), pal.accentHex, isMythic ? 0.42 : pbr.accEm);
+    const lacesMat   = mkMat(pal.lacesHex, 0.05, 0.75);
+
+    const geos = AthleteActor._getShoeGeometries();
+    const starTex = pbr.sparkles > 0 ? AthleteActor._ensureStarGlintTex() : null;
+    const auraTex = pbr.aura ? AthleteActor._ensureRedAuraTex() : null;
+    const ringTex = pbr.aura ? AthleteActor._ensureRedAuraRingTex() : null;
+
+    const isFemale = /female/i.test(this.modelKey || '');
+    const footScale = isFemale ? 0.90 : 1.00;
+    this._shoeMounts.forEach(({ mount, side }, mi) => {
+      const grp = new THREE.Group();
+      grp.name = mi === 0 ? 'CourtShoeLeft' : 'CourtShoeRight';
+      // Align 1:1 with exact measured athlete.glb sneaker center & toe-out yaw!
+      grp.position.set(side * 1.66 * footScale, -0.15, 0.0);
+      grp.rotation.y = side * 0.073;
+      grp.scale.set(footScale, footScale, footScale);
+
+      const mSole = new THREE.Mesh(geos.sole, soleMat);
+      const mMid = new THREE.Mesh(geos.midsole, midsoleMat);
+      const mUpper = new THREE.Mesh(geos.upper, upperMat);
+      const mCollar = new THREE.Mesh(geos.collar, collarMat);
+      const mWing = new THREE.Mesh(geos.wing, accentMat);
+      const mBumper = new THREE.Mesh(geos.bumper, accentMat);
+      const mHeel = new THREE.Mesh(geos.heelClip, accentMat);
+      grp.add(mSole, mMid, mUpper, mCollar, mWing, mBumper, mHeel);
+
+      // 4 crisp instep lace bars sitting clearly atop the tongue slope
+      for (let li = 0; li < 4; li++) {
+        const lb = new THREE.Mesh(geos.laceBar, lacesMat);
+        lb.position.set(0, 15.1 - li * 1.15, 8.6 + li * 2.8);
+        lb.rotation.x = 0.38;
+        grp.add(lb);
+      }
+
+      // Delicate starburst sparkles for LIMITED / LEGEND / MYTHIC
+      if (pbr.sparkles > 0 && starTex) {
+        const colA = new THREE.Color(isMythic ? 0xff425c : (isLegend ? 0xffd65a : (pal.accentHex || 0xc084fc)));
+        const colW = new THREE.Color(0xffffff);
+        const spCount = _isMobGpu ? Math.max(2, pbr.sparkles - 1) : pbr.sparkles;
+        for (let i = 0; i < spCount; i++) {
+          const mat = new THREE.SpriteMaterial({
+            map: starTex,
+            color: (i % 2 === 0) ? colW : colA,
+            transparent: true,
+            opacity: 0.95,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            sizeAttenuation: true
+          });
+          const sp = new THREE.Sprite(mat);
+          const baseScale = (isMythic ? 12.5 : (isLegend ? 9.5 : 7.8)) * (i % 3 === 0 ? 1.3 : 0.85);
+          sp.scale.set(baseScale, baseScale, 1);
+          grp.add(sp);
+          this._shoeSparkleMotes.push({
+            sprite: sp, mat, baseScale,
+            footIdx: mi,
+            phase: mi * 1.9 + (Math.PI * 2 * i) / spCount,
+            radX: 9.2 + (i % 2) * 2.4,
+            radZ: 17.5 + (i % 3) * 2.2,
+            yBase: 7.2 + (i % 3) * 3.4,
+            speed: (isMythic ? 2.1 : 1.4) + (i % 2) * 0.35,
+            twinkleSpd: 3.6 + (i % 3) * 1.1
+          });
+        }
+      }
+
+      // BLAZING RED AURA on ALL MYTHIC (TỐI THƯỢNG) shoes! (Soft volumetric glow — ZERO harsh pipe rings!)
+      if (pbr.aura && auraTex && ringTex) {
+        // Outer soft crimson ground glow beneath each shoe
+        const discMat = new THREE.MeshBasicMaterial({
+          map: ringTex,
+          color: 0xff1e38,
+          transparent: true,
+          opacity: 0.82,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        discMat.userData.ownedShoeMat = true;
+        const disc = new THREE.Mesh(geos.auraDisc, discMat);
+        disc.position.set(0, 0.8, 9.0);
+        grp.add(disc);
+        this._shoeAuraDiscs.push({ mesh: disc, mat: discMat, phase: mi * 1.4 });
+
+        // Soft pulsing inner crimson floor ripple (replaces solid torus pipe!)
+        const rMat = new THREE.MeshBasicMaterial({
+          map: ringTex,
+          color: 0xff4848,
+          transparent: true,
+          opacity: 0.65,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        rMat.userData.ownedShoeMat = true;
+        const ring = new THREE.Mesh(geos.auraRing, rMat);
+        ring.position.set(0, 1.3, 9.0);
+        grp.add(ring);
+        this._shoeAuraRings.push({ mesh: ring, mat: rMat, phase: mi * 1.2, idx: 0 });
+
+        // Rising blazing crimson flame/ember aura sprites hugging the shoe
+        const emCount = _isMobGpu ? 5 : 9;
+        for (let ei = 0; ei < emCount; ei++) {
+          const eMat = new THREE.SpriteMaterial({
+            map: auraTex,
+            color: ei % 3 === 0 ? 0xff5a3c : (ei % 3 === 1 ? 0xff1832 : 0xd90a2a),
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            sizeAttenuation: true
+          });
+          const sp = new THREE.Sprite(eMat);
+          const baseScale = 15.5 + (ei % 3) * 5.2;
+          sp.scale.set(baseScale, baseScale * 1.22, 1);
+          grp.add(sp);
+          this._shoeAuraMotes.push({
+            sprite: sp, mat: eMat, baseScale,
+            phase: mi * 1.7 + ei * (Math.PI * 2 / emCount),
+            ang: (Math.PI * 2 * ei) / emCount,
+            radX: 7.4 + (ei % 2) * 2.4,
+            radZ: 14.5 + (ei % 3) * 3.5,
+            zCenter: 8.8,
+            speed: 0.95 + (ei % 3) * 0.28,
+            riseSpd: 0.88 + (ei % 2) * 0.32
+          });
+        }
+      }
+
+      mount.add(grp);
+      this._shoeGroups.push(grp);
+    });
+
+    this._shoeEffectTime = 0;
+    this.updateShoeEffects(0.016);
+  }
+
+  updateShoeEffects(dt) {
+    if (!this._shoeGroups || !this._shoeGroups.length) return;
+    if (!this._shoeSparkleMotes.length && !this._shoeAuraMotes.length && !this._shoeAuraRings.length) return;
+    this._shoeEffectTime = (this._shoeEffectTime || 0) + dt;
+    const t = this._shoeEffectTime;
+
+    for (let i = 0; i < this._shoeSparkleMotes.length; i++) {
+      const m = this._shoeSparkleMotes[i];
+      const ang = m.phase + t * m.speed;
+      m.sprite.position.set(
+        Math.cos(ang) * m.radX,
+        m.yBase + Math.sin(ang * 1.7) * 2.8,
+        9.0 + Math.sin(ang) * m.radZ
+      );
+      const tw = Math.pow(Math.max(0, Math.sin(t * m.twinkleSpd + m.phase * 2.0)), 2.0);
+      const s = m.baseScale * (0.35 + tw * 1.15);
+      m.sprite.scale.set(s, s, 1);
+      m.mat.rotation = m.phase + tw * 0.4;
+      m.mat.opacity = 0.25 + tw * 0.75;
+    }
+
+    for (let i = 0; i < this._shoeAuraDiscs.length; i++) {
+      const d = this._shoeAuraDiscs[i];
+      const pulse = 0.88 + 0.16 * Math.sin(t * 4.2 + d.phase);
+      d.mesh.scale.set(pulse, 1, pulse);
+      d.mat.opacity = 0.50 + 0.28 * Math.sin(t * 5.0 + d.phase);
+    }
+
+    for (let i = 0; i < this._shoeAuraRings.length; i++) {
+      const r = this._shoeAuraRings[i];
+      const cyc = (t * 0.72 + r.phase * 0.35) % 1.0;
+      const expand = 0.68 + cyc * 0.72;
+      r.mesh.scale.set(expand, 1.0, expand);
+      r.mesh.position.y = 1.1 + cyc * 2.2;
+      r.mat.opacity = Math.sin(cyc * Math.PI) * 0.75;
+    }
+
+    for (let i = 0; i < this._shoeAuraMotes.length; i++) {
+      const m = this._shoeAuraMotes[i];
+      const cyc = (t * m.riseSpd + m.phase * 0.21) % 1.0;
+      const swirl = m.ang + t * m.speed + cyc * 1.1;
+      m.sprite.position.set(
+        Math.cos(swirl) * m.radX * (1.0 - cyc * 0.22),
+        2.8 + cyc * 22.0,
+        m.zCenter + Math.sin(swirl) * m.radZ * (1.0 - cyc * 0.18)
+      );
+      const env = Math.sin(cyc * Math.PI);
+      const s = m.baseScale * (0.65 + env * 0.55);
+      m.sprite.scale.set(s, s * 1.25, 1);
+      m.mat.opacity = env * 0.68;
+    }
+  }
+
   applyRacketVisual(spec) {
     if (!this.racketMesh || !spec) return;
     const tier = spec.tier || 'GAME';
@@ -518,46 +1024,7 @@ export class AthleteActor {
       this._sparkleMotes = [];
     }
     if (pbr.sparkles > 0) {
-      if (!AthleteActor._starGlintTex) {
-        const cv = document.createElement('canvas');
-        cv.width = 128; cv.height = 128;
-        const ctx = cv.getContext('2d');
-        const cx = 64, cy = 64;
-        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24);
-        rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-        rg.addColorStop(0.28, 'rgba(255,255,255,0.75)');
-        rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
-        ctx.fillStyle = rg;
-        ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
-        const drawSpike = (ang, len, thick, alpha) => {
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(ang);
-          const lg = ctx.createLinearGradient(-len, 0, len, 0);
-          lg.addColorStop(0.0, 'rgba(255,255,255,0)');
-          lg.addColorStop(0.45, `rgba(255,255,255,${alpha})`);
-          lg.addColorStop(0.5, 'rgba(255,255,255,1)');
-          lg.addColorStop(0.55, `rgba(255,255,255,${alpha})`);
-          lg.addColorStop(1.0, 'rgba(255,255,255,0)');
-          ctx.fillStyle = lg;
-          ctx.beginPath();
-          ctx.moveTo(-len, 0);
-          ctx.lineTo(0, -thick);
-          ctx.lineTo(len, 0);
-          ctx.lineTo(0, thick);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        };
-        // Razor-sharp 8-point starburst glint (matching glossy star sparkle reference!)
-        drawSpike(0, 62, 3.0, 0.94);
-        drawSpike(Math.PI / 2, 62, 3.0, 0.94);
-        drawSpike(Math.PI / 4, 34, 1.9, 0.72);
-        drawSpike(-Math.PI / 4, 34, 1.9, 0.72);
-        const tex = new THREE.CanvasTexture(cv);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        AthleteActor._starGlintTex = tex;
-      }
+      AthleteActor._ensureStarGlintTex();
       const grp = new THREE.Group();
       grp.name = 'RacketSparkleAura';
       const motes = [];
@@ -639,6 +1106,7 @@ export class AthleteActor {
       this._sparkleGroup = null;
       this._sparkleMotes = [];
     }
+    this._clearShoeVisuals();
   }
 
   applyCustomAppearance(custom) {
@@ -1567,6 +2035,7 @@ export class AthleteActor {
       this.stringBedMat.emissiveIntensity = Math.max(this._racketBaseStrEm || 0, this.stringBedMat.emissiveIntensity - dt * 18);
     }
     this.updateRacketSparkles(dt);
+    this.updateShoeEffects(dt);
 
     const speedRatio = skipKinematics
       ? (this.vel.length() / Math.max(0.1, this.attrs.moveSpeed))

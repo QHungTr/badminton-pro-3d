@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=100';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=100';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=100';
-import { SoundBank } from './audio.js?v=100';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=100';
-import { AthleteActor } from './athlete.js?v=100';
-import { SocialMultiManager } from './multiplayer.js?v=100';
-import { getLang, setLang, t } from './i18n.js?v=100';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=100';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=100';
+} from './constants.js?v=101';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=101';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=101';
+import { SoundBank } from './audio.js?v=101';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=101';
+import { AthleteActor } from './athlete.js?v=101';
+import { SocialMultiManager } from './multiplayer.js?v=101';
+import { getLang, setLang, t } from './i18n.js?v=101';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=101';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=101';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=100';
-import { TutorialManager } from './tutorial.js?v=100';
-import { AuthCloud } from './auth.js?v=100';
+} from './gacha.js?v=101';
+import { TutorialManager } from './tutorial.js?v=101';
+import { AuthCloud } from './auth.js?v=101';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -3209,9 +3209,13 @@ class BadmintonGame {
     const pKey = ATHLETE_KEYS[(cust.baseIdx ?? Save.athleteIdx) % 4];
     const oppKey = pKey === 'Athlete_Male_Blue' ? 'Athlete_Male_Red' : 'Athlete_Male_Blue';
     const a1 = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, false, demoAttrs);
+    a1.modelKey = pKey;
     a1.applyCustomAppearance(cust);
     a1.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
+    a1.applyShoeVisual(SHOE_TIERS[Save.shoeTier]);
     const a2 = new AthleteActor(this.assets[oppKey], this.assets.racket.scene, 1, false, demoAttrs);
+    a2.modelKey = oppKey;
+    a2.applyShoeVisual(SHOE_TIERS.find(s => s.id === 'yx_pc65z3_nv') || SHOE_TIERS[1]);
     a1.primaryOpp = a2;
     a2.primaryOpp = a1;
     a1.resetPos(-0.8, -3.5);
@@ -3820,6 +3824,8 @@ class BadmintonGame {
         if (isOwned) {
           Save.shoeTier = idx;
           this.sound.play('click');
+          this.syncCustomPreview();
+          if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyShoeVisual(sh);
           this.showToast(en ? `Equipped ${sh.name}!` : `Đã mang giày ${sh.name}!`);
           this.renderShop();
         } else if (Save.coins >= sh.cost) {
@@ -3827,6 +3833,8 @@ class BadmintonGame {
           Save.addOwnedShoe(idx);
           Save.shoeTier = idx;
           this.sound.play('win');
+          this.syncCustomPreview();
+          if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyShoeVisual(sh);
           this.showToast(en ? `Purchased & equipped ${sh.name}!` : `🎉 Đã mua & mang giày ${sh.name}!`);
           this.renderShop();
         } else {
@@ -4184,7 +4192,8 @@ class BadmintonGame {
       wristbands: !!c.wristbands,
       armSleeve: !!c.armSleeve,
       kneeBrace: !!c.kneeBrace,
-      racketTier: Save.racketTier
+      racketTier: Save.racketTier,
+      shoeIdx: Save.shoeTier
     };
   }
 
@@ -4283,6 +4292,8 @@ class BadmintonGame {
         if (kind === 'shoe') {
           Save.addOwnedShoe(idx);
           Save.shoeTier = idx;
+          this.syncCustomPreview();
+          if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyShoeVisual(SHOE_TIERS[idx]);
           this.showToast(this.lang === 'en' ? `Equipped ${SHOE_TIERS[idx].name}!` : `✓ Đã mang giày ${SHOE_TIERS[idx].name}!`);
         } else {
           Save.addOwnedRacket(idx);
@@ -4533,6 +4544,7 @@ class BadmintonGame {
       if (cp.actor) cp.pivot.remove(cp.actor.root);
       const demoAttrs = { moveSpeed: 4.5, smashPower: 1.0, netPrecision: 1.0, staminaRecovery: 1.0, maxStamina: 100 };
       cp.actor = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, false, demoAttrs);
+      cp.actor.modelKey = pKey;
       cp.actor.root.position.set(0, 0, 0);
       cp.actor.root.rotation.set(0, 0, 0);
       cp.pivot.add(cp.actor.root);
@@ -4542,6 +4554,7 @@ class BadmintonGame {
 
     cp.actor.applyCustomAppearance(c);
     cp.actor.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
+    cp.actor.applyShoeVisual(SHOE_TIERS[Save.shoeTier]);
 
     // Update overlay badges & specs under canvas
     const en = this.lang === 'en';
@@ -4585,6 +4598,7 @@ class BadmintonGame {
         cp.pivot.rotation.y = cp.yaw;
         if (cp.actor && cp.actor.mixer) cp.actor.mixer.update(dt * 0.65);
         if (cp.actor && cp.actor.updateRacketSparkles) cp.actor.updateRacketSparkles(dt);
+        if (cp.actor && cp.actor.updateShoeEffects) cp.actor.updateShoeEffects(dt);
         cp.renderer.render(cp.scene, cp.camera);
         cp.raf = requestAnimationFrame(tick);
       };
@@ -4658,8 +4672,11 @@ class BadmintonGame {
     this.human.modelKey = pKey;
     this.human.applyCustomAppearance(cust);
     this.human.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
+    this.human.applyShoeVisual(SHOE_TIERS[Save.shoeTier]);
     this.opp1 = new AthleteActor(this.assets[oppKey], this.assets.racket.scene, 1, false, diffStats);
     this.opp1.modelKey = oppKey;
+    const oppShoeId = diff >= 3 ? 'leg_va_olympic' : (diff === 2 ? 'yx_65z4_red' : (diff === 1 ? 'yx_pc65z3_nv' : 'yx_tokyo'));
+    this.opp1.applyShoeVisual(SHOE_TIERS.find(s => s.id === oppShoeId) || SHOE_TIERS[1]);
     this.athletes.push(this.human, this.opp1);
     this.scene.add(this.human.root, this.opp1.root);
     this.opp1.primaryOpp = this.human;
@@ -4684,9 +4701,11 @@ class BadmintonGame {
       const o2Key = ATHLETE_KEYS[(Save.athleteIdx + 3) % 4];
       const p2 = new AthleteActor(this.assets[p2Key], this.assets.racket.scene, -1, false, diffStats);
       p2.modelKey = p2Key;
+      p2.applyShoeVisual(SHOE_TIERS.find(s => s.id === 'yx_aerusz2_mint') || SHOE_TIERS[2]);
       p2.isDoublesPartner = true; p2.isFrontDoubles = true; p2.primaryOpp = this.opp1;
       const o2 = new AthleteActor(this.assets[o2Key], this.assets.racket.scene, 1, false, diffStats);
       o2.modelKey = o2Key;
+      o2.applyShoeVisual(SHOE_TIERS.find(s => s.id === 'ln_sonicboom5') || SHOE_TIERS[1]);
       o2.isFrontDoubles = true; o2.primaryOpp = this.human;
       o2.partner = this.opp1; this.opp1.partner = o2;
       this.partnerActor = p2;
@@ -5218,6 +5237,7 @@ class BadmintonGame {
         if (slotCustom) {
           act.applyCustomAppearance(slotCustom);
           act.applyRacketVisual(RACKET_TIERS[Math.min(RACKET_TIERS.length - 1, Math.max(0, slotCustom.racketTier ?? 0))]);
+          act.applyShoeVisual(SHOE_TIERS[Math.min(SHOE_TIERS.length - 1, Math.max(0, slotCustom.shoeIdx ?? 0))]);
         }
       }
     });

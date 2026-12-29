@@ -9,7 +9,7 @@
 //   MYTHIC  (18000..28000) : ultimate featherweight speed + infinite stamina
 // ============================================================================
 
-import { ASSET_VERSION } from './constants.js?v=100';
+import { ASSET_VERSION } from './constants.js?v=101';
 
 export const SHOE_TIER_ORDER = ['BASIC', 'TOUR', 'PRO', 'LIMITED', 'LEGEND', 'MYTHIC'];
 
@@ -164,17 +164,77 @@ const MYTHIC_SHOE_PHOTOS = {
 };
 const _shPhotoCache = new Map();
 
-export function getShoePreviewSrc(sh, ver = ASSET_VERSION) {
-  if (sh.img) return `${sh.img}?${ver}`;
-  if (_shPhotoCache.has(sh.id)) return _shPhotoCache.get(sh.id);
+// Real studio photo color palettes matching assets/shoes/sh_01.jpg .. sh_36.jpg pixel-for-pixel!
+// [upperHex, accentHex, collarHex, soleHex, lacesHex]
+export const SHOE_PHOTO_PALETTES = {
+  'sh_01.jpg': [0xf1f5f9, 0x1d4ed8, 0x1e3a8a, 0xb87a3d, 0xf8fafc], // White / Royal Blue / Gum
+  'sh_02.jpg': [0x1a1c22, 0xe11d2e, 0xdc2626, 0x991b1b, 0x111318], // Black / Red
+  'sh_03.jpg': [0xf1f5f9, 0x0d9488, 0x0f766e, 0xb87a3d, 0xf8fafc], // White / Teal / Gum
+  'sh_04.jpg': [0xd9f22b, 0x181a20, 0x181a20, 0x22252c, 0xd9f22b], // Neon Volt / Black
+  'sh_05.jpg': [0xf4f5f7, 0xc9a152, 0xb08a42, 0xa87035, 0xf8fafc], // White / Champagne Gold / Gum
+  'sh_06.jpg': [0x1e2c52, 0xf95b22, 0xea580c, 0xc2410c, 0x1d2b4d], // Navy / Orange
+  'sh_07.jpg': [0x1b1c22, 0x7e22ce, 0x6b21a8, 0x181a20, 0x141519], // Black / Purple
+  'sh_08.jpg': [0xb8c0cb, 0x22b8e6, 0x0ea5e9, 0x38bdf8, 0x94a3b8], // Silver / Cyan
+  'sh_09.jpg': [0xf24e3d, 0xf8fafc, 0xe11d2e, 0xb87a3d, 0xf45f4f], // Coral Red / White / Gum
+  'sh_10.jpg': [0xf4f5f7, 0x15803d, 0x166534, 0xb87a3d, 0xf8fafc], // White / Emerald / Gum
+  'sh_11.jpg': [0x16181e, 0xd4a94f, 0xb8903c, 0x181a20, 0x111318], // Black / Gold
+  'sh_12.jpg': [0x1d58c4, 0xfacc15, 0xeab308, 0xb87a3d, 0x2563eb], // Royal Blue / Yellow / Gum
+  'sh_13.jpg': [0x3a3f4a, 0x3ee29b, 0x34d399, 0x2dd4bf, 0x5eead4], // Charcoal / Mint
+  'sh_14.jpg': [0x17254a, 0x0ea5e9, 0x0284c7, 0x0369a1, 0x1e3a5f], // Navy / Electric Cyan
+  'sh_15.jpg': [0xf6f4f7, 0xf4a7bd, 0xec8aa8, 0xb87a3d, 0xf8fafc], // White / Sakura Pink / Gum
+  'sh_16.jpg': [0x191b22, 0xf95b1e, 0xea580c, 0xd9480f, 0x14151a], // Black / Neon Orange
+  'sh_17.jpg': [0xf4f5f7, 0xb91c2c, 0x991b2b, 0xb87a3d, 0xf8fafc], // White / Crimson / Gum
+  'sh_18.jpg': [0x1c2544, 0xd1d5db, 0x1e293b, 0x475569, 0x232e54], // Deep Navy / Silver
+  'sh_19.jpg': [0x0e9aa7, 0xe0f7fa, 0x0d7a8a, 0xb87a3d, 0x14b8a6], // Teal Aqua / Gum
+  'sh_20.jpg': [0xf5f6f8, 0x1e3159, 0x172545, 0xb87a3d, 0xf8fafc], // White / Navy / Gum
+  'sh_21.jpg': [0x171a22, 0x67e8f9, 0x1f2430, 0x7dd3fc, 0x14171d], // Black / Ice Blue
+  'sh_22.jpg': [0xf97316, 0xf8fafc, 0xea580c, 0xb87a3d, 0xfb923c], // Orange / White / Gum
+  'sh_23.jpg': [0xb8a3d9, 0xf3e8ff, 0x9d86c4, 0xb87a3d, 0xc4b5fd], // Lavender / Gum
+  'sh_24.jpg': [0x5c1824, 0xd4a94f, 0x4c131d, 0x271216, 0x6e1d2b], // Burgundy / Gold
+  'sh_25.jpg': [0x1f2229, 0xa3e635, 0x84cc16, 0x99cc29, 0x1a1d23], // Charcoal / Lime
+  'sh_26.jpg': [0xd8be78, 0x181a20, 0x181a20, 0x1c1e24, 0x111318], // Champagne Gold / Black
+  'sh_27.jpg': [0x255ec4, 0xe11d2e, 0xdc2626, 0xb91c1c, 0x1d4ed8], // Royal Blue / Red
+  // MYTHIC dedicated set
+  'sh_28.jpg': [0x16181f, 0xe11d2e, 0xb91c1c, 0x9c6d38, 0x181a20], // Obsidian / Crimson
+  'sh_29.jpg': [0x1492e6, 0xd9f932, 0xbef264, 0xb87a3d, 0x0ea5e9], // Electric Blue / Neon Lime
+  'sh_30.jpg': [0x46296b, 0xeab854, 0x3b1e5e, 0x26173a, 0x583385], // Royal Purple / Gold
+  'sh_31.jpg': [0x151720, 0xe11d9c, 0x22d3ee, 0x0891b2, 0x14161e], // Black / Magenta-Cyan
+  'sh_32.jpg': [0xd93822, 0xfbbf24, 0xb91c1c, 0xa86f32, 0xef4444], // Phoenix Red / Gold
+  'sh_33.jpg': [0x155263, 0x7ef2c8, 0x5eead4, 0xb87a3d, 0x1d6f80], // Sea Teal / Mint
+  'sh_34.jpg': [0xf5f6f8, 0xb91c2c, 0xd4a94f, 0xb87a3d, 0xf8fafc], // Pearl White / Ruby Gold
+  'sh_35.jpg': [0x15171e, 0x3b82f6, 0x1e3a8a, 0x9c6d38, 0x14161d], // Carbon / Cobalt Blue
+  'sh_36.jpg': [0x16181f, 0xe5be52, 0x0f766e, 0x9c6d38, 0x14161d]  // Obsidian / Gold-Emerald
+};
+
+export function getShoePhotoFile(sh) {
+  if (!sh) return 'sh_01.jpg';
   let fn = MYTHIC_SHOE_PHOTOS[sh.id];
   if (!fn) {
-    // Deterministic hash spread across all 27 standard/tour/pro/limited/legend studio photos
     let h = 0;
     for (let i = 0; i < sh.id.length; i++) h = (h * 31 + sh.id.charCodeAt(i)) >>> 0;
     const n = (h % 27) + 1;
     fn = `sh_${String(n).padStart(2, '0')}.jpg`;
   }
+  return fn;
+}
+
+export function getShoePalette(sh) {
+  const fn = getShoePhotoFile(sh);
+  const pal = SHOE_PHOTO_PALETTES[fn] || SHOE_PHOTO_PALETTES['sh_01.jpg'];
+  return {
+    photo: fn,
+    upperHex: pal[0],
+    accentHex: pal[1],
+    collarHex: pal[2],
+    soleHex: pal[3],
+    lacesHex: pal[4]
+  };
+}
+
+export function getShoePreviewSrc(sh, ver = ASSET_VERSION) {
+  if (sh.img) return `${sh.img}?${ver}`;
+  if (_shPhotoCache.has(sh.id)) return _shPhotoCache.get(sh.id);
+  const fn = getShoePhotoFile(sh);
   const url = `assets/shoes/${fn}?${ver}`;
   _shPhotoCache.set(sh.id, url);
   return url;
