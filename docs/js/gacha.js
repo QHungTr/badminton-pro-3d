@@ -4,9 +4,9 @@
 // Every crate showcases real studio product photos of its featured gear!
 // ============================================================================
 
-import { ASSET_VERSION } from './constants.js?v=74';
-import { RACKET_TIERS, RACKET_TIER_META, getRacketPreviewSrc } from './rackets.js?v=74';
-import { SHOE_TIERS, SHOE_TIER_META, getShoePreviewSrc } from './shoes.js?v=74';
+import { ASSET_VERSION } from './constants.js?v=75';
+import { RACKET_TIERS, RACKET_TIER_META, getRacketPreviewSrc } from './rackets.js?v=75';
+import { SHOE_TIERS, SHOE_TIER_META, getShoePreviewSrc } from './shoes.js?v=75';
 
 const STANDARD_RATES = [
   { key: 'GAME',    alt: 'BASIC',   pct: 55.00, color: '#94a3b8', label: 'PLAY / BASIC', labelVi: 'PLAY / CƠ BẢN', refund: 60 },

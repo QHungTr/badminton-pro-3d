@@ -12,34 +12,35 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=74';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=74';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=74';
-import { SoundBank } from './audio.js?v=74';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=74';
-import { AthleteActor } from './athlete.js?v=74';
-import { SocialMultiManager } from './multiplayer.js?v=74';
-import { getLang, setLang, t } from './i18n.js?v=74';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=74';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=74';
+} from './constants.js?v=75';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=75';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=75';
+import { SoundBank } from './audio.js?v=75';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=75';
+import { AthleteActor } from './athlete.js?v=75';
+import { SocialMultiManager } from './multiplayer.js?v=75';
+import { getLang, setLang, t } from './i18n.js?v=75';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=75';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=75';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=74';
-import { TutorialManager } from './tutorial.js?v=74';
+} from './gacha.js?v=75';
+import { TutorialManager } from './tutorial.js?v=75';
+import { AuthCloud } from './auth.js?v=75';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
-  set coins(v) { localStorage.setItem('bp_coins', Math.max(0, Math.round(v))); },
+  set coins(v) { localStorage.setItem('bp_coins', Math.max(0, Math.round(v))); AuthCloud.scheduleSync(); },
   get rankPts() { return +(localStorage.getItem('bp_rpts') ?? 0); },
-  set rankPts(v) { localStorage.setItem('bp_rpts', Math.max(0, Math.round(v))); },
+  set rankPts(v) { localStorage.setItem('bp_rpts', Math.max(0, Math.round(v))); AuthCloud.scheduleSync(); },
   get worldRank() { return Math.max(1, 150 - Math.floor(this.rankPts / 55)); },
   get unlockedTour() { return +(localStorage.getItem('bp_tour') ?? 0); },
-  set unlockedTour(v) { localStorage.setItem('bp_tour', Math.min(TOURNAMENTS.length - 1, v)); },
+  set unlockedTour(v) { localStorage.setItem('bp_tour', Math.min(TOURNAMENTS.length - 1, v)); AuthCloud.scheduleSync(); },
   get athleteIdx() { return +(localStorage.getItem('bp_ath') ?? 0) % 4; },
-  set athleteIdx(v) { localStorage.setItem('bp_ath', ((v % 4) + 4) % 4); },
+  set athleteIdx(v) { localStorage.setItem('bp_ath', ((v % 4) + 4) % 4); AuthCloud.scheduleSync(); },
   get racketTier() { return Math.min(RACKET_TIERS.length - 1, Math.max(0, +(localStorage.getItem('bp_rkt') ?? 0))); },
-  set racketTier(v) { localStorage.setItem('bp_rkt', Math.min(RACKET_TIERS.length - 1, Math.max(0, v))); },
+  set racketTier(v) { localStorage.setItem('bp_rkt', Math.min(RACKET_TIERS.length - 1, Math.max(0, v))); AuthCloud.scheduleSync(); },
   get ownedRackets() {
     try {
       const arr = JSON.parse(localStorage.getItem('bp_owned_rkts') || '[0]');
@@ -51,6 +52,7 @@ const Save = {
     const s = new Set(this.ownedRackets);
     s.add(idx);
     localStorage.setItem('bp_owned_rkts', JSON.stringify([...s]));
+    AuthCloud.scheduleSync();
   },
   get customAthlete() {
     const def = {
@@ -67,10 +69,11 @@ const Save = {
     const next = { ...this.customAthlete, ...patch };
     if (typeof next.baseIdx === 'number') this.athleteIdx = next.baseIdx;
     localStorage.setItem('bp_custom_ath', JSON.stringify(next));
+    AuthCloud.scheduleSync();
     return next;
   },
   get shoeTier() { return Math.min(SHOE_TIERS.length - 1, Math.max(0, +(localStorage.getItem('bp_shoe') ?? 0))); },
-  set shoeTier(v) { localStorage.setItem('bp_shoe', Math.min(SHOE_TIERS.length - 1, Math.max(0, v))); },
+  set shoeTier(v) { localStorage.setItem('bp_shoe', Math.min(SHOE_TIERS.length - 1, Math.max(0, v))); AuthCloud.scheduleSync(); },
   get ownedShoes() {
     try {
       const arr = JSON.parse(localStorage.getItem('bp_owned_shoes') || '[0]');
@@ -82,10 +85,11 @@ const Save = {
     const s = new Set(this.ownedShoes);
     s.add(idx);
     localStorage.setItem('bp_owned_shoes', JSON.stringify([...s]));
+    AuthCloud.scheduleSync();
   },
   MAX_STAT: 99,
   getStat(k) { return Math.min(99, Math.max(1, +(localStorage.getItem('bp_stat_' + k) ?? 1))); },
-  setStat(k, v) { localStorage.setItem('bp_stat_' + k, Math.min(99, Math.max(1, Math.round(v)))); },
+  setStat(k, v) { localStorage.setItem('bp_stat_' + k, Math.min(99, Math.max(1, Math.round(v)))); AuthCloud.scheduleSync(); },
   upgradeCost(lvl) { return 80 + lvl * 25; },
   getAttributes() {
     const rt = RACKET_TIERS[this.racketTier] || RACKET_TIERS[0];
@@ -263,6 +267,7 @@ class BadmintonGame {
 
     this.initThree();
     this.bindUI();
+    this.bindAuthUI();
     this.loadAssets();
   }
 
@@ -675,11 +680,7 @@ class BadmintonGame {
     // Pre-compile WebGL shaders before revealing scene -> eliminates first-serve / first-Jump-Smash frame stutter!
     try { this.renderer.compile(this.scene, this.camera); } catch {}
     document.getElementById('loading-screen').classList.remove('active');
-    // First-time onboarding prompt (60-second interactive tutorial, skippable with 1 tap!)
-    if (!localStorage.getItem('bp_tut_done') && !localStorage.getItem('bp_tut_dismissed')) {
-      const wEl = document.getElementById('tutorial-welcome-screen');
-      if (wEl) wEl.classList.add('active');
-    }
+    this.initAuthGate();
     this.lastTime = performance.now();
     requestAnimationFrame(t => this.loop(t));
   }
@@ -2468,6 +2469,312 @@ class BadmintonGame {
     if (pTut) pTut.textContent = l === 'en' ? '🎓 TUTORIAL' : '🎓 HƯỚNG DẪN';
     const pSfx = document.getElementById('btn-pause-sfx');
     if (pSfx) pSfx.textContent = (l === 'en' ? 'AUDIO: ' : 'ÂM THANH: ') + (this.sound.enabled ? t('on', l) : t('off', l));
+    this.applyAuthLang();
+    this.updateAccountPill();
+  }
+
+  // ========================================================================
+  // POKÉSURVIVOR-STYLE LOGIN, GOOGLE OAUTH, RECOVERY CODE & CLOUD SAVE SYNC
+  // ========================================================================
+  bindAuthUI() {
+    this.auth = AuthCloud;
+    this.authMode = 'login'; // 'login' | 'signup' | 'reset'
+    const $ = id => document.getElementById(id);
+    const setMsg = (txt, ok = false) => {
+      const el = $('auth-msg');
+      if (!el) return;
+      el.textContent = txt || '';
+      el.classList.toggle('ok', !!ok);
+    };
+    const setBusy = (busy) => {
+      ['btn-auth-submit', 'btn-auth-google', 'btn-auth-guest'].forEach(id => {
+        const b = $(id);
+        if (b) b.disabled = !!busy;
+      });
+    };
+    const switchMode = (mode) => {
+      this.authMode = mode;
+      setMsg('');
+      const tabL = $('tab-auth-login'), tabS = $('tab-auth-signup');
+      if (tabL) tabL.classList.toggle('active', mode === 'login');
+      if (tabS) tabS.classList.toggle('active', mode === 'signup');
+      const tabs = $('auth-tabs');
+      if (tabs) tabs.style.display = mode === 'reset' ? 'none' : 'grid';
+      const resetWrap = $('auth-fields-reset');
+      if (resetWrap) resetWrap.style.display = mode === 'reset' ? '' : 'none';
+      const passLbl = $('auth-password')?.closest('.auth-field');
+      if (passLbl) passLbl.style.display = mode === 'reset' ? 'none' : '';
+      const alt = $('auth-alt-stack');
+      if (alt) alt.style.display = mode === 'reset' ? 'none' : '';
+      this.applyAuthLang();
+    };
+    this._switchAuthMode = switchMode;
+
+    if ($('tab-auth-login')) $('tab-auth-login').onclick = () => { this.sound.play('click'); switchMode('login'); };
+    if ($('tab-auth-signup')) $('tab-auth-signup').onclick = () => { this.sound.play('click'); switchMode('signup'); };
+    if ($('btn-auth-forgot')) $('btn-auth-forgot').onclick = () => {
+      this.sound.play('click');
+      switchMode(this.authMode === 'reset' ? 'login' : 'reset');
+    };
+    if ($('btn-auth-lang')) $('btn-auth-lang').onclick = () => { this.sound.play('click'); this.toggleLanguage(); };
+
+    const authErrText = (code) => {
+      const en = this.lang === 'en';
+      const map = {
+        INVALID_USERNAME: en ? 'Name must be 3–16 letters/numbers' : 'Tên cần 3–16 ký tự (chữ/số)',
+        INVALID_PASSWORD: en ? 'Password must be 6+ characters' : 'Mật khẩu tối thiểu 6 ký tự',
+        USERNAME_TAKEN: en ? 'That name is already taken' : 'Tên tài khoản đã tồn tại',
+        INVALID_CREDENTIALS: en ? 'Wrong name or password' : 'Sai tên tài khoản hoặc mật khẩu',
+        INVALID_CODE: en ? 'Invalid recovery code' : 'Mã khôi phục không đúng',
+        GOOGLE_NOT_ENABLED: en ? 'Google OAuth not enabled in Supabase yet' : 'Google OAuth chưa bật trên Supabase Dashboard',
+        OFFLINE: en ? 'Offline — try Guest mode' : 'Mất kết nối — hãy dùng Chơi khách'
+      };
+      return map[code] || (en ? `Error: ${code}` : `Lỗi: ${code}`);
+    };
+
+    const finishLoginUI = (restored = false) => {
+      const authEl = $('auth-screen');
+      if (authEl) authEl.classList.remove('active');
+      document.getElementById('menu-screen')?.classList.add('active');
+      if (restored) {
+        const l = this.lang || getLang();
+        const mc = document.getElementById('menu-coins');
+        const mr = document.getElementById('menu-rank');
+        if (mc) mc.textContent = `${t('coins', l)}: ${Save.coins}`;
+        if (mr) mr.textContent = `${t('rank', l)}: #${Save.worldRank}`;
+        this.applyLanguage();
+        if (this.isMenuDemo) this.startMenuExhibition();
+      }
+      this.updateAccountPill();
+      this.maybeShowTutorialWelcome();
+    };
+
+    if ($('auth-form')) $('auth-form').onsubmit = async (e) => {
+      e.preventDefault();
+      this.sound.play('click');
+      const en = this.lang === 'en';
+      const name = ($('auth-username')?.value || '').trim();
+      const pass = $('auth-password')?.value || '';
+      setBusy(true);
+      setMsg(en ? 'Connecting...' : 'Đang kết nối...', true);
+
+      try {
+        if (this.authMode === 'login') {
+          const res = await AuthCloud.signIn(name, pass);
+          if (!res.ok) { setMsg(authErrText(res.error)); return; }
+          if (this.social && name && !localStorage.getItem('bp_player_name')) {
+            localStorage.setItem('bp_player_name', name.slice(0, 14));
+          }
+          finishLoginUI(!!res.restored);
+          this.showToast(en ? `Signed in as ${res.profile?.displayName || name} ☁` : `Đã đăng nhập: ${res.profile?.displayName || name} ☁`);
+        } else if (this.authMode === 'signup') {
+          const res = await AuthCloud.signUp(name, pass);
+          if (!res.ok) { setMsg(authErrText(res.error)); return; }
+          if ($('auth-rec-code')) $('auth-rec-code').textContent = res.recoveryCode || '----';
+          $('auth-screen')?.classList.remove('active');
+          $('auth-recovery-screen')?.classList.add('active');
+          this.updateAccountPill();
+        } else {
+          const code = ($('auth-recovery-code')?.value || '').trim();
+          const newPass = $('auth-new-password')?.value || '';
+          const res = await AuthCloud.resetPasswordWithCode(name, code, newPass);
+          if (!res.ok) { setMsg(authErrText(res.error)); return; }
+          if ($('auth-rec-code')) $('auth-rec-code').textContent = res.recoveryCode || '----';
+          $('auth-screen')?.classList.remove('active');
+          $('auth-recovery-screen')?.classList.add('active');
+          this.updateAccountPill();
+        }
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    if ($('btn-auth-google')) $('btn-auth-google').onclick = async () => {
+      this.sound.play('click');
+      setBusy(true);
+      const res = await AuthCloud.signInWithGoogle();
+      setBusy(false);
+      if (!res.ok) {
+        setMsg(authErrText(res.error));
+        this.showToast(authErrText(res.error));
+      }
+    };
+
+    if ($('btn-auth-guest')) $('btn-auth-guest').onclick = () => {
+      this.sound.play('click');
+      AuthCloud.playAsGuest();
+      finishLoginUI(false);
+    };
+
+    if ($('btn-auth-rec-copy')) $('btn-auth-rec-copy').onclick = () => {
+      const code = ($('auth-rec-code')?.textContent || '').trim();
+      navigator.clipboard?.writeText(code).catch(() => {});
+      this.sound.play('click');
+      this.showToast(this.lang === 'en' ? `Copied: ${code}` : `Đã sao chép: ${code}`);
+    };
+    if ($('btn-auth-rec-done')) $('btn-auth-rec-done').onclick = () => {
+      this.sound.play('click');
+      $('auth-recovery-screen')?.classList.remove('active');
+      finishLoginUI(false);
+    };
+
+    if ($('btn-menu-account')) $('btn-menu-account').onclick = (e) => {
+      e.stopPropagation();
+      this.sound.play('click');
+      this.openAccountModal();
+    };
+    if ($('btn-acct-sync')) $('btn-acct-sync').onclick = async () => {
+      this.sound.play('click');
+      const res = await AuthCloud.pushSaveNow();
+      this.openAccountModal();
+      this.showToast(res.ok
+        ? (this.lang === 'en' ? 'Cloud Save synced ✓' : 'Đã đồng bộ Cloud Save ✓')
+        : (this.lang === 'en' ? 'Cloud sync failed' : 'Đồng bộ Cloud thất bại'));
+    };
+    if ($('btn-acct-open-login')) $('btn-acct-open-login').onclick = () => {
+      this.sound.play('click');
+      $('account-screen')?.classList.remove('active');
+      this._switchAuthMode?.('login');
+      $('auth-screen')?.classList.add('active');
+    };
+    if ($('btn-acct-logout')) $('btn-acct-logout').onclick = async () => {
+      this.sound.play('click');
+      await AuthCloud.signOut();
+      $('account-screen')?.classList.remove('active');
+      $('menu-screen')?.classList.remove('active');
+      this._switchAuthMode?.('login');
+      $('auth-screen')?.classList.add('active');
+      this.updateAccountPill();
+    };
+
+    AuthCloud.onChange(() => this.updateAccountPill());
+    this.applyAuthLang();
+    this.updateAccountPill();
+  }
+
+  async initAuthGate() {
+    const st = await AuthCloud.init();
+    this.updateAccountPill();
+    if (st.loggedIn) {
+      const l = this.lang || getLang();
+      const mc = document.getElementById('menu-coins');
+      const mr = document.getElementById('menu-rank');
+      if (mc) mc.textContent = `${t('coins', l)}: ${Save.coins}`;
+      if (mr) mr.textContent = `${t('rank', l)}: #${Save.worldRank}`;
+      this.applyLanguage();
+      this.maybeShowTutorialWelcome();
+    } else if (st.isGuest) {
+      this.maybeShowTutorialWelcome();
+    } else {
+      document.getElementById('menu-screen')?.classList.remove('active');
+      this._switchAuthMode?.('login');
+      document.getElementById('auth-screen')?.classList.add('active');
+    }
+  }
+
+  maybeShowTutorialWelcome() {
+    const hasProgress = Save.rankPts > 0 || Save.coins !== 500;
+    if (!hasProgress && !localStorage.getItem('bp_tut_done') && !localStorage.getItem('bp_tut_dismissed')) {
+      const wEl = document.getElementById('tutorial-welcome-screen');
+      if (wEl) wEl.classList.add('active');
+    }
+  }
+
+  applyAuthLang() {
+    const en = this.lang === 'en';
+    const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setT('btn-auth-lang', en ? '🌐 EN' : '🌐 VI');
+    setT('auth-tagline', en
+      ? 'Realistic 3D badminton · free on PC and mobile'
+      : 'Đấu cầu lông 3D chân thực · miễn phí trên máy tính & điện thoại');
+    setT('auth-notice', en
+      ? 'Official site • Free Cloud Save powered by Supabase'
+      : 'Trang chính thức • Đồng bộ Cloud Save qua Supabase miễn phí');
+    setT('tab-auth-login', en ? 'Log in' : 'Đăng nhập');
+    setT('tab-auth-signup', en ? 'Sign up' : 'Đăng ký');
+    setT('lbl-auth-name', en ? 'Name' : 'Tên tài khoản');
+    setT('lbl-auth-pass', en ? 'Password' : 'Mật khẩu');
+    setT('lbl-auth-code', en ? 'Recovery code' : 'Mã khôi phục');
+    setT('lbl-auth-newpass', en ? 'New password' : 'Mật khẩu mới');
+    const nameInp = document.getElementById('auth-username');
+    if (nameInp) nameInp.placeholder = en ? 'e.g. hungpro' : 'vd: hungpro';
+    const passInp = document.getElementById('auth-password');
+    if (passInp) passInp.placeholder = en ? 'Min 6 characters' : 'Tối thiểu 6 ký tự';
+    const newPassInp = document.getElementById('auth-new-password');
+    if (newPassInp) newPassInp.placeholder = en ? 'Min 6 characters' : 'Tối thiểu 6 ký tự';
+    const m = this.authMode || 'login';
+    setT('btn-auth-forgot', m === 'reset'
+      ? (en ? '← Back to Log in' : '← Quay lại Đăng nhập')
+      : (en ? 'Forgot your password?' : 'Quên mật khẩu?'));
+    setT('btn-auth-submit', m === 'signup'
+      ? (en ? 'Sign up' : 'Đăng ký')
+      : (m === 'reset' ? (en ? 'Reset password' : 'Đặt lại mật khẩu') : (en ? 'Log in' : 'Đăng nhập')));
+    setT('lbl-auth-google', en ? 'Sign in with Google' : 'Đăng nhập bằng Google');
+    setT('btn-auth-guest', en ? 'Play as guest' : 'Chơi với tư cách Khách');
+    setT('auth-foot', en
+      ? 'Your game is saved in the cloud: log in from any device. Guest progress stays local on this device.'
+      : 'Tiến trình được lưu lên đám mây: đăng nhập ở mọi máy hoặc điện thoại. Khách chỉ lưu tạm trên thiết bị này.');
+    setT('auth-rec-title', en ? 'SAVE YOUR RECOVERY CODE' : 'LƯU MÃ KHÔI PHỤC MẬT KHẨU');
+    setT('auth-rec-sub', en
+      ? 'Write this down to reset your password anytime (shown once):'
+      : 'Ghi lại mã này để lấy lại tài khoản nếu quên mật khẩu (chỉ hiện 1 lần):');
+    setT('btn-auth-rec-copy', en ? '📋 Copy code' : '📋 Sao chép mã');
+    setT('btn-auth-rec-done', en ? '▶ Enter game' : '▶ Vào game');
+    setT('acct-modal-title', en ? 'ACCOUNT & CLOUD' : 'TÀI KHOẢN & CLOUD');
+    setT('btn-acct-sync', en ? '☁ SYNC CLOUD NOW' : '☁ ĐỒNG BỘ CLOUD NGAY');
+    setT('btn-acct-open-login', en ? 'LOG IN / SIGN UP' : 'ĐĂNG NHẬP / ĐĂNG KÝ');
+    setT('btn-acct-logout', en ? 'SIGN OUT' : 'ĐĂNG XUẤT');
+  }
+
+  updateAccountPill() {
+    const lbl = document.getElementById('acct-pill-lbl');
+    const dot = document.getElementById('acct-dot');
+    if (!lbl || !dot) return;
+    const st = AuthCloud.getStatus();
+    const en = this.lang === 'en';
+    dot.className = 'acct-dot';
+    if (st.loggedIn) {
+      lbl.textContent = (st.displayName || st.username || 'PRO').slice(0, 12);
+      dot.classList.add(st.syncState === 'syncing' ? 'syncing' : (st.syncState === 'error' ? 'error' : 'synced'));
+    } else if (st.isGuest) {
+      lbl.textContent = en ? 'GUEST' : 'KHÁCH';
+      dot.classList.add('guest');
+    } else {
+      lbl.textContent = en ? 'LOG IN' : 'ĐĂNG NHẬP';
+    }
+  }
+
+  openAccountModal() {
+    const st = AuthCloud.getStatus();
+    const en = this.lang === 'en';
+    const box = document.getElementById('acct-summary');
+    const btnSync = document.getElementById('btn-acct-sync');
+    const btnLogin = document.getElementById('btn-acct-open-login');
+    const btnOut = document.getElementById('btn-acct-logout');
+    if (box) {
+      if (st.loggedIn) {
+        const provLbl = st.provider === 'google' ? 'Google OAuth' : (en ? 'Name & Password' : 'Tên & Mật khẩu');
+        const syncLbl = st.syncState === 'syncing'
+          ? (en ? 'Syncing...' : 'Đang đồng bộ...')
+          : (st.syncState === 'error' ? (en ? 'Sync error' : 'Lỗi đồng bộ') : (en ? 'Cloud synced ✓' : 'Đã lưu Cloud ✓'));
+        const tStr = st.lastSyncAt ? new Date(st.lastSyncAt).toLocaleTimeString() : '—';
+        box.innerHTML = `
+          <div><b>${en ? 'Account' : 'Tài khoản'}:</b> ${st.displayName || st.username} (@${st.username})</div>
+          <div><b>${en ? 'Method' : 'Phương thức'}:</b> ${provLbl}</div>
+          <div><b>${en ? 'Status' : 'Trạng thái'}:</b> ${syncLbl} (${tStr})</div>
+          <div><b>${en ? 'Coins / Rank' : 'Xu / Hạng'}:</b> ${Save.coins.toLocaleString()} • #${Save.worldRank}</div>
+        `;
+      } else {
+        box.innerHTML = en
+          ? `<div><b>Mode:</b> Guest (Local device only)</div><div><b>Coins / Rank:</b> ${Save.coins.toLocaleString()} • #${Save.worldRank}</div><div style="margin-top:6px;color:#ffd65a;">Sign in to save your rackets, shoes &amp; rank to the cloud!</div>`
+          : `<div><b>Chế độ:</b> Khách (chỉ lưu trên máy này)</div><div><b>Xu / Hạng:</b> ${Save.coins.toLocaleString()} • #${Save.worldRank}</div><div style="margin-top:6px;color:#ffd65a;">Đăng nhập để lưu vợt, giày &amp; hạng lên đám mây!</div>`;
+      }
+    }
+    if (btnSync) btnSync.style.display = st.loggedIn ? '' : 'none';
+    if (btnLogin) btnLogin.style.display = st.loggedIn ? 'none' : '';
+    if (btnOut) btnOut.style.display = st.loggedIn ? '' : 'none';
+    this.applyAuthLang();
+    document.getElementById('account-screen')?.classList.add('active');
   }
 
   updateActionPadState(canHitNow, isHighLob) {

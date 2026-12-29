@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=74" />
+  <link rel="stylesheet" href="style.css?v=75" />
   <script type="importmap">
     {
       "imports": {
@@ -64,6 +64,10 @@
         <h1 class="brand-title menu-brand-title">BADMINTON PRO 3D</h1>
       </div>
       <div class="topbar-right">
+        <button class="stat-pill account-pill" id="btn-menu-account" title="Tài khoản & Cloud Save">
+          <span class="acct-dot" id="acct-dot"></span>
+          <span id="acct-pill-lbl">ĐĂNG NHẬP</span>
+        </button>
         <div class="stat-pill gold" id="menu-coins">XU: 500</div>
         <div class="stat-pill cyan" id="menu-rank">HẠNG TG: #150</div>
         <button class="icon-pill lang-pill" id="btn-menu-lang" title="Switch Language (VI / EN)">🌐 VI</button>
@@ -661,7 +665,101 @@
     </div>
   </div>
 
+  <!-- POKÉSURVIVOR-STYLE LOGIN / SIGN UP OVERLAY (Floats cleanly over live 3D arena!) -->
+  <div id="auth-screen" class="overlay auth-overlay">
+    <div class="auth-card">
+      <div class="auth-head">
+        <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
+        <h1 class="auth-title">BADMINTON PRO 3D</h1>
+        <div class="auth-subtitle">BWF WORLD TOUR</div>
+        <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
+        <p class="auth-notice" id="auth-notice">Trang chính thức • Đồng bộ Cloud Save qua Supabase miễn phí</p>
+      </div>
+
+      <div class="auth-tabs" id="auth-tabs">
+        <button type="button" class="auth-tab active" id="tab-auth-login">Đăng nhập</button>
+        <button type="button" class="auth-tab" id="tab-auth-signup">Đăng ký</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" autocomplete="on" novalidate>
+        <div class="auth-fields-grid" id="auth-fields-main">
+          <label class="auth-field">
+            <span id="lbl-auth-name">Tên tài khoản</span>
+            <input type="text" id="auth-username" maxlength="16" autocomplete="username" placeholder="vd: hungpro" />
+          </label>
+          <label class="auth-field">
+            <span id="lbl-auth-pass">Mật khẩu</span>
+            <input type="password" id="auth-password" maxlength="64" autocomplete="current-password" placeholder="Tối thiểu 6 ký tự" />
+          </label>
+        </div>
+
+        <div class="auth-fields-grid auth-reset-extra" id="auth-fields-reset" style="display:none;">
+          <label class="auth-field">
+            <span id="lbl-auth-code">Mã khôi phục</span>
+            <input type="text" id="auth-recovery-code" maxlength="12" placeholder="XXXX-XXXX" />
+          </label>
+          <label class="auth-field">
+            <span id="lbl-auth-newpass">Mật khẩu mới</span>
+            <input type="password" id="auth-new-password" maxlength="64" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" />
+          </label>
+        </div>
+
+        <div class="auth-meta-row">
+          <button type="button" class="auth-link" id="btn-auth-forgot">Quên mật khẩu?</button>
+          <span class="auth-inline-msg" id="auth-msg"></span>
+        </div>
+
+        <button type="submit" class="auth-btn gold" id="btn-auth-submit">Đăng nhập</button>
+      </form>
+
+      <div class="auth-alt-stack" id="auth-alt-stack">
+        <button type="button" class="auth-btn google" id="btn-auth-google">
+          <svg class="google-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+          </svg>
+          <span id="lbl-auth-google">Đăng nhập bằng Google</span>
+        </button>
+        <button type="button" class="auth-btn guest" id="btn-auth-guest">Chơi với tư cách Khách</button>
+      </div>
+
+      <p class="auth-foot" id="auth-foot">Tiến trình được lưu lên đám mây: đăng nhập ở mọi máy hoặc điện thoại. Khách chỉ lưu tạm trên thiết bị này.</p>
+    </div>
+  </div>
+
+  <!-- RECOVERY CODE REVEAL MODAL (Shown once after Sign Up / Password Reset) -->
+  <div id="auth-recovery-screen" class="overlay modal-backdrop">
+    <div class="auth-card auth-recovery-card">
+      <div class="auth-subtitle" style="margin-bottom:4px;">☁ CLOUD SAVE • ĐÃ SẴN SÀNG</div>
+      <h2 class="auth-rec-title" id="auth-rec-title">LƯU MÃ KHÔI PHỤC MẬT KHẨU</h2>
+      <p class="auth-tagline" id="auth-rec-sub">Ghi lại mã này để lấy lại tài khoản nếu quên mật khẩu (chỉ hiện 1 lần):</p>
+      <div class="auth-code-box" id="auth-rec-code">XXXX-XXXX</div>
+      <div class="auth-rec-actions">
+        <button type="button" class="auth-btn guest" id="btn-auth-rec-copy">📋 Sao chép mã</button>
+        <button type="button" class="auth-btn gold" id="btn-auth-rec-done">▶ Vào game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACCOUNT & CLOUD SYNC MODAL (Opened via Menu Topbar Account Pill) -->
+  <div id="account-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box center-box account-card">
+      <div class="modal-head">
+        <h2 id="acct-modal-title">TÀI KHOẢN &amp; CLOUD SAVE</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
+      </div>
+      <div id="acct-summary" class="acct-summary"></div>
+      <div class="acct-actions">
+        <button class="btn primary full-span" id="btn-acct-sync">☁ ĐỒNG BỘ CLOUD NGAY</button>
+        <button class="btn gold-btn full-span" id="btn-acct-open-login" style="display:none;">ĐĂNG NHẬP / ĐĂNG KÝ</button>
+        <button class="btn red full-span" id="btn-acct-logout">ĐĂNG XUẤT</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=74"></script>
+  <script type="module" src="js/main.js?v=75"></script>
 </body>
 </html>
