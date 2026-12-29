@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, GRAVITY } from './constants.js?v=98';
+import { COURT, GRAVITY } from './constants.js?v=99';
 
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER
@@ -106,46 +106,47 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
       // High-contact 2-beat deceptive fake-smash drop! Slices sharply downward just over net & dies near short line
       peakY = Math.max(startPos.y + 0.02, 1.61);
       elevSeed = startPos.y > 2.0 ? -5.8 : 4.0;
-      minS = 11; maxS = 44; break;
+      minS = 5.0; maxS = 44; break;
     case 'Drop':
       // Crisp downward sliced drop from backcourt (lands tight at net in ~0.72–0.84s -> punishes players stuck deep!)
       peakY = Math.max(startPos.y + 0.04, 1.62);
       elevSeed = startPos.y > 1.9 ? -1.5 : 11.5;
-      minS = 10; maxS = 40; break;
+      minS = 4.5; maxS = 40; break;
     case 'NetShot':
       peakY = Math.max(startPos.y + 0.05, 1.64);
-      elevSeed = 36; minS = 5.5; maxS = 24; break;
+      elevSeed = 36; minS = 3.5; maxS = 24; break;
     case 'ServeShort':
-      peakY = 1.64; elevSeed = 22; minS = 9; maxS = 26; break;
+      peakY = 1.64; elevSeed = 22; minS = 4.5; maxS = 26; break;
     case 'JumpDrive':
-      // Flat explosive mid-air intercept drive from high contact
+      // Flat explosive mid-air intercept drive from high contact (lower minS prevents mid-court overshoot!)
       peakY = Math.max(startPos.y + 0.02, 1.70);
       elevSeed = startPos.y > 2.0 ? -2.8 : 4.5;
-      minS = 32; maxS = 84 * powerMult; break;
+      minS = 12; maxS = 84 * powerMult; break;
     case 'Drive':
       peakY = Math.max(startPos.y + 0.04, 1.72);
       elevSeed = startPos.y > 1.65 ? 2.0 : 8.0;
-      minS = 28; maxS = 75 * powerMult; break;
+      minS = 11; maxS = 75 * powerMult; break;
     case 'JumpClear':
       // Explosive mid-air punch clear over opponent's head (2-beat deception from identical smash arch!)
       peakY = 3.70;
-      elevSeed = 21; minS = 28; maxS = 84 * powerMult; break;
+      elevSeed = 21; minS = 10; maxS = 84 * powerMult; break;
     case 'AttackClear':
       // Crisp punching clear over a net-hugger (~1.25s from net to deep baseline, arcs high enough past net overhead!)
       peakY = 3.25;
-      elevSeed = 28; minS = 26; maxS = 78 * powerMult; break;
+      elevSeed = 28; minS = 10; maxS = 78 * powerMult; break;
     case 'ServeFlick':
-      peakY = 3.55; elevSeed = 28; minS = 22; maxS = 58; break;
+      peakY = 3.55; elevSeed = 28; minS = 10; maxS = 58; break;
     case 'Lift':
-      peakY = 4.35; elevSeed = 40; minS = 18; maxS = 68; break;
+      peakY = 4.35; elevSeed = 40; minS = 9; maxS = 68; break;
     case 'ServeHigh':
-      peakY = 5.65; elevSeed = 46; minS = 22; maxS = 68; break;
+      peakY = 5.65; elevSeed = 46; minS = 10; maxS = 68; break;
     default:
-      peakY = 5.40; elevSeed = 34; minS = 20; maxS = 76 * powerMult; break;
+      peakY = 5.40; elevSeed = 34; minS = 9; maxS = 76 * powerMult; break;
   }
 
   let elevDeg = elevSeed;
   const margin = (shotType === 'NetShot' || shotType === 'ServeShort' || shotType === 'Drop' || shotType === 'JumpDrop') ? 0.03 : 0.08;
+  let lastBestVel = null;
   for (let aTry = 0; aTry < 7; aTry++) {
     const rad = elevDeg * Math.PI / 180;
     const ux = dirX * Math.cos(rad);
@@ -159,12 +160,12 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
       bestS = mid; bestClearY = sim.netClearY;
       if (achieved < dist) lo = mid; else hi = mid;
     }
+    lastBestVel = new THREE.Vector3(ux * bestS, uy * bestS, uz * bestS);
     if (bestClearY >= netH + margin || bestClearY < -10) {
-      return new THREE.Vector3(ux * bestS, uy * bestS, uz * bestS);
+      return lastBestVel;
     }
     elevDeg += (shotType === 'Drive') ? 2.5 : 4.2;
   }
-  const rad = elevDeg * Math.PI / 180;
-  const spd = (minS + maxS) * 0.55;
-  return new THREE.Vector3(dirX * Math.cos(rad) * spd, Math.sin(rad) * spd, dirZ * Math.cos(rad) * spd);
+  // Never fire an unsolved (minS + maxS) * 0.55 rocket (fixes rare Drive 8m overshoot!)
+  return lastBestVel || new THREE.Vector3(dirX * 14, 4.5, dirZ * 14);
 }

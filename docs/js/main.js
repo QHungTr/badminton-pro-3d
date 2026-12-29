@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=98';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=98';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=98';
-import { SoundBank } from './audio.js?v=98';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=98';
-import { AthleteActor } from './athlete.js?v=98';
-import { SocialMultiManager } from './multiplayer.js?v=98';
-import { getLang, setLang, t } from './i18n.js?v=98';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=98';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=98';
+} from './constants.js?v=99';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=99';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=99';
+import { SoundBank } from './audio.js?v=99';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=99';
+import { AthleteActor } from './athlete.js?v=99';
+import { SocialMultiManager } from './multiplayer.js?v=99';
+import { getLang, setLang, t } from './i18n.js?v=99';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=99';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=99';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=98';
-import { TutorialManager } from './tutorial.js?v=98';
-import { AuthCloud } from './auth.js?v=98';
+} from './gacha.js?v=99';
+import { TutorialManager } from './tutorial.js?v=99';
+import { AuthCloud } from './auth.js?v=99';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -567,7 +567,7 @@ class BadmintonGame {
     // Dual-Ring Additive Smash Shockwave + Feather Debris FX + Camera-Facing Billboard Ribbon Trail (Zero-GC 60 FPS!)
     this.shockwaves = new SmashShockwaveEffect(this.scene);
     this.featherFX = new FeatherBurstFX(this.scene);
-    this.arenaWind = new THREE.Vector3((Math.random() - 0.5) * 0.55, 0, (Math.random() - 0.5) * 0.30);
+    this.arenaWind = new THREE.Vector3((Math.random() - 0.5) * 0.18, 0, (Math.random() - 0.5) * 0.10);
     this.shuttleTrail = new ShuttleTrailRenderer(this.scene);
     this.hawkEyeSystem = new HawkEyeSystem(this.scene, this.camera);
 
@@ -5772,10 +5772,10 @@ class BadmintonGame {
           ? 'Shuttle feathers are frayed! Request a new shuttle when serving.'
           : 'Quả cầu đã rụng nhiều lông & bay lắc! Khi giao cầu có thể xin đổi cầu mới.');
       }
-      // Compute aerodynamic drift bias when shuttle is damaged (< 70%)
+      // Compute realistic gentle aerodynamic drift bias when shuttle is damaged (< 70%)
       if (this.shuttleWear < 70) {
         const dmg = THREE.MathUtils.clamp((70 - this.shuttleWear) / 60, 0, 1);
-        this.shuttleDriftBias.set((Math.random() - 0.5) * 3.4 * dmg, (Math.random() - 0.5) * 1.4 * dmg);
+        this.shuttleDriftBias.set((Math.random() - 0.5) * 0.85 * dmg, (Math.random() - 0.5) * 0.45 * dmg);
       } else {
         this.shuttleDriftBias.set(0, 0);
       }
@@ -6545,13 +6545,19 @@ class BadmintonGame {
     }
     targetPos.x += (Math.random() - 0.5) * scatter;
     targetPos.z += (Math.random() - 0.5) * scatter;
-    // Keep ALL AI shots disciplined inside the court lines (prevents BWF Legend from constantly gifting OUT points!)
+    // Keep ALL AI shots disciplined inside the court lines (especially BWF Legend — very rare unforced outs!)
     if (!actor.isHuman && !this.isMenuDemo) {
-      const marginX = [0.16, 0.20, 0.22, 0.26][THREE.MathUtils.clamp(this.difficulty, 0, 3)];
-      const marginZ = [0.18, 0.22, 0.26, 0.30][THREE.MathUtils.clamp(this.difficulty, 0, 3)];
+      const wearSafe = this.shuttleWear < 70 ? 0.18 : 0.0;
+      const marginX = [0.16, 0.22, 0.28, 0.36][THREE.MathUtils.clamp(this.difficulty, 0, 3)] + wearSafe;
+      const marginZ = [0.18, 0.24, 0.30, 0.38][THREE.MathUtils.clamp(this.difficulty, 0, 3)] + wearSafe * 0.5;
       const hwC = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - marginX;
       targetPos.x = THREE.MathUtils.clamp(targetPos.x, -hwC, hwC);
       targetPos.z = THREE.MathUtils.clamp(targetPos.z, -(COURT.HALF_L - marginZ), COURT.HALF_L - marginZ);
+      // BWF Top 10 / Legend gently read the indoor arena AC draft
+      if (this.difficulty >= 2 && this.arenaWind) {
+        targetPos.x = THREE.MathUtils.clamp(targetPos.x - this.arenaWind.x * 0.45, -hwC, hwC);
+        targetPos.z = THREE.MathUtils.clamp(targetPos.z - this.arenaWind.z * 0.45, -(COURT.HALF_L - marginZ), COURT.HALF_L - marginZ);
+      }
     }
 
     actor.isSwinging = true;
@@ -6792,8 +6798,9 @@ class BadmintonGame {
         const hw = (this.mode === 'Doubles' ? COURT.HALF_W_DOUBLES : COURT.HALF_W_SINGLES) - 0.30;
         const ox = actor.primaryOpp ? actor.primaryOpp.root.position.x : 0;
         const oz = actor.primaryOpp ? actor.primaryOpp.root.position.z : 3.6 * oppSide;
-        // Tactical 4-corner targeting: attack the open side opposite the player!
-        const tx = ox > 0.45 ? -hw * 0.85 : (ox < -0.45 ? hw * 0.85 : (Math.random() > 0.5 ? hw * 0.82 : -hw * 0.82));
+        // Tactical 4-corner targeting: attack the open side opposite the player (safer margin on worn shuttles!)
+        const sideAimRatio = this.shuttleWear < 70 ? 0.72 : (this.difficulty === 3 ? 0.80 : 0.84);
+        const tx = ox > 0.45 ? -hw * sideAimRatio : (ox < -0.45 ? hw * sideAimRatio : (Math.random() > 0.5 ? hw * sideAimRatio : -hw * sideAimRatio));
         const smashChance = this.isMenuDemo ? 0.42 : [0.22, 0.50, 0.70, 0.84][this.difficulty];
         const oppAtNet = Math.abs(oz) < 2.65;
         const oppDeep = Math.abs(oz) > 4.55;
@@ -6858,12 +6865,12 @@ class BadmintonGame {
         this.shuttleVel.x += this.arenaWind.x * altFactor * sdt;
         this.shuttleVel.z += this.arenaWind.z * altFactor * sdt;
       }
-      // Damaged / missing-feather shuttlecock aerodynamic instability & helical lateral drift (< 70% wear!)
+      // Damaged / missing-feather shuttlecock aerodynamic instability & gentle lateral wobble (< 70% wear!)
       if (!this.isMenuDemo && this.shuttleWear < 70) {
         const dmg = THREE.MathUtils.clamp((70 - this.shuttleWear) / 60, 0, 1);
         const phase = this.shuttleFlightAge * (13 + dmg * 9) + (this.shuttleWobbleSeed || 0);
-        const wx = Math.sin(phase) * (1.85 * dmg) + (this.shuttleDriftBias ? this.shuttleDriftBias.x : 0);
-        const wz = Math.cos(phase * 0.78) * (0.95 * dmg) + (this.shuttleDriftBias ? this.shuttleDriftBias.y : 0);
+        const wx = Math.sin(phase) * (0.55 * dmg) + (this.shuttleDriftBias ? this.shuttleDriftBias.x : 0);
+        const wz = Math.cos(phase * 0.78) * (0.35 * dmg) + (this.shuttleDriftBias ? this.shuttleDriftBias.y : 0);
         this.shuttleVel.x += wx * sdt;
         this.shuttleVel.z += wz * sdt;
       }
