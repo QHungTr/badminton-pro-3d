@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=119" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=119" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=119" />
-  <link rel="manifest" href="manifest.json?v=119" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=120" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=120" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=120" />
+  <link rel="manifest" href="manifest.json?v=120" />
   <title>Badminton Pro 3D • BWF World Tour</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=119" />
+  <link rel="stylesheet" href="style.css?v=120" />
   <script type="importmap">
     {
       "imports": {
@@ -131,6 +131,11 @@
           <span class="mc-title">HƯỚNG DẪN CHƠI</span>
           <span class="mc-sub">Tập 7 bước • Bắt buộc • +1.000 Xu</span>
         </button>
+        <button class="mode-card bag-indigo nav-tile" id="btn-inventory">
+          <span class="mc-tile-ico">🎒</span>
+          <span class="mc-title">TÚI ĐỒ</span>
+          <span class="mc-sub">Vợt &amp; Giày đã sở hữu</span>
+        </button>
         <button class="mode-card shop-gold nav-tile" id="btn-shop">
           <span class="mc-tile-ico">🛍️</span>
           <span class="mc-title">CỬA HÀNG & VĐV</span>
@@ -239,7 +244,32 @@
         <button type="button" class="career-tab active" data-gtab="racket" id="gtab-racket">🏸 VỢT</button>
         <button type="button" class="career-tab" data-gtab="shoe" id="gtab-shoe">👟 GIÀY</button>
       </div>
+      <div id="gift-toolbar" class="inv-toolbar"></div>
       <div id="gift-grid" class="gift-grid scroll-list"></div>
+    </div>
+  </div>
+
+  <!-- INVENTORY / BAG SCREEN (OWNED RACKETS & SHOES • EQUIP OR GIFT TO FRIENDS) -->
+  <div id="inventory-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box wide inv-modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="inv-modal-title">🎒 TÚI ĐỒ CỦA TÔI</h2>
+          <div id="inv-modal-sub" class="career-subline">Quản lý, trang bị &amp; tặng Vợt / Giày cho bạn bè</div>
+        </div>
+        <div class="shop-head-right">
+          <span class="stat-pill gold" id="inv-count-pill">0 Vợt • 0 Giày</span>
+          <button class="btn-sm" data-back="menu">✕ Đóng</button>
+        </div>
+      </div>
+      <div id="inv-equipped-strip" class="inv-eq-strip"></div>
+      <div class="career-tabs inv-tabs" id="inv-tabs">
+        <button type="button" class="career-tab active" data-itab="racket" id="itab-racket">🏸 VỢT</button>
+        <button type="button" class="career-tab" data-itab="shoe" id="itab-shoe">👟 GIÀY</button>
+      </div>
+      <div id="inv-toolbar" class="inv-toolbar"></div>
+      <div id="inv-gift-picker" class="inv-gift-picker" style="display:none;"></div>
+      <div id="inv-grid" class="gift-grid scroll-list"></div>
     </div>
   </div>
 
@@ -747,7 +777,7 @@
     <div class="auth-card">
       <div class="auth-head">
         <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
-        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=119" alt="Badminton Pro 3D" width="52" height="52" />
+        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=120" alt="Badminton Pro 3D" width="52" height="52" />
         <h1 class="auth-title">BADMINTON PRO 3D</h1>
         <div class="auth-subtitle">BWF WORLD TOUR</div>
         <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
@@ -867,6 +897,6 @@
 
   <div id="mp-invite-popup" class="mp-invite-popup" aria-live="polite"></div>
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=119"></script>
+  <script type="module" src="js/main.js?v=120"></script>
 </body>
 </html>

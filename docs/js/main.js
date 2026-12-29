@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=119';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=119';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=119';
-import { SoundBank } from './audio.js?v=119';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=119';
-import { AthleteActor } from './athlete.js?v=119';
-import { SocialMultiManager } from './multiplayer.js?v=119';
-import { getLang, setLang, t } from './i18n.js?v=119';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=119';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=119';
+} from './constants.js?v=120';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=120';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=120';
+import { SoundBank } from './audio.js?v=120';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=120';
+import { AthleteActor } from './athlete.js?v=120';
+import { SocialMultiManager } from './multiplayer.js?v=120';
+import { getLang, setLang, t } from './i18n.js?v=120';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=120';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=120';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=119';
-import { TutorialManager } from './tutorial.js?v=119';
-import { AuthCloud } from './auth.js?v=119';
+} from './gacha.js?v=120';
+import { TutorialManager } from './tutorial.js?v=120';
+import { AuthCloud } from './auth.js?v=120';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1882,7 +1882,28 @@ class BadmintonGame {
       if (!btn) return;
       this.sound.play('click');
       this._giftTab = btn.dataset.gtab;
+      this._giftFilter = 'ALL';
+      this._giftQuery = '';
       this.renderGiftGrid();
+    });
+    if ($('btn-inventory')) $('btn-inventory').onclick = () => {
+      this.sound.play('click');
+      this._invTab = this._invTab || 'racket';
+      this._invFilter = 'ALL';
+      this._invQuery = '';
+      this._invGiftPick = null;
+      this.renderInventoryModal();
+      showOnly('inventory-screen');
+    };
+    if ($('inv-tabs')) $('inv-tabs').addEventListener('click', e => {
+      const btn = e.target.closest('[data-itab]');
+      if (!btn) return;
+      this.sound.play('click');
+      this._invTab = btn.dataset.itab;
+      this._invFilter = 'ALL';
+      this._invQuery = '';
+      this._invGiftPick = null;
+      this.renderInventoryModal();
     });
     $('btn-training').onclick = () => { this.sound.play('click'); showOnly('training-screen'); };
     if ($('btn-tutorial')) $('btn-tutorial').onclick = () => { this.sound.play('click'); this.tutorial.start(); };
@@ -2736,6 +2757,10 @@ class BadmintonGame {
     setT('#btn-career .mc-title', 'careerTitle'); setT('#btn-career .mc-sub', 'careerSub');
     setT('#btn-training .mc-title', 'trainTitle'); setT('#btn-training .mc-sub', 'trainSub');
     setT('#btn-tutorial .mc-title', 'tutTitle'); setT('#btn-tutorial .mc-sub', 'tutSub');
+    const invTitle = document.querySelector('#btn-inventory .mc-title');
+    if (invTitle) invTitle.textContent = l === 'en' ? 'INVENTORY' : 'TÚI ĐỒ';
+    const invSub = document.querySelector('#btn-inventory .mc-sub');
+    if (invSub) invSub.textContent = l === 'en' ? 'Owned Rackets & Shoes' : 'Vợt & Giày đã sở hữu';
     setT('#btn-shop .mc-title', 'shopTitle'); setT('#btn-shop .mc-sub', 'shopSub');
     setT('#btn-settings .mc-title', 'settingsTitle');
     setT('#btn-settings-tutorial', 'btnPlayTutorial');
@@ -3778,46 +3803,129 @@ class BadmintonGame {
     if (!f) return;
     this._giftTargetId = friendId;
     this._giftTab = this._giftTab || 'racket';
+    this._giftFilter = 'ALL';
+    this._giftQuery = '';
     const en = this.lang === 'en';
     const tEl = document.getElementById('gift-modal-title');
     if (tEl) tEl.textContent = en ? `🎁 GIFT TO ${f.name.toUpperCase()}` : `🎁 TẶNG QUÀ CHO ${f.name.toUpperCase()}`;
     const sEl = document.getElementById('gift-modal-sub');
-    if (sEl) sEl.textContent = en ? 'Strictly Rackets & Shoes only (no Coins or Stats)' : 'Chỉ cho phép tặng Vợt & Giày (không tặng Xu hoặc chỉ số)';
-    document.getElementById('friends-screen')?.classList.remove('active');
+    if (sEl) sEl.textContent = en ? 'All 107 Rackets & 103 Shoes • Owned, Limited, Legend & Mythic included!' : 'Đầy đủ 107 Vợt & 103 Giày (có cả Giới Hạn, Huyền Thoại, Tối Thượng)!';
+    document.querySelectorAll('.overlay').forEach(x => x.classList.remove('active'));
     document.getElementById('gift-screen')?.classList.add('active');
     this.renderGiftGrid();
   }
 
-  renderGiftGrid() {
+  _buildGearToolbar(toolbarEl, state, isRkt, onChange, includeOwnedChip = true) {
+    if (!toolbarEl) return;
+    const en = this.lang === 'en';
+    const metaMap = isRkt ? RACKET_TIER_META : SHOE_TIER_META;
+    const tierOrder = isRkt ? RACKET_TIER_ORDER : SHOE_TIER_ORDER;
+    const chips = [{ key: 'ALL', label: en ? 'ALL' : 'TẤT CẢ', col: '#35f5c6' }];
+    if (includeOwnedChip) chips.push({ key: 'OWNED', label: en ? 'IN BAG' : 'TRONG TÚI', col: '#38bdf8' });
+    [...tierOrder].reverse().forEach(tk => {
+      const m = metaMap[tk] || { label: tk, labelVi: tk, color: '#94a3b8' };
+      chips.push({ key: tk, label: en ? m.label : m.labelVi, col: m.color });
+    });
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    toolbarEl.innerHTML = `
+      <input type="search" class="inv-search" placeholder="${en ? 'Search racket/shoe name or brand...' : 'Tìm tên vợt/giày hoặc hãng...'}" value="${esc(state.query)}" />
+      <div class="inv-filter-row">
+        ${chips.map(c => `<button type="button" class="inv-chip${state.filter === c.key ? ' active' : ''}" data-filter="${c.key}" style="--chip-col:${c.col};">${c.label}</button>`).join('')}
+      </div>
+    `;
+    const inp = toolbarEl.querySelector('input');
+    if (inp) {
+      inp.oninput = () => { state.query = inp.value; onChange(false); };
+    }
+    toolbarEl.querySelectorAll('[data-filter]').forEach(b => {
+      b.onclick = () => {
+        this.sound.play('click');
+        state.filter = b.dataset.filter;
+        onChange(true);
+      };
+    });
+  }
+
+  renderGiftGrid(rebuildToolbar = true) {
     const en = this.lang === 'en';
     const kind = (this._giftTab === 'shoe') ? 'shoe' : 'racket';
     document.querySelectorAll('#gift-tabs [data-gtab]').forEach(el => {
       el.classList.toggle('active', el.dataset.gtab === kind);
     });
+    const gtabR = document.getElementById('gtab-racket');
+    const gtabS = document.getElementById('gtab-shoe');
+    if (gtabR) gtabR.textContent = en ? `🏸 RACKETS (${RACKET_TIERS.length - 1})` : `🏸 VỢT (${RACKET_TIERS.length - 1})`;
+    if (gtabS) gtabS.textContent = en ? `👟 SHOES (${SHOE_TIERS.length - 1})` : `👟 GIÀY (${SHOE_TIERS.length - 1})`;
     const grid = document.getElementById('gift-grid');
     if (!grid) return;
     const isRkt = kind === 'racket';
     const arr = isRkt ? RACKET_TIERS : SHOE_TIERS;
     const ownedSet = new Set(isRkt ? Save.ownedRackets : Save.ownedShoes);
     const metaMap = isRkt ? RACKET_TIER_META : SHOE_TIER_META;
+    const tierRank = isRkt
+      ? { GAME: 0, TOUR: 1, PRO: 2, LIMITED: 3, LEGEND: 4, MYTHIC: 5 }
+      : { BASIC: 0, TOUR: 1, PRO: 2, LIMITED: 3, LEGEND: 4, MYTHIC: 5 };
 
-    // Sort owned items first so players see giftable bag items immediately; skip starter idx 0!
+    if (!this._giftFilter) this._giftFilter = 'ALL';
+    if (this._giftQuery == null) this._giftQuery = '';
+    const tbState = {
+      get filter() { return this._f; },
+      set filter(v) { this._f = v; },
+      get query() { return this._q; },
+      set query(v) { this._q = v; },
+      _f: this._giftFilter,
+      _q: this._giftQuery
+    };
+    const tbEl = document.getElementById('gift-toolbar');
+    if (rebuildToolbar && tbEl) {
+      this._buildGearToolbar(tbEl, tbState, isRkt, (rb) => {
+        this._giftFilter = tbState.filter;
+        this._giftQuery = tbState.query;
+        this.renderGiftGrid(rb);
+      }, true);
+    }
+
+    const q = (this._giftQuery || '').trim().toLowerCase();
+    // Show ALL non-starter items (removed old .slice(0, 60) which hid LEGEND & MYTHIC!).
+    // Sort: Owned in bag FIRST -> Highest rarity (MYTHIC Tối Thượng!) -> Highest cost.
     const items = arr.map((it, idx) => ({ it, idx }))
-      .filter(x => x.idx >= 1)
-      .sort((a, b) => (ownedSet.has(b.idx) ? 1 : 0) - (ownedSet.has(a.idx) ? 1 : 0) || a.it.cost - b.it.cost)
-      .slice(0, 60);
+      .filter(({ it, idx }) => {
+        if (idx < 1) return false;
+        if (this._giftFilter === 'OWNED' && !ownedSet.has(idx)) return false;
+        if (this._giftFilter && this._giftFilter !== 'ALL' && this._giftFilter !== 'OWNED' && it.tier !== this._giftFilter) return false;
+        if (q && !it.name.toLowerCase().includes(q) && !(it.brand || '').toLowerCase().includes(q) && !(it.tier || '').toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const oa = ownedSet.has(a.idx) ? 1 : 0;
+        const ob = ownedSet.has(b.idx) ? 1 : 0;
+        if (ob !== oa) return ob - oa;
+        const td = (tierRank[b.it.tier] ?? 0) - (tierRank[a.it.tier] ?? 0);
+        if (td !== 0) return td;
+        return b.it.cost - a.it.cost;
+      });
 
     const frag = document.createDocumentFragment();
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-friends';
+      empty.style.gridColumn = '1 / -1';
+      empty.textContent = en ? 'No items match your filter.' : 'Không tìm thấy vật phẩm phù hợp.';
+      frag.appendChild(empty);
+    }
     items.forEach(({ it, idx }) => {
       const owned = ownedSet.has(idx);
       const meta = metaMap[it.tier] || { label: it.tier, labelVi: it.tier, color: '#38bdf8' };
       const thumb = isRkt ? getRacketPreviewSrc(it, 'v=48') : getShoePreviewSrc(it, 'v=48');
       const card = document.createElement('div');
-      card.className = 'gift-card' + (owned ? ' owned' : '');
+      card.className = `gift-card tier-${it.tier}` + (owned ? ' owned' : '');
       card.innerHTML = `
-        <img class="gift-thumb" src="${thumb}" alt="${it.name}" loading="lazy" />
+        <div class="gift-thumb-wrap">
+          <img class="gift-thumb" src="${thumb}" alt="${it.name}" loading="lazy" />
+          <span class="gift-tier-pill" style="color:${meta.color};">${en ? meta.label : meta.labelVi}</span>
+        </div>
         <div class="gift-name">${it.name}</div>
-        <div class="gift-meta" style="color:${meta.color};">${en ? meta.label : meta.labelVi} • ${owned ? (en ? 'In your bag' : 'Trong túi đồ') : `${it.cost.toLocaleString()} ${en ? 'Coins' : 'Xu'}`}</div>
+        <div class="gift-meta" style="color:${meta.color};">${owned ? (en ? '✓ In your bag' : '✓ Trong túi đồ') : `${it.cost.toLocaleString()} ${en ? 'Coins' : 'Xu'}`}</div>
         <button type="button" class="btn ${owned ? 'primary' : 'blue'} small-btn full-span">
           ${owned ? (en ? '🎁 SEND FROM BAG' : '🎁 TẶNG TỪ TÚI') : (en ? `BUY & GIFT (${it.cost.toLocaleString()})` : `MUA & TẶNG (${it.cost.toLocaleString()} Xu)`)}
         </button>
@@ -3836,7 +3944,7 @@ class BadmintonGame {
           }
           this.sound.play('win');
           this.showToast(en ? `🎁 Sent ${it.name}!` : `🎁 Đã gửi tặng ${it.name}!`);
-          this.renderGiftGrid();
+          this.renderGiftGrid(false);
         } else if (Save.coins >= it.cost) {
           Save.coins -= it.cost;
           const res = this.social.sendItemGift(fid, kind, idx, it.name);
@@ -3847,11 +3955,215 @@ class BadmintonGame {
           }
           this.sound.play('win');
           this.showToast(en ? `🎁 Bought & gifted ${it.name}!` : `🎁 Đã mua & tặng ${it.name}!`);
-          this.renderGiftGrid();
+          this.renderGiftGrid(false);
         } else {
           this.showToast(en ? `Need ${it.cost.toLocaleString()} Coins!` : `Cần ${it.cost.toLocaleString()} Xu!`);
         }
       };
+      frag.appendChild(card);
+    });
+    grid.innerHTML = '';
+    grid.appendChild(frag);
+  }
+
+  renderInventoryModal(rebuildToolbar = true) {
+    const en = this.lang === 'en';
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const kind = (this._invTab === 'shoe') ? 'shoe' : 'racket';
+    const isRkt = kind === 'racket';
+    const ownedRkts = Save.ownedRackets;
+    const ownedShs = Save.ownedShoes;
+    const eqRktIdx = Save.racketTier;
+    const eqShoeIdx = Save.shoeTier;
+    const eqRkt = RACKET_TIERS[eqRktIdx] || RACKET_TIERS[0];
+    const eqShoe = SHOE_TIERS[eqShoeIdx] || SHOE_TIERS[0];
+
+    const tEl = document.getElementById('inv-modal-title');
+    if (tEl) tEl.textContent = en ? '🎒 MY INVENTORY' : '🎒 TÚI ĐỒ CỦA TÔI';
+    const sEl = document.getElementById('inv-modal-sub');
+    if (sEl) sEl.textContent = en ? 'Equip or gift any owned Racket & Shoe (incl. Mythic / Legend)' : 'Xem, trang bị hoặc tặng Vợt & Giày đã sở hữu (có cả Tối Thượng / Huyền Thoại)';
+    const pill = document.getElementById('inv-count-pill');
+    if (pill) pill.textContent = en ? `${ownedRkts.length} Rackets • ${ownedShs.length} Shoes` : `${ownedRkts.length} Vợt • ${ownedShs.length} Giày`;
+    const itabR = document.getElementById('itab-racket');
+    const itabS = document.getElementById('itab-shoe');
+    if (itabR) { itabR.textContent = `🏸 ${en ? 'RACKETS' : 'VỢT'} (${ownedRkts.length})`; itabR.classList.toggle('active', isRkt); }
+    if (itabS) { itabS.textContent = `👟 ${en ? 'SHOES' : 'GIÀY'} (${ownedShs.length})`; itabS.classList.toggle('active', !isRkt); }
+
+    const strip = document.getElementById('inv-equipped-strip');
+    if (strip) {
+      strip.innerHTML = `
+        <div class="inv-eq-chip">
+          <img src="${getRacketPreviewSrc(eqRkt, 'v=48')}" alt="${esc(eqRkt.name)}" />
+          <div class="inv-eq-copy">
+            <span class="inv-eq-lbl">${en ? 'EQUIPPED RACKET' : 'VỢT ĐANG DÙNG'}</span>
+            <span class="inv-eq-name">${esc(eqRkt.name)}</span>
+            <span class="inv-eq-stat">${en ? 'Pwr' : 'Lực'} +${Math.round((eqRkt.powerBonus || 0) * 100)}% • ${en ? 'Ctrl' : 'KS'} +${Math.round((eqRkt.precBonus || 0) * 100)}%</span>
+          </div>
+        </div>
+        <div class="inv-eq-chip">
+          <img src="${getShoePreviewSrc(eqShoe, 'v=48')}" alt="${esc(eqShoe.name)}" />
+          <div class="inv-eq-copy">
+            <span class="inv-eq-lbl">${en ? 'EQUIPPED SHOES' : 'GIÀY ĐANG DÙNG'}</span>
+            <span class="inv-eq-name">${esc(eqShoe.name)}</span>
+            <span class="inv-eq-stat">${en ? 'Spd' : 'Tốc'} +${(eqShoe.speedBonus || 0).toFixed(2)} • ${en ? 'Stam' : 'TL'} +${Math.round(eqShoe.staminaBonus || 0)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    if (!this._invFilter) this._invFilter = 'ALL';
+    if (this._invQuery == null) this._invQuery = '';
+    const tbState = {
+      get filter() { return this._f; },
+      set filter(v) { this._f = v; },
+      get query() { return this._q; },
+      set query(v) { this._q = v; },
+      _f: this._invFilter,
+      _q: this._invQuery
+    };
+    const tbEl = document.getElementById('inv-toolbar');
+    if (rebuildToolbar && tbEl) {
+      this._buildGearToolbar(tbEl, tbState, isRkt, (rb) => {
+        this._invFilter = tbState.filter;
+        this._invQuery = tbState.query;
+        this.renderInventoryModal(rb);
+      }, false);
+    }
+
+    // Inline Friend Picker for 2-tap gifting directly from Inventory!
+    const picker = document.getElementById('inv-gift-picker');
+    if (picker) {
+      const pick = this._invGiftPick;
+      if (!pick) {
+        picker.style.display = 'none';
+      } else {
+        const arrP = pick.kind === 'shoe' ? SHOE_TIERS : RACKET_TIERS;
+        const itemP = arrP[pick.idx];
+        const accepted = (this.social.friends || []).filter(f => f.status === 'accepted');
+        picker.style.display = 'flex';
+        picker.innerHTML = `
+          <div class="inv-gp-head">
+            <span>🎁 ${en ? 'Send' : 'Chọn bạn để tặng'}: <b>${esc(itemP ? itemP.name : '')}</b></span>
+            <button type="button" class="btn-mini dark" id="btn-inv-gp-cancel">✕</button>
+          </div>
+          <div class="inv-gp-list">
+            ${accepted.length
+              ? accepted.map(f => `<button type="button" class="btn-mini amber" data-send-inv-fid="${esc(f.id)}">🎁 ${esc(f.name)} (${esc(f.id)})</button>`).join('')
+              : `<span class="gift-meta">${en ? 'No accepted friends yet.' : 'Chưa có bạn bè nào.'}</span> <button type="button" class="btn-mini cyan" id="btn-inv-go-friends">${en ? 'ADD FRIENDS' : 'MỞ BẠN BÈ'}</button>`
+            }
+          </div>
+        `;
+        const cancelBtn = picker.querySelector('#btn-inv-gp-cancel');
+        if (cancelBtn) cancelBtn.onclick = () => { this._invGiftPick = null; this.renderInventoryModal(false); };
+        const goFrBtn = picker.querySelector('#btn-inv-go-friends');
+        if (goFrBtn) goFrBtn.onclick = () => {
+          this._invGiftPick = null;
+          this.renderFriendsModal();
+          document.querySelectorAll('.overlay').forEach(x => x.classList.remove('active'));
+          document.getElementById('friends-screen')?.classList.add('active');
+        };
+        picker.querySelectorAll('[data-send-inv-fid]').forEach(btn => {
+          btn.onclick = () => {
+            const fid = btn.dataset.sendInvFid;
+            const isR = pick.kind === 'racket';
+            const ok = isR ? Save.removeOwnedRacket(pick.idx) : Save.removeOwnedShoe(pick.idx);
+            if (!ok) { this.showToast(en ? 'Item not in bag' : 'Không còn món này trong túi'); return; }
+            const res = this.social.sendItemGift(fid, pick.kind, pick.idx, itemP.name);
+            if (!res.ok) {
+              if (isR) Save.addOwnedRacket(pick.idx); else Save.addOwnedShoe(pick.idx);
+              this.showToast(en ? 'Gift failed' : 'Gửi quà thất bại');
+              return;
+            }
+            this.sound.play('win');
+            this.showToast(en ? `🎁 Sent ${itemP.name}!` : `🎁 Đã gửi tặng ${itemP.name}!`);
+            this._invGiftPick = null;
+            this.renderInventoryModal(false);
+          };
+        });
+      }
+    }
+
+    const grid = document.getElementById('inv-grid');
+    if (!grid) return;
+    const arr = isRkt ? RACKET_TIERS : SHOE_TIERS;
+    const ownedArr = isRkt ? ownedRkts : ownedShs;
+    const eqIdx = isRkt ? eqRktIdx : eqShoeIdx;
+    const metaMap = isRkt ? RACKET_TIER_META : SHOE_TIER_META;
+    const tierRank = isRkt
+      ? { GAME: 0, TOUR: 1, PRO: 2, LIMITED: 3, LEGEND: 4, MYTHIC: 5 }
+      : { BASIC: 0, TOUR: 1, PRO: 2, LIMITED: 3, LEGEND: 4, MYTHIC: 5 };
+    const q = (this._invQuery || '').trim().toLowerCase();
+
+    const list = ownedArr
+      .map(idx => ({ it: arr[idx], idx }))
+      .filter(({ it }) => {
+        if (!it) return false;
+        if (this._invFilter && this._invFilter !== 'ALL' && it.tier !== this._invFilter) return false;
+        if (q && !it.name.toLowerCase().includes(q) && !(it.brand || '').toLowerCase().includes(q) && !(it.tier || '').toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.idx === eqIdx) return -1;
+        if (b.idx === eqIdx) return 1;
+        const td = (tierRank[b.it.tier] ?? 0) - (tierRank[a.it.tier] ?? 0);
+        if (td !== 0) return td;
+        return b.it.cost - a.it.cost;
+      });
+
+    const frag = document.createDocumentFragment();
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-friends';
+      empty.style.gridColumn = '1 / -1';
+      empty.textContent = en ? 'No owned items match this filter.' : 'Không có vật phẩm đã sở hữu phù hợp.';
+      frag.appendChild(empty);
+    }
+    list.forEach(({ it, idx }) => {
+      const isEq = idx === eqIdx;
+      const meta = metaMap[it.tier] || { label: it.tier, labelVi: it.tier, color: '#38bdf8' };
+      const thumb = isRkt ? getRacketPreviewSrc(it, 'v=48') : getShoePreviewSrc(it, 'v=48');
+      const card = document.createElement('div');
+      card.className = `gift-card tier-${it.tier} owned` + (isEq ? ' equipped' : '');
+      const statLine = isRkt
+        ? `${en ? 'Pwr' : 'Lực'} +${Math.round((it.powerBonus || 0) * 100)}% • ${en ? 'Ctrl' : 'KS'} +${Math.round((it.precBonus || 0) * 100)}%`
+        : `${en ? 'Spd' : 'Tốc'} +${(it.speedBonus || 0).toFixed(2)} • ${en ? 'Stam' : 'TL'} +${Math.round(it.staminaBonus || 0)}`;
+      card.innerHTML = `
+        <div class="gift-thumb-wrap">
+          <img class="gift-thumb" src="${thumb}" alt="${esc(it.name)}" loading="lazy" />
+          <span class="gift-tier-pill" style="color:${meta.color};">${en ? meta.label : meta.labelVi}</span>
+        </div>
+        <div class="gift-name">${esc(it.name)}</div>
+        <div class="gift-meta" style="color:${meta.color};">${statLine}</div>
+        <div class="gift-card-acts">
+          <button type="button" class="btn ${isEq ? 'primary' : 'blue'} small-btn" data-inv-equip="1">${isEq ? (en ? '✓ USING' : '✓ ĐANG DÙNG') : (en ? 'EQUIP' : 'TRANG BỊ')}</button>
+          ${idx >= 1 ? `<button type="button" class="btn gold-btn small-btn" data-inv-gift="1">🎁 ${en ? 'GIFT' : 'TẶNG'}</button>` : ''}
+        </div>
+      `;
+      const eqBtn = card.querySelector('[data-inv-equip]');
+      if (eqBtn && !isEq) {
+        eqBtn.onclick = () => {
+          if (isRkt) {
+            Save.racketTier = idx;
+            if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyRacketVisual(it);
+          } else {
+            Save.shoeTier = idx;
+            if (this.isMenuDemo && this.athletes[0]) this.athletes[0].applyShoeVisual(it);
+          }
+          this.sound.play('click');
+          this.showToast(en ? `Equipped ${it.name}!` : `Đã trang bị ${it.name}!`);
+          this.renderInventoryModal(false);
+        };
+      }
+      const gfBtn = card.querySelector('[data-inv-gift]');
+      if (gfBtn) {
+        gfBtn.onclick = () => {
+          this.sound.play('click');
+          this._invGiftPick = { kind, idx };
+          this.renderInventoryModal(false);
+          const pk = document.getElementById('inv-gift-picker');
+          if (pk) pk.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        };
+      }
       frag.appendChild(card);
     });
     grid.innerHTML = '';
