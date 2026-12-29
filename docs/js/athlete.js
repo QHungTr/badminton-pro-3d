@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=106';
-import { getShoePalette } from './shoes.js?v=106';
-import { getRacketVisualPalette } from './rackets.js?v=106';
-import { stepShuttle } from './physics.js?v=106';
-import { createSoftBlobShadow } from './vfx.js?v=106';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=107';
+import { getShoePalette } from './shoes.js?v=107';
+import { getRacketVisualPalette } from './rackets.js?v=107';
+import { stepShuttle } from './physics.js?v=107';
+import { createSoftBlobShadow } from './vfx.js?v=107';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -1671,6 +1671,14 @@ export class AthleteActor {
       tw = rampIn * rampOut * 0.92;
     }
 
+    const tw_mirrorSavedSX = this.root.scale.x;
+    const tw_isMirrored = tw_mirrorSavedSX < 0;
+    if (tw_isMirrored) {
+      // Factor out negative-X mirror scale during quaternion IK/aim math so left-handed arms NEVER invert or break!
+      this.root.scale.x = -tw_mirrorSavedSX;
+      this.root.updateMatrixWorld(true);
+    }
+
     const aimDir = (bone, child, lx, ly, lz, w) => {
       if (w <= 0.01) return;
       this.root.updateMatrixWorld(true);
@@ -1723,6 +1731,11 @@ export class AthleteActor {
       rH.rotation.y = THREE.MathUtils.lerp(rH.rotation.y, THREE.MathUtils.clamp(rH.rotation.y, -0.22, 0.22), cw);
       rH.rotation.z = THREE.MathUtils.lerp(rH.rotation.z, THREE.MathUtils.clamp(rH.rotation.z, -0.18, 0.18), cw);
     }
+
+    if (tw_isMirrored) {
+      this.root.scale.x = tw_mirrorSavedSX;
+      this.root.updateMatrixWorld(true);
+    }
   }
 
   // Gentle single-bone damped shoulder aim (skip during full-body overhead/jump/dive clips so elbows NEVER twist!)
@@ -1730,13 +1743,25 @@ export class AthleteActor {
     if (this.ikTimer <= 0 || this.isFullBodyAnim || this.isJumping || !this.rightArmBone || !this.rightHandBone) return;
     const env = Math.sin(Math.min(1, this.ikTimer / 0.18) * Math.PI);
     if (env <= 0.02) return;
+    const savedSX = this.root.scale.x;
+    const isMirrored = savedSX < 0;
+    const targetTmp = this._vArmTgt || (this._vArmTgt = new THREE.Vector3());
+    targetTmp.copy(this.ikTargetWorld);
+    if (isMirrored) {
+      // Un-mirror world target across actor's local YZ plane before solving right-handed shoulder IK!
+      this.root.scale.x = -savedSX;
+      this.root.updateMatrixWorld(true);
+      this.root.worldToLocal(targetTmp);
+      targetTmp.x = -targetTmp.x;
+      this.root.localToWorld(targetTmp);
+    }
     const applyJoint = (bone, weight, maxRad) => {
       if (!bone || !bone.parent) return;
       this.root.updateMatrixWorld(true);
       bone.getWorldPosition(this._vArm);
       this.rightHandBone.getWorldPosition(this._vHand);
       this._vCur.subVectors(this._vHand, this._vArm).normalize();
-      this._vDes.subVectors(this.ikTargetWorld, this._vArm).normalize();
+      this._vDes.subVectors(targetTmp, this._vArm).normalize();
       if (this._vCur.lengthSq() < 0.01 || this._vDes.lengthSq() < 0.01) return;
       const dot = THREE.MathUtils.clamp(this._vCur.dot(this._vDes), -1, 1);
       const ang = Math.acos(dot);
@@ -1751,6 +1776,10 @@ export class AthleteActor {
     };
     // Shoulder-only subtle aim — NEVER twist the forearm hinge joint unconstrained!
     applyJoint(this.rightArmBone, 0.14, THREE.MathUtils.degToRad(10));
+    if (isMirrored) {
+      this.root.scale.x = savedSX;
+      this.root.updateMatrixWorld(true);
+    }
   }
 
   triggerShaftFlex(shotType = 'Smash') {

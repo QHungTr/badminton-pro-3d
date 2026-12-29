@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=106';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=106';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=106';
-import { SoundBank } from './audio.js?v=106';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=106';
-import { AthleteActor } from './athlete.js?v=106';
-import { SocialMultiManager } from './multiplayer.js?v=106';
-import { getLang, setLang, t } from './i18n.js?v=106';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=106';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=106';
+} from './constants.js?v=107';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=107';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=107';
+import { SoundBank } from './audio.js?v=107';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=107';
+import { AthleteActor } from './athlete.js?v=107';
+import { SocialMultiManager } from './multiplayer.js?v=107';
+import { getLang, setLang, t } from './i18n.js?v=107';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=107';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=107';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=106';
-import { TutorialManager } from './tutorial.js?v=106';
-import { AuthCloud } from './auth.js?v=106';
+} from './gacha.js?v=107';
+import { TutorialManager } from './tutorial.js?v=107';
+import { AuthCloud } from './auth.js?v=107';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -879,67 +879,170 @@ class BadmintonGame {
     spawnOfficial(2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     this.scene.add(officialsGroup);
 
-    let bodyGeo = null, pantsGeo = null, headGeo = null, hairGeo = null, seatGeo = null;
-    {
-      // Unified sleek low-poly seated human crowd for BOTH PC & Mobile!
-      // Drops PC triangles from 1,503,746 -> ~175,000 (-88%!) while staying crisp & lively!
-      const seg = this.isMobile ? 8 : 10;
-      bodyGeo = new THREE.CylinderGeometry(0.21, 0.16, 0.46, seg, 1);
-      bodyGeo.scale(1.12, 1.0, 0.66);
-      bodyGeo.translate(0, 0.52, -0.02);
-      pantsGeo = new THREE.BoxGeometry(0.38, 0.26, 0.36);
-      pantsGeo.translate(0, 0.22, 0.08);
-      headGeo = new THREE.SphereGeometry(0.11, seg, this.isMobile ? 6 : 8);
-      headGeo.scale(0.94, 1.08, 0.96);
-      headGeo.translate(0, 0.85, -0.01);
-      hairGeo = new THREE.SphereGeometry(0.116, seg, this.isMobile ? 4 : 5, 0, Math.PI * 2, 0, Math.PI * 0.58);
-      hairGeo.translate(0, 0.87, -0.02);
-      seatGeo = new THREE.BoxGeometry(0.50, 0.12, 0.44);
-      seatGeo.translate(0, 0.08, -0.02);
-    }
-    if (!bodyGeo || !headGeo || !hairGeo) return;
+    // Helper: merge small BufferGeometries (position + normal) into 1 crisp InstancedMesh geometry!
+    const mergeSimpleGeos = (geos) => {
+      let totalV = 0;
+      const parts = geos.map(g => {
+        const ng = g.index ? g.toNonIndexed() : g.clone();
+        if (!ng.attributes.normal) ng.computeVertexNormals();
+        totalV += ng.attributes.position.count;
+        return ng;
+      });
+      const pos = new Float32Array(totalV * 3);
+      const norm = new Float32Array(totalV * 3);
+      let off = 0;
+      parts.forEach(p => {
+        pos.set(p.attributes.position.array, off * 3);
+        norm.set(p.attributes.normal.array, off * 3);
+        off += p.attributes.position.count;
+        p.dispose();
+      });
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+      return out;
+    };
 
+    const seg = this.isMobile ? 8 : 10;
+    // 1. REALISTIC ROUNDED HUMAN TORSO + BROAD SHOULDERS + BOTH ARMS/SLEEVES (ZERO Roblox cylinder/blocks!)
+    const torsoPts = [
+      new THREE.Vector2(0.01, 0.28),
+      new THREE.Vector2(0.15, 0.30),
+      new THREE.Vector2(0.145, 0.42),
+      new THREE.Vector2(0.185, 0.58),
+      new THREE.Vector2(0.195, 0.66),
+      new THREE.Vector2(0.135, 0.72),
+      new THREE.Vector2(0.055, 0.73)
+    ];
+    const torsoCore = new THREE.LatheGeometry(torsoPts, seg);
+    torsoCore.scale(1.14, 1.0, 0.70);
+    torsoCore.translate(0, 0, -0.04);
+    const armL = new THREE.CapsuleGeometry(0.056, 0.25, 3, this.isMobile ? 5 : 6);
+    armL.rotateX(0.38);
+    armL.rotateZ(-0.18);
+    armL.translate(-0.22, 0.53, 0.02);
+    const armR = new THREE.CapsuleGeometry(0.056, 0.25, 3, this.isMobile ? 5 : 6);
+    armR.rotateX(0.38);
+    armR.rotateZ(0.18);
+    armR.translate(0.22, 0.53, 0.02);
+    const bodyGeo = mergeSimpleGeos([torsoCore, armL, armR]);
+    torsoCore.dispose(); armL.dispose(); armR.dispose();
+
+    // 2. REALISTIC SEATED LEGS (Two rounded thighs + bent knees + shins resting down toward riser!)
+    const thighL = new THREE.CapsuleGeometry(0.068, 0.24, 3, this.isMobile ? 5 : 6);
+    thighL.rotateX(Math.PI / 2 - 0.08);
+    thighL.translate(-0.10, 0.28, 0.12);
+    const thighR = thighL.clone();
+    thighR.translate(0.20, 0, 0);
+    const shinL = new THREE.CapsuleGeometry(0.054, 0.24, 3, this.isMobile ? 5 : 6);
+    shinL.rotateX(0.06);
+    shinL.translate(-0.10, 0.11, 0.27);
+    const shinR = shinL.clone();
+    shinR.translate(0.20, 0, 0);
+    const pantsGeo = mergeSimpleGeos([thighL, thighR, shinL, shinR]);
+    thighL.dispose(); thighR.dispose(); shinL.dispose(); shinR.dispose();
+
+    // 3. SCULPTED HEAD + NECK (smooth human oval, ZERO floating spheres!)
+    const neck = new THREE.CylinderGeometry(0.048, 0.056, 0.08, this.isMobile ? 6 : 8);
+    neck.translate(0, 0.74, -0.02);
+    const skull = new THREE.SphereGeometry(0.106, seg, this.isMobile ? 6 : 8);
+    skull.scale(0.92, 1.09, 0.98);
+    skull.translate(0, 0.86, -0.01);
+    const headGeo = mergeSimpleGeos([neck, skull]);
+    neck.dispose(); skull.dispose();
+
+    // 4. SCULPTED HAIR CAP hugging skull cleanly
+    const hairGeo = new THREE.SphereGeometry(0.112, seg, this.isMobile ? 4 : 5, 0, Math.PI * 2, 0, Math.PI * 0.60);
+    hairGeo.scale(0.94, 1.06, 1.00);
+    hairGeo.rotateX(-0.14);
+    hairGeo.translate(0, 0.875, -0.025);
+
+    // 5. FULL MOLDED BWF STADIUM BUCKET CHAIR (seat pan + curved backrest + pedestal base -> ZERO floating chairs!)
+    const seatPan = new THREE.BoxGeometry(0.50, 0.075, 0.44);
+    seatPan.translate(0, 0.20, 0.02);
+    const seatBack = new THREE.BoxGeometry(0.48, 0.46, 0.065);
+    seatBack.rotateX(-0.12);
+    seatBack.translate(0, 0.45, -0.18);
+    const seatPedestal = new THREE.CylinderGeometry(0.09, 0.14, 0.20, 6);
+    seatPedestal.translate(0, 0.08, -0.02);
+    const seatArmL = new THREE.BoxGeometry(0.05, 0.045, 0.30);
+    seatArmL.translate(-0.24, 0.34, 0.0);
+    const seatArmR = seatArmL.clone();
+    seatArmR.translate(0.48, 0, 0);
+    const seatGeo = mergeSimpleGeos([seatPan, seatBack, seatPedestal, seatArmL, seatArmR]);
+    seatPan.dispose(); seatBack.dispose(); seatPedestal.dispose(); seatArmL.dispose(); seatArmR.dispose();
+
+    // Build continuous tiered stand steps & EVERY stadium bucket seat (84% occupied, 16% realistic EMPTY chairs!)
+    const allChairs = [];
     const seats = [];
+    const riserMat = new (this.isMobile ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial)({
+      color: 0x0f1626, ...(this.isMobile ? {} : { roughness: 0.92, metalness: 0.0 })
+    });
+    const addRiser = (w, h, d, x, y, z) => {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), riserMat);
+      r.position.set(x, y, z);
+      this.scene.add(r);
+    };
     for (const side of [-1, 1]) {
       for (let row = 0; row < 5; row++) {
         const x = side * (7.95 + row * 0.68);
-        const y = 0.62 + row * 0.88;
-        for (let z = -8.5; z <= 9.5; z += 0.92) {
-          if (Math.random() < 0.14) continue;
-          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.22, rotY: side < 0 ? -Math.PI / 2 : Math.PI / 2, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
+        const y = 0.50 + row * 0.88;
+        addRiser(0.72, y + 0.12, 19.6, x, (y - 0.12) * 0.5, 0.5);
+        for (let z = -8.5; z <= 9.5; z += 0.88) {
+          const rotY = side < 0 ? Math.PI / 2 : -Math.PI / 2; // face straight IN toward the court!
+          allChairs.push({ x, y, z, rotY });
+          if (Math.random() < 0.16) continue; // realistic empty BWF stadium chair!
+          seats.push({ x, y, z: z + (Math.random() - 0.5) * 0.05, rotY: rotY + (Math.random() - 0.5) * 0.12, phase: Math.random() * 6.28, scaleY: 0.95 + Math.random() * 0.10 });
         }
       }
     }
     for (let row = 0; row < 5; row++) {
       const z = 11.5 + row * 0.82;
-      const y = 0.56 + row * 0.82;
-      for (let x = -9.2; x <= 9.2; x += 0.86) {
-        if (Math.random() < 0.12) continue;
-        seats.push({ x: x + (Math.random() - 0.5) * 0.18, y, z, rotY: 0, phase: Math.random() * 6.28, scaleY: 0.94 + Math.random() * 0.14 });
+      const y = 0.44 + row * 0.82;
+      addRiser(19.6, y + 0.12, 0.84, 0, (y - 0.12) * 0.5, z);
+      for (let x = -9.2; x <= 9.2; x += 0.82) {
+        const rotY = Math.PI; // face straight toward the court (-Z)!
+        allChairs.push({ x, y, z, rotY });
+        if (Math.random() < 0.15) continue; // realistic empty BWF stadium chair!
+        seats.push({ x: x + (Math.random() - 0.5) * 0.05, y, z, rotY: rotY + (Math.random() - 0.5) * 0.14, phase: Math.random() * 6.28, scaleY: 0.95 + Math.random() * 0.10 });
       }
     }
 
     const count = seats.length;
+    const chairCount = allChairs.length;
     const MatCtor = this.isMobile ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial;
-    const bodyMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.90, metalness: 0.0 });
-    const pantsMat = new MatCtor(this.isMobile ? { color: 0x141d2e } : { color: 0x141d2e, roughness: 0.92, metalness: 0.0 });
-    const headMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.78, metalness: 0.0 });
-    const hairMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.85, metalness: 0.0 });
-    // Sleek dark BWF theater seats (inspired by Badminton 27 dark arena bowl — never bright plastic!)
-    const seatMat  = new MatCtor(this.isMobile ? { color: 0x151e30 } : { color: 0x151e30, roughness: 0.72, metalness: 0.04 });
+    const bodyMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.86, metalness: 0.0 });
+    const pantsMat = new MatCtor(this.isMobile ? { color: 0x162033 } : { color: 0x162033, roughness: 0.90, metalness: 0.0 });
+    const headMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.74, metalness: 0.0 });
+    const hairMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.84, metalness: 0.0 });
+    const seatMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.65, metalness: 0.08 });
     const bodyInst  = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
-    const pantsInst = pantsGeo ? new THREE.InstancedMesh(pantsGeo, pantsMat, count) : null;
+    const pantsInst = new THREE.InstancedMesh(pantsGeo, pantsMat, count);
     const headInst  = new THREE.InstancedMesh(headGeo, headMat, count);
     const hairInst  = new THREE.InstancedMesh(hairGeo, hairMat, count);
-    const seatInst  = seatGeo ? new THREE.InstancedMesh(seatGeo, seatMat, count) : null;
+    const seatInst  = new THREE.InstancedMesh(seatGeo, seatMat, chairCount);
 
     // Realistic muted theater-lit stadium crowd wardrobe (court, carpet & athletes pop dramatically!)
-    const clothes = [0x9e3e34, 0x2a544c, 0x355880, 0x8f7744, 0x624d78, 0x8a8c92, 0x25324a, 0x7d3b4b, 0x304a38, 0x3a4354, 0x8a5830, 0x1e293d];
-    const skins   = [0xd6a682, 0xc99672, 0xb8825a, 0xd8ae8d, 0xa8754e];
+    const clothes = [0xb04138, 0x2f645a, 0x3b6796, 0x9e8349, 0x6f5788, 0x969aa3, 0x2b3e5c, 0x8f4156, 0x345942, 0x454f64, 0x9c6236, 0x1f2d47];
+    const skins   = [0xdcb08e, 0xd09e79, 0xbe8960, 0xdfb697, 0xad7a52];
     const hairs   = [0x110e0d, 0x1c1512, 0x2a1e15, 0x151313, 0x38281c, 0x6b7280];
+    const chairCols = [0x1a2742, 0x17233b, 0x1d2b49, 0x242038];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
+    // Place ALL stadium bucket chairs (both occupied & empty!)
+    for (let i = 0; i < chairCount; i++) {
+      const ch = allChairs[i];
+      dummy.position.set(ch.x, ch.y, ch.z);
+      dummy.rotation.set(0, ch.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      seatInst.setMatrixAt(i, dummy.matrix);
+      col.setHex(chairCols[i % chairCols.length]);
+      seatInst.setColorAt(i, col);
+    }
+
+    // Place rounded sculpted seated fans squarely INTO their bucket chairs!
     for (let i = 0; i < count; i++) {
       const s = seats[i];
       dummy.position.set(s.x, s.y, s.z);
@@ -947,17 +1050,12 @@ class BadmintonGame {
       dummy.scale.set(1, s.scaleY, 1);
       dummy.updateMatrix();
       bodyInst.setMatrixAt(i, dummy.matrix);
-      if (pantsInst) pantsInst.setMatrixAt(i, dummy.matrix);
+      pantsInst.setMatrixAt(i, dummy.matrix);
       headInst.setMatrixAt(i, dummy.matrix);
       hairInst.setMatrixAt(i, dummy.matrix);
-      if (seatInst) {
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        seatInst.setMatrixAt(i, dummy.matrix);
-      }
-      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.46 + Math.random() * 0.20);
+      col.setHex(clothes[i % clothes.length]).multiplyScalar(0.56 + Math.random() * 0.22);
       bodyInst.setColorAt(i, col);
-      col.setHex(skins[i % skins.length]).multiplyScalar(0.62);
+      col.setHex(skins[i % skins.length]).multiplyScalar(0.72);
       headInst.setColorAt(i, col);
       col.setHex(hairs[i % hairs.length]);
       hairInst.setColorAt(i, col);
