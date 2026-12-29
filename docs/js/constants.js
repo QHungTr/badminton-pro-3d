@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=87';
+export const ASSET_VERSION = 'v=88';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON

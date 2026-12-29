@@ -9,7 +9,7 @@
 //   MYTHIC  (God-Tier)    : EXTREME (+85%..+105% Power, +2.0 Speed, +220 Stam)
 // ============================================================================
 
-import { ASSET_VERSION } from './constants.js?v=87';
+import { ASSET_VERSION } from './constants.js?v=88';
 
 export const RACKET_TIER_ORDER = ['GAME', 'TOUR', 'PRO', 'LIMITED', 'LEGEND', 'MYTHIC'];
 
