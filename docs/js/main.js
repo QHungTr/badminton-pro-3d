@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=95';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=95';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=95';
-import { SoundBank } from './audio.js?v=95';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=95';
-import { AthleteActor } from './athlete.js?v=95';
-import { SocialMultiManager } from './multiplayer.js?v=95';
-import { getLang, setLang, t } from './i18n.js?v=95';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=95';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=95';
+} from './constants.js?v=96';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=96';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=96';
+import { SoundBank } from './audio.js?v=96';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=96';
+import { AthleteActor } from './athlete.js?v=96';
+import { SocialMultiManager } from './multiplayer.js?v=96';
+import { getLang, setLang, t } from './i18n.js?v=96';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=96';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=96';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=95';
-import { TutorialManager } from './tutorial.js?v=95';
-import { AuthCloud } from './auth.js?v=95';
+} from './gacha.js?v=96';
+import { TutorialManager } from './tutorial.js?v=96';
+import { AuthCloud } from './auth.js?v=96';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -259,6 +259,7 @@ class BadmintonGame {
     const savedCtrlEasy = localStorage.getItem('bp_ctrl_easy');
     this.easyTouchMode = savedCtrlEasy !== null ? savedCtrlEasy === '1' : this.isTouchDevice;
     this.swapHands = (localStorage.getItem('bp_swap_hands') ?? '0') === '1';
+    this.joyMode = (localStorage.getItem('bp_joy_mode') === 'fixed') ? 'fixed' : 'moved';
     this.btnScale = Math.max(80, Math.min(135, +(localStorage.getItem('bp_btn_scale') ?? 100)));
     const savedAssist = localStorage.getItem('bp_assist_v4');
     this.footworkAssist = savedAssist !== null ? +savedAssist : (this.isTouchDevice ? 0.55 : 0);
@@ -2218,6 +2219,22 @@ class BadmintonGame {
         this.joystickVec.set(nx * curved, -ny * curved);
       }
     };
+    const toggleJoyMode = () => {
+      this.sound.play('click');
+      this.joyMode = (this.joyMode === 'fixed') ? 'moved' : 'fixed';
+      localStorage.setItem('bp_joy_mode', this.joyMode);
+      const bg = $('joystick-bg');
+      if (bg && this.joyMode === 'fixed') {
+        bg.style.left = ''; bg.style.top = ''; bg.style.right = ''; bg.style.bottom = '';
+      }
+      this.refreshSettingsUI();
+      const en = this.lang === 'en';
+      this.showToast(this.joyMode === 'fixed'
+        ? (en ? 'Joystick: FIXED' : 'Joystick: CỐ ĐỊNH (Fixed)')
+        : (en ? 'Joystick: MOVED (Dynamic)' : 'Joystick: DI ĐỘNG (Moved)'));
+    };
+    if ($('btn-toggle-joymode')) $('btn-toggle-joymode').onclick = toggleJoyMode;
+    if ($('btn-pause-joymode')) $('btn-pause-joymode').onclick = toggleJoyMode;
     jZone.addEventListener('pointerdown', e => {
       e.preventDefault();
       jPid = e.pointerId;
@@ -2226,16 +2243,25 @@ class BadmintonGame {
       const br = jBg.getBoundingClientRect();
       const halfW = br.width * 0.5;
       const halfH = br.height * 0.5;
-      // Snap floating joystick base directly under the player's thumb (clamped cleanly inside touch zone)
-      const lx = THREE.MathUtils.clamp(e.clientX - zr.left, halfW + 6, Math.max(halfW + 6, zr.width - halfW - 6));
-      const ly = THREE.MathUtils.clamp(e.clientY - zr.top, halfH + 6, Math.max(halfH + 6, zr.height - halfH - 6));
-      jBg.style.left = `${lx - halfW}px`;
-      jBg.style.top = `${ly - halfH}px`;
-      jBg.style.right = 'auto';
-      jBg.style.bottom = 'auto';
-      jBg.classList.add('active-touch');
-      jOriginX = zr.left + lx;
-      jOriginY = zr.top + ly;
+      if (this.joyMode === 'fixed') {
+        // Fixed mode: keep joystick base anchored at bottom-left corner
+        jBg.style.left = ''; jBg.style.top = ''; jBg.style.right = ''; jBg.style.bottom = '';
+        jBg.classList.add('active-touch');
+        const fixedBr = jBg.getBoundingClientRect();
+        jOriginX = fixedBr.left + fixedBr.width * 0.5;
+        jOriginY = fixedBr.top + fixedBr.height * 0.5;
+      } else {
+        // Moved (dynamic floating) mode: snap base directly under the player's thumb
+        const lx = THREE.MathUtils.clamp(e.clientX - zr.left, halfW + 6, Math.max(halfW + 6, zr.width - halfW - 6));
+        const ly = THREE.MathUtils.clamp(e.clientY - zr.top, halfH + 6, Math.max(halfH + 6, zr.height - halfH - 6));
+        jBg.style.left = `${lx - halfW}px`;
+        jBg.style.top = `${ly - halfH}px`;
+        jBg.style.right = 'auto';
+        jBg.style.bottom = 'auto';
+        jBg.classList.add('active-touch');
+        jOriginX = zr.left + lx;
+        jOriginY = zr.top + ly;
+      }
       updateJoy(e.clientX, e.clientY);
     });
     jZone.addEventListener('pointermove', e => { if (jPid === e.pointerId) { e.preventDefault(); updateJoy(e.clientX, e.clientY); } });
@@ -2673,6 +2699,11 @@ class BadmintonGame {
     if (pcMv) pcMv.textContent = t('pcMoveLbl', l);
     const pSwap = document.getElementById('btn-pause-swaphands');
     if (pSwap) pSwap.textContent = l === 'en' ? (this.swapHands ? 'HAND: LEFT' : 'HAND: RIGHT') : (this.swapHands ? 'TAY: TRÁI' : 'TAY: PHẢI');
+    const isFix = (this.joyMode === 'fixed');
+    const bJoyM = document.getElementById('btn-toggle-joymode');
+    if (bJoyM) bJoyM.textContent = l === 'en' ? (isFix ? 'JOYSTICK: FIXED' : 'JOYSTICK: MOVED') : (isFix ? 'JOYSTICK: CỐ ĐỊNH (FIXED)' : 'JOYSTICK: DI ĐỘNG (MOVED)');
+    const pJoyM = document.getElementById('btn-pause-joymode');
+    if (pJoyM) pJoyM.textContent = l === 'en' ? (isFix ? 'JOY: FIXED' : 'JOY: MOVED') : (isFix ? 'JOYSTICK: CỐ ĐỊNH' : 'JOYSTICK: DI ĐỘNG');
     const pTut = document.getElementById('btn-pause-tutorial');
     if (pTut) pTut.textContent = l === 'en' ? '🎓 TUTORIAL' : '🎓 HƯỚNG DẪN';
     const pSfx = document.getElementById('btn-pause-sfx');
