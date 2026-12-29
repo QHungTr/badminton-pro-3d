@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=75';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=75';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=75';
-import { SoundBank } from './audio.js?v=75';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=75';
-import { AthleteActor } from './athlete.js?v=75';
-import { SocialMultiManager } from './multiplayer.js?v=75';
-import { getLang, setLang, t } from './i18n.js?v=75';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=75';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=75';
+} from './constants.js?v=76';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=76';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=76';
+import { SoundBank } from './audio.js?v=76';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=76';
+import { AthleteActor } from './athlete.js?v=76';
+import { SocialMultiManager } from './multiplayer.js?v=76';
+import { getLang, setLang, t } from './i18n.js?v=76';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=76';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=76';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=75';
-import { TutorialManager } from './tutorial.js?v=75';
-import { AuthCloud } from './auth.js?v=75';
+} from './gacha.js?v=76';
+import { TutorialManager } from './tutorial.js?v=76';
+import { AuthCloud } from './auth.js?v=76';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -384,8 +384,15 @@ class BadmintonGame {
 
     this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 120);
     this.updateViewportAndCamera();
-    this.camera.position.set(0, 4.25, -11.45);
-    this.camera.lookAt(0, 0.72, -1.55);
+    this._camBasePos = new THREE.Vector3(0, 4.25, -11.45);
+    this._camLook = new THREE.Vector3(0, 0.72, -1.55);
+    this._camLookGoal = new THREE.Vector3(0, 0.72, -1.55);
+    this._camLobActive = false;
+    this._camInitDone = false;
+    this._replayActionSide = -1;
+    this._replayNetSide = -1;
+    this.camera.position.copy(this._camBasePos);
+    this.camera.lookAt(this._camLook);
 
     // Authentic BWF Theater Lighting + Warm Face Sculpting Rim Light (prevents flat/waxy character faces!)
     this.hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x16141a, 0.62);
@@ -6473,8 +6480,18 @@ class BadmintonGame {
     }
   }
 
+  _lockReplayCamSides() {
+    const scTeam = this._replayScorerTeam || -1;
+    const scorerActor = scTeam < 0 ? this.human : this.opp1;
+    const ax = scorerActor ? scorerActor.root.position.x : 0;
+    const sx = this.shuttleObj ? this.shuttleObj.position.x : 0;
+    this._replayActionSide = ax >= 0 ? -1 : 1;
+    this._replayNetSide = sx >= 0 ? -1 : 1;
+  }
+
   cycleReplayCamera() {
     this.replayCamIdx = ((this.replayCamIdx || 0) + 1) % 4;
+    this._lockReplayCamSides();
     this._updateReplayUI();
   }
 
@@ -6510,6 +6527,7 @@ class BadmintonGame {
     this.replayActive = true;
     this._lastReplayIdx = -1;
     if (!fromRemote) this.replayCamIdx = 0; // Smart start on elevated TV Broadcast angle!
+    this._lockReplayCamSides();
     this._updateReplayUI();
     document.getElementById('btn-challenge').style.display = this.canChallenge ? 'block' : 'none';
     document.getElementById('replay-overlay').style.display = 'flex';
@@ -6948,35 +6966,43 @@ class BadmintonGame {
         const scorerActor = scTeam < 0 ? this.human : this.opp1;
         const ap = scorerActor ? scorerActor.root.position : sp;
         let targetFov = 44;
-        let lx = sp.x * 0.45, ly = Math.max(0.75, sp.y * 0.62), lz = sp.z * 0.65;
+        let lx = sp.x * 0.35, ly = Math.max(0.75, sp.y * 0.62), lz = sp.z * 0.55;
         const cm = (this.replayCamIdx || 0) % 4;
         if (cm === 0) {
           // TV Broadcast: elevated rear-3/4 behind the point scorer (unobstructed!)
           this._camGoal.set(scTeam < 0 ? -3.4 : 3.4, 3.85, scTeam < 0 ? -9.2 : 9.2);
           targetFov = 45;
-          lx = sp.x * 0.35; ly = 1.05; lz = sp.z * 0.45;
+          lx = sp.x * 0.32; ly = 1.05; lz = sp.z * 0.42;
         } else if (cm === 1) {
-          // ACTION Close-Up: dramatic low-angle 3/4 behind-right of winning hitter (frames jump-smash knee coil!)
-          const sideX = ap.x >= 0 ? -2.35 : 2.35;
-          this._camGoal.set(ap.x + sideX, Math.max(1.45, ap.y + 1.15), ap.z + (scTeam < 0 ? -2.75 : 2.75));
-          targetFov = 38;
+          // ACTION Close-Up: locked court side prevents 4.7m snap when hitter crosses x=0!
+          const sideX = (this._replayActionSide || -1) * 2.35;
+          this._camGoal.set(ap.x + sideX, Math.max(1.55, ap.y + 1.15), ap.z + (scTeam < 0 ? -2.85 : 2.85));
+          targetFov = 39;
           lx = ap.x * 0.72 + sp.x * 0.28; ly = Math.max(1.0, ap.y + 0.85); lz = ap.z * 0.72 + sp.z * 0.28;
         } else if (cm === 2) {
-          // NET Level: diagonal unobstructed court-level view clear of umpire chair & posts!
-          const nx = sp.x >= 0 ? -4.55 : 4.55;
+          // NET Level: locked court side prevents 9.1m snap when shuttle crosses x=0!
+          const nx = (this._replayNetSide || -1) * 4.55;
           this._camGoal.set(nx, 1.78, scTeam < 0 ? -2.35 : 2.35);
           targetFov = 42;
-          lx = sp.x * 0.25; ly = Math.max(1.25, sp.y * 0.62); lz = 0.0;
+          lx = sp.x * 0.25; ly = Math.max(1.22, sp.y * 0.62); lz = 0.0;
         } else {
           // TOP Overhead: clean BWF tactical aerial angle
           this._camGoal.set(0.0, 9.6, scTeam < 0 ? -2.2 : 2.2);
           targetFov = 48;
           lx = 0; ly = 0; lz = sp.z * 0.25;
         }
-        this.camera.position.lerp(this._camGoal, 6.0 * rDt);
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 6.0 * rDt);
-        this.camera.updateProjectionMatrix();
-        this.camera.lookAt(lx, ly, lz);
+        const repDt = Math.min(rawDt, 0.05);
+        const repAlpha = 1 - Math.exp(-5.5 * repDt);
+        const repLookAlpha = 1 - Math.exp(-7.0 * repDt);
+        this._camLookGoal.set(lx, ly, lz);
+        this._camBasePos.lerp(this._camGoal, repAlpha);
+        this._camLook.lerp(this._camLookGoal, repLookAlpha);
+        this.camera.position.copy(this._camBasePos);
+        if (Math.abs(this.camera.fov - targetFov) > 0.04) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, repAlpha);
+          this.camera.updateProjectionMatrix();
+        }
+        this.camera.lookAt(this._camLook);
       }
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame(t => this.loop(t));
@@ -7003,8 +7029,13 @@ class BadmintonGame {
       const cx = Math.sin(t) * 6.4 - 1.4; // slight offset right so stadium shines beside left menu dock!
       const cy = 4.6 + Math.sin(t * 1.4) * 0.65;
       const cz = -9.6 - pull + Math.cos(t) * 1.6;
-      this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 3.5 * dt);
-      this.camera.lookAt(0.4, 1.15, 0.3);
+      const mDt = Math.min(rawDt, 0.05);
+      this._camGoal.set(cx, cy, cz);
+      this._camLookGoal.set(0.4, 1.15, 0.3);
+      this._camBasePos.lerp(this._camGoal, 1 - Math.exp(-3.5 * mDt));
+      this._camLook.lerp(this._camLookGoal, 1 - Math.exp(-4.5 * mDt));
+      this.camera.position.copy(this._camBasePos);
+      this.camera.lookAt(this._camLook);
     } else if (this.human && document.getElementById('hud-screen').classList.contains('active')) {
       const stick = this.getScreenStick();
       let mx = -stick.x;
@@ -7497,44 +7528,60 @@ class BadmintonGame {
       }
 
       if (!this.umpireToss) {
+        const camDt = Math.min(rawDt, 0.05);
+        const posAlpha = 1 - Math.exp(-5.8 * camDt);
+        const lookAlpha = 1 - Math.exp(-7.2 * camDt);
+        const fovAlpha = 1 - Math.exp(-4.5 * camDt);
         const portraitPull = this.viewAspect < 1.1 ? (1.1 - this.viewAspect) * 2.5 : 0;
 
-        // DYNAMIC CONTEXTUAL FOV & ZOOM + 2v2 WIDER DOUBLES CAMERA (+5 deg FOV & +1.75m back so Partner is always in view!)
+        // Hysteresis on high-deep-lob zoom prevents FOV/Z flicker when shuttle hovers near y=3.5m!
         const isDoubles = this.mode === 'Doubles';
-        const isHighDeepLob = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== localTeam &&
-                              (this.shuttlePos.y > 3.5 || (predSim && Math.abs(predSim.pos.z) > 4.8));
+        const incomingShuttle = this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== localTeam;
+        if (!incomingShuttle) {
+          this._camLobActive = false;
+        } else if (!this._camLobActive) {
+          if (this.shuttlePos.y > 3.65 || (predSim && Math.abs(predSim.pos.z) > 5.0)) this._camLobActive = true;
+        } else {
+          if (this.shuttlePos.y < 2.95 && (!predSim || Math.abs(predSim.pos.z) < 4.3)) this._camLobActive = false;
+        }
+        const isHighDeepLob = this._camLobActive;
         const isJumpSmashing = hudAct.isJumping;
         const doublesFov = isDoubles ? 5.0 : 0;
-        const targetFov = this.baseFov + doublesFov + (isJumpSmashing ? -4.5 : (isHighDeepLob ? 5.0 : 0));
-        if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 5.5 * dt);
+        const targetFov = this.baseFov + doublesFov + (isJumpSmashing ? -4.0 : (isHighDeepLob ? 4.5 : 0));
+        if (Math.abs(this.camera.fov - targetFov) > 0.04) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, fovAlpha);
           this.camera.updateProjectionMatrix();
         }
         const doublesPullZ = isDoubles ? -1.75 : 0;
-        const zoomZ = (isJumpSmashing ? 0.75 : (isHighDeepLob ? -0.90 : 0)) + doublesPullZ;
+        const zoomZ = (isJumpSmashing ? 0.65 : (isHighDeepLob ? -0.80 : 0)) + doublesPullZ;
 
         const camActor = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
         const flipZ = (this.isOnlineMatch && !this.onlineIsHost && this.onlineSlot >= 2) ? -1 : 1;
 
         if (this.camPreset === 0) {
+          // BWF BROADCAST (Full Court)
           const followX = camActor.root.position.x * 0.35;
           const deepBackPull = Math.max(0, (Math.abs(camActor.root.position.z) - 5.5) * 0.65);
           this._camGoal.set(followX, 4.25 + (isDoubles ? 0.45 : 0) + portraitPull * 0.40, flipZ * (-11.45 - portraitPull - deepBackPull + zoomZ));
-          this.camera.position.lerp(this._camGoal, 6.0 * dt);
-          this.camera.lookAt(followX * 0.45, 0.72, flipZ * (-1.55 - deepBackPull * 0.25));
+          this._camLookGoal.set(followX * 0.45, 0.72, flipZ * (-1.55 - deepBackPull * 0.25));
         } else if (this.camPreset === 1) {
+          // PURE ACTION (Behind Athlete — smooth curve without hard z=-5.2 clamp knee or foot clipping!)
           const p = camActor.root.position;
-          const followX = p.x * 0.40;
-          const cz = flipZ * (Math.min(-10.4, (p.z * flipZ) - 5.2) - portraitPull * 0.7 + zoomZ);
-          this._camGoal.set(followX, 3.65 + (isDoubles ? 0.4 : 0) + portraitPull * 0.35, cz);
-          this.camera.position.lerp(this._camGoal, 6.5 * dt);
-          this.camera.lookAt(followX * 0.45, 1.15, flipZ * 0.65);
+          const followX = p.x * 0.32;
+          const deepBackPull = Math.max(0, (Math.abs(p.z) - 5.2) * 0.38);
+          this._camGoal.set(followX, 3.92 + (isDoubles ? 0.40 : 0) + portraitPull * 0.35, flipZ * (-11.15 - portraitPull * 0.75 - deepBackPull + zoomZ));
+          this._camLookGoal.set(followX * 0.40, 0.78, flipZ * (-0.85 - deepBackPull * 0.18));
         } else {
+          // HIGH TACTICAL (Elevated Full-Court Overview — buttery smooth damping!)
           const followX = camActor.root.position.x * 0.30;
-          this._camGoal.set(followX, 7.6 + (isDoubles ? 0.6 : 0) + portraitPull * 0.5, flipZ * (-12.4 - portraitPull + zoomZ));
-          this.camera.position.lerp(this._camGoal, 6.0 * dt);
-          this.camera.lookAt(followX * 0.35, 0.45, flipZ * -0.55);
+          const deepBackPull = Math.max(0, (Math.abs(camActor.root.position.z) - 5.8) * 0.40);
+          this._camGoal.set(followX, 7.45 + (isDoubles ? 0.55 : 0) + portraitPull * 0.45, flipZ * (-12.35 - portraitPull - deepBackPull + zoomZ));
+          this._camLookGoal.set(followX * 0.32, 0.42, flipZ * (-0.55 - deepBackPull * 0.15));
         }
+        this._camBasePos.lerp(this._camGoal, posAlpha);
+        this._camLook.lerp(this._camLookGoal, lookAlpha);
+        this.camera.position.copy(this._camBasePos);
+        this.camera.lookAt(this._camLook);
       }
 
       if (this.shakeTimer > 0) {
