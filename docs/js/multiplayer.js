@@ -12,7 +12,7 @@
 //   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=91';
+import { t, getLang } from './i18n.js?v=92';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
@@ -494,6 +494,8 @@ export class SocialMultiManager {
 
     this.friends = this._loadJson('friends_v1', []);
     this.incomingReqs = this._loadJson('inreqs_v1', []);
+    this.incomingGifts = this._loadJson('ingifts_v1', []);
+    this.giftHistory = this._loadJson('gifthist_v1', []);
     this.incomingInvites = [];
 
     this.room = null;
@@ -1727,6 +1729,37 @@ export class SocialMultiManager {
       this._invPopupTimer = setTimeout(() => this.renderInvitePopups(), 25500);
       return;
     }
+    if (type === 'ITEM_GIFT') {
+      // STRICT: ONLY accept 'racket' or 'shoe' gifts with valid non-starter index!
+      const kind = msg.itemKind;
+      const idx = Math.floor(Number(msg.itemIdx));
+      if ((kind !== 'racket' && kind !== 'shoe') || !Number.isFinite(idx) || idx < 1) return;
+      const giftId = String(msg.giftId || `${fromId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+      if (this.incomingGifts.some(g => g.giftId === giftId) || this.giftHistory.some(g => g.giftId === giftId)) return;
+      const entry = {
+        giftId,
+        itemKind: kind,
+        itemIdx: idx,
+        itemName: String(msg.itemName || (kind === 'racket' ? `Racket #${idx}` : `Shoe #${idx}`)).slice(0, 48),
+        fromId,
+        fromName: fromName || fromId,
+        ts: Date.now()
+      };
+      this.incomingGifts.unshift(entry);
+      if (this.incomingGifts.length > 30) this.incomingGifts.length = 30;
+      this._saveGifts();
+      this.renderUI();
+      this.renderInvitePopups();
+      if (this.game && this.game.renderFriendsModal && document.getElementById('friends-screen')?.classList.contains('active')) {
+        this.game.renderFriendsModal();
+      }
+      if (this.game && this.game.sound && typeof this.game.sound.play === 'function') {
+        try { this.game.sound.play('win'); } catch {}
+      }
+      clearTimeout(this._invPopupTimer);
+      this._invPopupTimer = setTimeout(() => this.renderInvitePopups(), 25500);
+      return;
+    }
     if (type === 'ROOM_JOIN') {
       if (!this.room || !this.room.isHost || this.room.code !== msg.roomCode) return;
       let assigned = this.room.slots.find(s => s.id === fromId);
@@ -1884,6 +1917,67 @@ export class SocialMultiManager {
     });
   }
 
+  _saveGifts() {
+    this._saveJson('ingifts_v1', this.incomingGifts);
+    this._saveJson('gifthist_v1', this.giftHistory.slice(0, 25));
+  }
+
+  sendItemGift(friendId, itemKind, itemIdx, itemName = '') {
+    // STRICT: ONLY allow gifting rackets or shoes (never coins/stats/crates!)
+    if (itemKind !== 'racket' && itemKind !== 'shoe') {
+      return { ok: false, error: 'ONLY_RACKET_OR_SHOE' };
+    }
+    const idx = Math.floor(Number(itemIdx));
+    if (!Number.isFinite(idx) || idx < 1) {
+      return { ok: false, error: 'INVALID_ITEM' };
+    }
+    const f = this.friends.find(x => x.id === friendId && x.status === 'accepted');
+    if (!f) return { ok: false, error: 'NOT_FRIEND' };
+    const giftId = `${this.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    this._sendToUser(friendId, {
+      type: 'ITEM_GIFT',
+      giftId,
+      itemKind,
+      itemIdx: idx,
+      itemName: String(itemName || '').slice(0, 48)
+    });
+    this.giftHistory.unshift({
+      giftId, dir: 'sent', itemKind, itemIdx: idx,
+      itemName: String(itemName || '').slice(0, 48),
+      peerId: friendId, peerName: f.name || friendId, ts: Date.now()
+    });
+    if (this.giftHistory.length > 25) this.giftHistory.length = 25;
+    this._saveGifts();
+    this.renderUI();
+    return { ok: true, giftId };
+  }
+
+  claimGift(giftId) {
+    const idx = this.incomingGifts.findIndex(g => g.giftId === giftId);
+    if (idx < 0) return null;
+    const g = this.incomingGifts.splice(idx, 1)[0];
+    if (g.itemKind !== 'racket' && g.itemKind !== 'shoe') {
+      this._saveGifts();
+      return null;
+    }
+    this.giftHistory.unshift({
+      giftId: g.giftId, dir: 'received', itemKind: g.itemKind, itemIdx: g.itemIdx,
+      itemName: g.itemName, peerId: g.fromId, peerName: g.fromName, ts: Date.now()
+    });
+    if (this.giftHistory.length > 25) this.giftHistory.length = 25;
+    this._saveGifts();
+    this.renderUI();
+    this.renderInvitePopups();
+    return g;
+  }
+
+  declineGift(giftId) {
+    this.incomingGifts = this.incomingGifts.filter(g => g.giftId !== giftId);
+    this._saveGifts();
+    this.renderUI();
+    this.renderInvitePopups();
+  }
+
   dismissInvite(roomCode) {
     this.incomingInvites = this.incomingInvites.filter(iv => iv.roomCode !== roomCode);
     this.renderUI();
@@ -1896,8 +1990,9 @@ export class SocialMultiManager {
     const en = getLang() === 'en';
     const now = Date.now();
     const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const active = this.incomingInvites.filter(iv => (now - (iv.ts || 0)) < 25000).slice(0, 3);
-    const html = active.map(iv => `
+    const activeInv = this.incomingInvites.filter(iv => (now - (iv.ts || 0)) < 25000).slice(0, 2);
+    const activeGift = this.incomingGifts.filter(g => (now - (g.ts || 0)) < 25000).slice(0, 2);
+    const invHtml = activeInv.map(iv => `
       <div class="mp-inv-card">
         <div class="mp-inv-icon">🏸</div>
         <div class="mp-inv-body">
@@ -1910,6 +2005,20 @@ export class SocialMultiManager {
         </div>
       </div>
     `).join('');
+    const giftHtml = activeGift.map(g => `
+      <div class="mp-inv-card is-gift">
+        <div class="mp-inv-icon">🎁</div>
+        <div class="mp-inv-body">
+          <div class="mp-inv-title">${esc(g.fromName || g.fromId)}</div>
+          <div class="mp-inv-sub">${en ? 'Gifted' : 'Tặng bạn'} <b>${esc(g.itemName)}</b></div>
+        </div>
+        <div class="mp-inv-actions">
+          <button type="button" class="mp-inv-join" data-claim-gift="${esc(g.giftId)}">${en ? 'CLAIM' : 'NHẬN'}</button>
+          <button type="button" class="mp-inv-close" data-dismiss-gift="${esc(g.giftId)}" aria-label="Close">✕</button>
+        </div>
+      </div>
+    `).join('');
+    const html = giftHtml + invHtml;
     if (wrap._lastHtml !== html) {
       wrap.innerHTML = html;
       wrap._lastHtml = html;
@@ -1928,10 +2037,26 @@ export class SocialMultiManager {
     this.updateNetBadge();
 
     const totalNotif = this.incomingReqs.length + this.incomingInvites.length;
+    const totalFriendsNotif = totalNotif + this.incomingGifts.length;
     const badge = document.getElementById('menu-friend-badge');
     if (badge) {
       badge.textContent = totalNotif > 0 ? `${totalNotif}` : '';
       badge.style.display = totalNotif > 0 ? 'inline-flex' : 'none';
+    }
+    const fBadge = document.getElementById('menu-friends-only-badge');
+    if (fBadge) {
+      fBadge.textContent = totalFriendsNotif > 0 ? `${totalFriendsNotif}` : '';
+      fBadge.style.display = totalFriendsNotif > 0 ? 'inline-flex' : 'none';
+    }
+    const reqCnt = document.getElementById('fr-req-cnt');
+    if (reqCnt) {
+      reqCnt.textContent = `${totalNotif}`;
+      reqCnt.style.display = totalNotif > 0 ? 'inline-flex' : 'none';
+    }
+    const giftCnt = document.getElementById('fr-gift-cnt');
+    if (giftCnt) {
+      giftCnt.textContent = `${this.incomingGifts.length}`;
+      giftCnt.style.display = this.incomingGifts.length > 0 ? 'inline-flex' : 'none';
     }
 
     const onlineCount = this.friends.filter(f => f.status === 'accepted' && f.online).length;

@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=91" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=91" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=91" />
-  <link rel="manifest" href="manifest.json?v=91" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=92" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=92" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=92" />
+  <link rel="manifest" href="manifest.json?v=92" />
   <title>Badminton Pro 3D • BWF World Tour</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=91" />
+  <link rel="stylesheet" href="style.css?v=92" />
   <script type="importmap">
     {
       "imports": {
@@ -114,7 +114,12 @@
         <button class="mode-card amber nav-tile" id="btn-career">
           <span class="mc-tile-ico">🌍</span>
           <span class="mc-title">SỰ NGHIỆP BWF TOUR</span>
-          <span class="mc-sub">8 giải đấu quốc tế & BXH Thế giới</span>
+          <span class="mc-sub">Lịch tuần • Tập luyện • Thể lực • BXH</span>
+        </button>
+        <button class="mode-card mint-friends nav-tile" id="btn-friends">
+          <span class="mc-tile-ico">🎁</span>
+          <span class="mc-title">BẠN BÈ &amp; QUÀ <span id="menu-friends-only-badge" class="notif-badge" style="display:none;">0</span></span>
+          <span class="mc-sub">Kết bạn • Tặng Vợt &amp; Giày</span>
         </button>
         <button class="mode-card violet nav-tile" id="btn-training">
           <span class="mc-tile-ico">🎯</span>
@@ -170,14 +175,71 @@
     </div>
   </div>
 
-  <!-- CAREER TOUR -->
+  <!-- CAREER TOUR (Pure Badminton-style Weekly Season Hub) -->
   <div id="career-screen" class="overlay modal-backdrop">
-    <div class="glass-card modal-box wide">
+    <div class="glass-card modal-box wide career-card">
       <div class="modal-head">
-        <h2>SỰ NGHIỆP • BWF WORLD TOUR</h2>
+        <div>
+          <h2 id="career-modal-title">🌍 SỰ NGHIỆP • PURE BWF CAREER</h2>
+          <div id="career-modal-sub" class="career-subline">Tuần 1 • Mùa 1 • Từ tay vợt trẻ #150 vươn lên Số 1 Thế giới</div>
+        </div>
         <button class="btn-sm" data-back="menu">✕ Đóng</button>
       </div>
-      <div id="career-list" class="list-grid"></div>
+      <div id="career-hud" class="career-stats-strip"></div>
+      <div class="career-tabs" id="career-tabs">
+        <button type="button" class="career-tab active" data-ctab="calendar" id="ctab-calendar">📅 LỊCH GIẢI ĐẤU</button>
+        <button type="button" class="career-tab" data-ctab="training" id="ctab-training">🎯 TẬP LUYỆN</button>
+        <button type="button" class="career-tab" data-ctab="profile" id="ctab-profile">😴 NGHỈ NGƠI &amp; BXH</button>
+      </div>
+      <div id="career-body" class="career-body scroll-list"></div>
+    </div>
+  </div>
+
+  <!-- DEDICATED FRIENDS & RACKET/SHOE GIFTING MODAL -->
+  <div id="friends-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box wide friends-modal-card">
+      <div class="modal-head">
+        <h2 id="friends-modal-title">👥 BẠN BÈ &amp; TẶNG QUÀ</h2>
+        <button class="btn-sm" data-back="menu">✕ Đóng</button>
+      </div>
+
+      <div class="my-profile-bar">
+        <div class="my-id-box">
+          <span class="mp-lbl" id="fr-my-id-lbl">MÃ CỦA BẠN:</span>
+          <b id="fr-my-friend-id" class="my-id-code">BP-0000</b>
+          <button class="btn-mini cyan" id="btn-fr-copy-id">📋 SAO CHÉP</button>
+        </div>
+        <div class="my-name-box">
+          <input type="text" id="fr-input-code" class="mp-input" maxlength="10" placeholder="Nhập mã BP-XXXX..." />
+          <button class="btn-mini green" id="btn-fr-add">➕ KẾT BẠN</button>
+        </div>
+      </div>
+
+      <div class="career-tabs" id="friends-tabs">
+        <button type="button" class="career-tab active" data-ftab="list" id="ftab-list">👥 BẠN BÈ</button>
+        <button type="button" class="career-tab" data-ftab="requests" id="ftab-requests">🔔 LỜI MỜI <span id="fr-req-cnt" class="tab-pill-cnt" style="display:none;">0</span></button>
+        <button type="button" class="career-tab" data-ftab="gifts" id="ftab-gifts">🎁 QUÀ TẶNG <span id="fr-gift-cnt" class="tab-pill-cnt" style="display:none;">0</span></button>
+      </div>
+
+      <div id="friends-modal-body" class="friends-modal-body scroll-list"></div>
+    </div>
+  </div>
+
+  <!-- SEND GIFT MODAL (STRICTLY RACKETS & SHOES ONLY!) -->
+  <div id="gift-screen" class="overlay modal-backdrop">
+    <div class="glass-card modal-box wide gift-modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="gift-modal-title">🎁 TẶNG QUÀ CHO BẠN</h2>
+          <div id="gift-modal-sub" class="career-subline">Chỉ cho phép tặng Vợt &amp; Giày (không tặng Xu hoặc chỉ số)</div>
+        </div>
+        <button class="btn-sm" id="btn-gift-close">✕ Đóng</button>
+      </div>
+      <div class="career-tabs" id="gift-tabs">
+        <button type="button" class="career-tab active" data-gtab="racket" id="gtab-racket">🏸 VỢT</button>
+        <button type="button" class="career-tab" data-gtab="shoe" id="gtab-shoe">👟 GIÀY</button>
+      </div>
+      <div id="gift-grid" class="gift-grid scroll-list"></div>
     </div>
   </div>
 
@@ -674,7 +736,7 @@
     <div class="auth-card">
       <div class="auth-head">
         <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
-        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=91" alt="Badminton Pro 3D" width="52" height="52" />
+        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=92" alt="Badminton Pro 3D" width="52" height="52" />
         <h1 class="auth-title">BADMINTON PRO 3D</h1>
         <div class="auth-subtitle">BWF WORLD TOUR</div>
         <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
@@ -794,6 +856,6 @@
 
   <div id="mp-invite-popup" class="mp-invite-popup" aria-live="polite"></div>
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=91"></script>
+  <script type="module" src="js/main.js?v=92"></script>
 </body>
 </html>
