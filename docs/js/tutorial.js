@@ -9,18 +9,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['#joystick-zone'],
     highlightPc: ['.pc-move-hint'],
     vi: {
-      title: 'BƯỚC 1/6 • DI CHUYỂN (FOOTWORK)',
-      mobile: 'Chạm & kéo ngón cái TRÁI ở bất kỳ đâu góc dưới trái để chạy vào vòng tròn vàng trên sân!',
-      pc: 'Dùng phím W A S D (hoặc Phím mũi tên) chạy vào vòng tròn vàng trên sân!',
-      tipMobile: 'Mẹo: Di chuyển mượt 8 hướng; khi đứng vào vòng tròn, Joystick tự đổi sang căn hướng đánh cầu.',
-      tip: 'Mẹo: Di chuyển mượt theo 8 hướng; khi đứng vào vòng tròn, phím di chuyển tự đổi sang căn hướng đánh cầu.'
+      title: 'BƯỚC 1/7 • DI CHUYỂN (FOOTWORK)',
+      mobile: 'Chạm & kéo Joystick góc dưới trái để chạy vào vòng tròn vàng trên sân!',
+      pc: 'Dùng phím W A S D (hoặc phím mũi tên) chạy vào vòng tròn vàng trên sân!',
+      tipMobile: 'Bắt buộc hoàn thành để mở khóa toàn bộ chế độ & nhận thưởng +1.000 Xu!',
+      tip: 'Bắt buộc hoàn thành để mở khóa toàn bộ chế độ & nhận thưởng +1.000 Xu!'
     },
     en: {
-      title: 'STEP 1/6 • COURT FOOTWORK',
-      mobile: 'Touch & drag anywhere in the lower-left area to run into the glowing golden ring!',
-      pc: 'Use W A S D (or Arrow keys) to run into the glowing golden ring on court!',
-      tipMobile: 'Tip: Smooth 8-way footwork; once inside the ring, the joystick aims your shot.',
-      tip: 'Tip: Smooth 8-way footwork; once inside the landing ring, directions aim your shot.'
+      title: 'STEP 1/7 • COURT FOOTWORK',
+      mobile: 'Touch & drag the left joystick to run into the glowing golden ring!',
+      pc: 'Use W A S D (or Arrow keys) to run into the glowing golden ring!',
+      tipMobile: 'Complete all 7 steps to unlock every game mode & claim +1,000 Coins!',
+      tip: 'Complete all 7 steps to unlock every game mode & claim +1,000 Coins!'
     }
   },
   {
@@ -28,16 +28,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.drop', '.circle-btn.clear'],
     highlightPc: ['.pc-key.drop', '.pc-key.clear'],
     vi: {
-      title: 'BƯỚC 2/6 • GIAO CẦU CHÉO SÂN',
-      mobile: 'Chạm nút GIAO NGẮN (xanh lá) hoặc GIAO CAO (xanh dương) để phát cầu qua lưới!',
-      pc: 'Bấm phím K (Giao ngắn) hoặc J (Giao cao) để phát cầu chéo sân qua lưới!',
-      tip: 'Khi tới lượt giao cầu, thanh nút tự đổi tên thành GIAO NGẮN / GIAO CAO rất dễ nhận biết.'
+      title: 'BƯỚC 2/7 • GIAO CẦU & KÉO CHỌN ĐIỂM RƠI (AIM)',
+      mobile: 'Bấm giữ GIAO NGẮN (xanh lá) hoặc GIAO CAO (xanh dương) → KÉO chọn vị trí vòng tròn rơi trên sân đối thủ → thả tay!',
+      pc: 'Bấm giữ K (Giao ngắn) hoặc J (Giao cao) → dùng W A S D di chuyển vòng tròn chọn điểm rơi → thả phím!',
+      tipMobile: 'Mẹo: Khi giao cầu bạn chỉ được đứng trong ô hợp lệ; kéo tay để chọn giao gần hay sâu!',
+      tip: 'Mẹo: Khi giữ nút đánh, nhân vật đứng yên để bạn dùng WASD chỉnh chính xác vòng tròn rơi cầu.'
     },
     en: {
-      title: 'STEP 2/6 • CROSS-COURT SERVE',
-      mobile: 'Tap SHORT SRV (green) or HIGH SRV (blue) to serve across the net!',
-      pc: 'Press K (Short Serve) or J (High Serve) to serve cross-court!',
-      tip: 'Action buttons automatically relabel for Serving whenever it is your serve.'
+      title: 'STEP 2/7 • SERVE & AIM RETICLE',
+      mobile: 'Hold SHORT SRV (green) or HIGH SRV (blue) → DRAG to aim the landing reticle → release!',
+      pc: 'Hold K (Short Serve) or J (High Serve) → aim the landing reticle with WASD → release!',
+      tipMobile: 'Tip: Players stay inside the legal serve box while dragging to aim short or deep!',
+      tip: 'Tip: Holding a stroke button locks your feet so WASD steers your aim reticle accurately.'
     }
   },
   {
@@ -45,18 +47,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.clear'],
     highlightPc: ['.pc-key.clear'],
     vi: {
-      title: 'BƯỚC 3/6 • PHÔNG CẦU SÂU (CLEAR)',
-      mobile: 'Chạy tới vòng tròn điểm rơi — khi vòng tròn hóa XANH LÁ, bấm nhanh nút PHÔNG!',
-      pc: 'Chạy vào vòng tròn điểm rơi — khi hóa XANH LÁ, bấm phím J để Phông sâu!',
-      tipMobile: 'Chạm nhanh = ra cầu chuẩn lực Sweet-Spot ngay! Nhấn giữ nút lâu hơn để căn thanh lực.',
-      tip: 'Bấm nhanh = ra cầu chuẩn lực Sweet-Spot ngay! Giữ phím lâu hơn để căn thanh lực.'
+      title: 'BƯỚC 3/7 • ĐÁNH DƯỚI ĐẤT • PHÔNG + AIM',
+      mobile: 'Đứng dưới đất, bấm giữ PHÔNG (xanh dương) → KÉO chỉnh điểm rơi về cuối sân → thả tay khi thanh lực vào vùng xanh/vàng!',
+      pc: 'Đứng dưới đất, bấm giữ phím J → dùng W A S D chọn góc cuối sân (nhân vật tự khóa đứng yên để aim!) → thả phím!',
+      tipMobile: 'Mọi kỹ thuật đều cho phép kéo hướng trước khi thả để ép trái/phải đối thủ!',
+      tip: 'Nhân vật tự khóa đứng yên ngay khi giữ J/K/L để bạn căn góc đánh cầu cực chuẩn.'
     },
     en: {
-      title: 'STEP 3/6 • HIGH DEEP CLEAR',
-      mobile: 'Move to the landing ring — when it turns GREEN, tap CLEAR!',
-      pc: 'Run into the landing ring — when it turns GREEN, press J for a deep Clear!',
-      tipMobile: 'A quick tap always delivers crisp Sweet-Spot power! Hold longer to charge.',
-      tip: 'A quick tap/press always delivers crisp Sweet-Spot power!'
+      title: 'STEP 3/7 • GROUND CLEAR + AIM',
+      mobile: 'On the ground, hold CLEAR (blue) → DRAG to aim deep baseline → release inside the sweet spot!',
+      pc: 'On the ground, hold J → steer aim to the deep corners with WASD (feet locked!) → release!',
+      tipMobile: 'Drag in any direction before releasing to push your opponent wide!',
+      tip: 'Holding J/K/L locks your feet so you can aim corners with precision.'
     }
   },
   {
@@ -64,17 +66,37 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.drop'],
     highlightPc: ['.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 4/6 • BỎ NHỎ GÀI LƯỚI (DROP)',
-      mobile: 'Đón quả cầu giữa sân và bấm nút BỎ NHỎ (xanh lá) để gài cầu sát mép lưới!',
-      pc: 'Đón cầu và bấm phím K để Bỏ nhỏ sát lưới kéo đối thủ lên trước!',
-      tipMobile: 'Kết hợp kéo Joystick trái/phải lúc đánh để điều hướng cầu chéo góc cực hiểm.',
-      tip: 'Kết hợp A/D (hoặc Joystick trái/phải) lúc đánh để điều hướng cầu chéo góc cực hiểm.'
+      title: 'BƯỚC 4/7 • ĐÁNH DƯỚI ĐẤT • BỎ NHỎ + AIM',
+      mobile: 'Đứng dưới đất, bấm giữ BỎ NHỎ (xanh lá) → KÉO chỉnh góc sát mép lưới trái/phải → thả tay!',
+      pc: 'Đứng dưới đất, bấm giữ phím K → dùng W A S D chọn góc rơi sát lưới → thả phím!',
+      tipMobile: 'Nếu cầu rơi xa tầm với, PHÔNG và BỎ NHỎ sẽ tự bay người cứu cầu!',
+      tip: 'Khi cầu rơi xa tầm với, J và K tự động chuyển sang bay người cứu cầu!'
     },
     en: {
-      title: 'STEP 4/6 • TIGHT DROP SHOT',
-      mobile: 'Reach the shuttle and tap DROP (green) to place it tight over the net!',
-      pc: 'Reach the shuttle and press K for a tight Drop shot!',
-      tip: 'Hold Left/Right while hitting to aim sharp cross-court angles.'
+      title: 'STEP 4/7 • GROUND DROP + AIM',
+      mobile: 'On the ground, hold DROP (green) → DRAG tightly near the left/right net → release!',
+      pc: 'On the ground, hold K → aim tight to the net corners with WASD → release!',
+      tipMobile: 'Far shuttles automatically trigger a full-body diving save on CLEAR/DROP!',
+      tip: 'Far shuttles automatically trigger a full-body diving save on J/K!'
+    }
+  },
+  {
+    id: 'ground_smash',
+    highlight: ['.circle-btn.smash'],
+    highlightPc: ['.pc-key.smash'],
+    vi: {
+      title: 'BƯỚC 5/7 • ĐÁNH DƯỚI ĐẤT • ĐẬP / TẠT + AIM',
+      mobile: 'Đứng dưới đất, bấm giữ ĐẬP (đỏ) → KÉO chọn góc chéo sân → thả khi lực lên vùng vàng/xanh lá!',
+      pc: 'Đứng dưới đất, bấm giữ phím L → dùng W A S D chọn góc chéo sân → thả phím để Đập/Tạt!',
+      tipMobile: 'Nút ĐẬP tự động chuyển sang TẠT cầu khi gặp đường cầu thấp ngang lưới.',
+      tip: 'Phím L tự động chuyển thành Tạt cầu khi gặp cầu thấp ngang lưới.'
+    },
+    en: {
+      title: 'STEP 5/7 • GROUND SMASH / DRIVE + AIM',
+      mobile: 'On the ground, hold SMASH (red) → DRAG cross-court → release in the power sweet spot!',
+      pc: 'On the ground, hold L → aim cross-court with WASD → release to Smash/Drive!',
+      tipMobile: 'SMASH automatically turns into a fast flat Drive on low shuttles.',
+      tip: 'L automatically switches to a fast flat Drive on low shuttles.'
     }
   },
   {
@@ -82,18 +104,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.jump', '.circle-btn.smash', '.circle-btn.drop'],
     highlightPc: ['.pc-key.jump', '.pc-key.smash', '.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 5/6 • NHẢY + KÉO VÀO KỸ NĂNG & NẠP LỰC',
-      mobile: 'Bấm GIỮ nút ⬆ NHẢY để bật lên trước → KÉO sang ▲ ĐẬP (thanh lực bắt đầu chạy!) → thả tay để NHẢY ĐẬP!',
-      pc: 'Giữ hoặc bấm SPACE rồi bấm giữ L (Nhảy Đập), K (Chém/Xoa), hoặc J (Nhảy Phông)!',
-      tipMobile: 'Kéo sang BỎ NHỎ = Chém/Xoa lừa 2 nhịp; kéo sang PHÔNG = Nhảy Phông! Kéo ra ngoài sẽ tự hủy lực.',
-      tip: 'Nút ĐẬP tự Tạt khi cầu thấp; PHÔNG & BỎ NHỎ tự Bay Cứu khi cầu rơi xa tầm với!'
+      title: 'BƯỚC 6/7 • NHẢY + KÉO KỸ NĂNG & AIM TRÊN KHÔNG',
+      mobile: 'Bấm GIỮ nút ⬆ NHẢY để bật lên trước → KÉO sang ▲ ĐẬP (thanh lực bắt đầu nạp & khóa kỹ năng!) → di tay tiếp để AIM điểm rơi → thả!',
+      pc: 'Bấm SPACE nhảy lên trước (lúc này vẫn di chuyển được!) → bấm giữ L (Nhảy Đập) / K (Chém-Xoa) / J (Nhảy Phông) → aim bằng W A S D → thả!',
+      tipMobile: 'Đã kéo sang kỹ năng nào sẽ KHÔNG bị đổi nhầm sang kỹ năng khác; chỉ di chuyển vòng tròn điểm rơi!',
+      tip: 'SPACE bật nhảy tự do; khi bấm J/K/L trên không thì khóa đứng yên để bạn aim điểm rơi chuẩn xác.'
     },
     en: {
-      title: 'STEP 5/6 • HOLD JUMP, DRAG TO SKILL & CHARGE',
-      mobile: 'Press & HOLD ⬆ JUMP to leap first → DRAG onto ▲ SMASH (live power charges!) → release to JUMP SMASH!',
-      pc: 'Hold or tap SPACE then press L (Jump Smash), K (Slice Drop), or J (Jump Clear)!',
-      tipMobile: 'Drag to DROP for deceptive Slice Drop; drag to CLEAR for Jump Clear! Drag off to cancel.',
-      tip: 'SMASH auto-drives low balls; CLEAR & DROP automatically Dive-Save far shuttles!'
+      title: 'STEP 6/7 • JUMP + DRAG SKILL & MID-AIR AIM',
+      mobile: 'HOLD ⬆ JUMP to leap first → DRAG onto ▲ SMASH (locks skill & charges power!) → keep dragging to AIM → release!',
+      pc: 'Press SPACE to leap (still free to adjust!) → hold L (Jump Smash) / K (Slice Drop) / J (Jump Clear) → aim with WASD → release!',
+      tipMobile: 'Once locked onto a skill while dragging, moving your thumb only steers the aim reticle!',
+      tip: 'SPACE leaps freely; holding J/K/L mid-air locks onto that skill so WASD steers your aim!'
     }
   },
   {
@@ -101,16 +123,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.clear', '.circle-btn.drop'],
     highlightPc: ['.pc-key.clear', '.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 6/6 • TRÁI TAY TỰ ĐỘNG (BACKHAND)',
-      mobile: 'Cầu bay sang góc TRÁI! Không cần nút riêng — bấm PHÔNG hoặc BỎ NHỎ để tự đánh Trái tay!',
-      pc: 'Cầu sang góc TRÁI! Chạy tới gần và bấm J hoặc K — nhân vật tự xoay đánh Trái tay!',
-      tip: 'Mọi kỹ năng tự nhận diện Thuận tay / Trái tay theo vị trí cầu so với thân người.'
+      title: 'BƯỚC 7/7 • TRÁI TAY TỰ ĐỘNG (BACKHAND)',
+      mobile: 'Cầu bay sang phía tay không thuận! Chạy đón & bấm giữ PHÔNG / BỎ NHỎ + kéo AIM để tự xoay đánh Trái tay!',
+      pc: 'Cầu sang phía tay không thuận! Chạy tới & bấm giữ J / K + W A S D để tự xoay lưng đánh Trái tay!',
+      tipMobile: 'Hoàn thành bước này nhận ngay +1.000 XU và mở khóa toàn bộ chế độ chơi!',
+      tip: 'Hoàn thành bước này nhận ngay +1.000 XU và mở khóa toàn bộ chế độ chơi!'
     },
     en: {
-      title: 'STEP 6/6 • AUTO BACKHAND',
-      mobile: 'Shuttle fed to your LEFT side! No extra button needed — tap CLEAR or DROP for auto Backhand!',
-      pc: 'Shuttle fed to your LEFT side! Move close and press J or K for automatic Backhand!',
-      tip: 'Every shot automatically switches between Forehand & Backhand based on shuttle side.'
+      title: 'STEP 7/7 • AUTO BACKHAND',
+      mobile: 'Shuttle fed to your non-dominant side! Tap/hold CLEAR or DROP + drag AIM for automatic Backhand!',
+      pc: 'Shuttle fed to your non-dominant side! Hold J/K + WASD to auto-turn and hit a clean Backhand!',
+      tipMobile: 'Finish this final step to earn +1,000 COINS & unlock all game modes!',
+      tip: 'Finish this final step to earn +1,000 COINS & unlock all game modes!'
     }
   }
 ];
@@ -144,6 +168,11 @@ export class TutorialManager {
     g.startMatch('Tutorial', 0, 0);
     const bar = document.getElementById('tutorial-bar');
     if (bar) bar.classList.add('active');
+    const isMandatory = !localStorage.getItem('bp_tut_done');
+    const skipBtn = document.getElementById('btn-tut-skip');
+    const exitBtn = document.getElementById('btn-tut-exit');
+    if (skipBtn) skipBtn.style.display = isMandatory ? 'none' : '';
+    if (exitBtn) exitBtn.style.display = isMandatory ? 'none' : '';
     const doneEl = document.getElementById('tutorial-complete-screen');
     if (doneEl) doneEl.classList.remove('active');
     this.enterStep(0);
@@ -236,6 +265,10 @@ export class TutorialManager {
       g.trainingRing.visible = false;
       g.human.resetPos(0, -3.10);
       g.opp1.resetPos(0, 4.6);
+    } else if (step.id === 'ground_smash') {
+      g.trainingRing.visible = false;
+      g.human.resetPos(-0.15, -3.15);
+      g.opp1.resetPos(0.15, 4.5);
     } else if (step.id === 'smash') {
       g.trainingRing.visible = false;
       g.human.resetPos(-0.20, -3.35);
@@ -295,6 +328,9 @@ export class TutorialManager {
     } else if (step.id === 'drop') {
       fTgt.set(0.10, 0, -2.35);
       fShot = 'Clear';
+    } else if (step.id === 'ground_smash') {
+      fTgt.set(-0.30, 0, -2.95);
+      fShot = 'Clear';
     } else if (step.id === 'smash') {
       fTgt.set(-0.45, 0, -3.20);
       fShot = 'Clear';
@@ -343,7 +379,13 @@ export class TutorialManager {
       if (shotType === 'Drop' || shotType === 'NetShot' || this.missCount >= 1) {
         this.markStepDone(en ? '✔ Silky Drop shot right over the net!' : '✔ Quá mượt! Bỏ nhỏ sát mép lưới cực chuẩn!');
       } else {
-        this.renderBar(en ? 'Try tapping the green DROP button!' : 'Hãy thử bấm nút BỎ NHỎ (xanh lá) nhé!');
+        this.renderBar(en ? 'Hold DROP (green), drag aim near the net and release!' : 'Giữ nút BỎ NHỎ (xanh lá), kéo aim sát lưới rồi thả!');
+      }
+    } else if (step.id === 'ground_smash') {
+      if (shotType === 'Smash' || shotType === 'Drive' || shotType === 'JumpSmash' || this.missCount >= 1) {
+        this.markStepDone(en ? '✔ Crisp ground Smash/Drive! Next: Jump + Drag!' : '✔ Đập/Tạt dưới đất cực chuẩn! Giờ học Nhảy + Kéo kỹ năng!');
+      } else {
+        this.renderBar(en ? 'Hold SMASH (red / L) on the ground, aim cross-court & release!' : 'Đứng dưới đất, giữ nút ĐẬP (đỏ / L), kéo aim chéo sân rồi thả!');
       }
     } else if (step.id === 'smash') {
       const touch = this.isTouchUI();
@@ -388,7 +430,7 @@ export class TutorialManager {
   }
 
   skipStep() {
-    if (!this.active) return;
+    if (!this.active || !localStorage.getItem('bp_tut_done')) return;
     this.game.sound.play('click');
     this.enterStep(this.stepIdx + 1);
   }
@@ -449,8 +491,14 @@ export class TutorialManager {
     if (firstTime) {
       localStorage.setItem('bp_tut_rewarded', '1');
       const curCoins = +(localStorage.getItem('bp_coins') ?? 500);
-      localStorage.setItem('bp_coins', curCoins + 200);
+      localStorage.setItem('bp_coins', curCoins + 1000);
+      if (g.refreshMenuStats) g.refreshMenuStats();
+      if (g.authCloud && g.authCloud.scheduleSync) g.authCloud.scheduleSync();
     }
+    const skipBtn = document.getElementById('btn-tut-skip');
+    const exitBtn = document.getElementById('btn-tut-exit');
+    if (skipBtn) skipBtn.style.display = '';
+    if (exitBtn) exitBtn.style.display = '';
     g.sound.playCrowdApplause('BIG_POINT');
     g.sound.play('win', 0.9);
 
@@ -458,7 +506,7 @@ export class TutorialManager {
     const bonusEl = document.getElementById('tut-done-bonus');
     if (bonusEl) {
       bonusEl.textContent = firstTime
-        ? (en ? '🎁 FIRST-TIME REWARD: +200 COINS!' : '🎁 THƯỞNG HOÀN THÀNH LẦN ĐẦU: +200 XU!')
+        ? (en ? '🎁 MANDATORY TUTORIAL REWARD: +1,000 COINS!' : '🎁 THƯỞNG HOÀN THÀNH HƯỚNG DẪN: +1.000 XU!')
         : (en ? '✓ Tutorial completed — you are match-ready!' : '✓ Hoàn thành luyện tập — sẵn sàng ra sân!');
     }
     const doneEl = document.getElementById('tutorial-complete-screen');

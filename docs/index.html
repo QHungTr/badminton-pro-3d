@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=107" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=107" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=107" />
-  <link rel="manifest" href="manifest.json?v=107" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=109" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=109" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=109" />
+  <link rel="manifest" href="manifest.json?v=109" />
   <title>Badminton Pro 3D • BWF World Tour</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=107" />
+  <link rel="stylesheet" href="style.css?v=109" />
   <script type="importmap">
     {
       "imports": {
@@ -129,7 +129,7 @@
         <button class="mode-card teal-tut nav-tile" id="btn-tutorial">
           <span class="mc-tile-ico">🎓</span>
           <span class="mc-title">HƯỚNG DẪN CHƠI</span>
-          <span class="mc-sub">Tập 6 bước • Tặng +200 Xu</span>
+          <span class="mc-sub">Tập 7 bước • Bắt buộc • +1.000 Xu</span>
         </button>
         <button class="mode-card shop-gold nav-tile" id="btn-shop">
           <span class="mc-tile-ico">🛍️</span>
@@ -634,12 +634,12 @@
   <!-- FIRST-TIME TUTORIAL WELCOME PROMPT -->
   <div id="tutorial-welcome-screen" class="overlay modal-backdrop">
     <div class="glass-card modal-box center-box">
-      <div class="bwf-badge">BWF ACADEMY • 60 GIÂY LÀM QUEN</div>
+      <div class="bwf-badge">BWF ACADEMY • BẮT BUỘC CHO NGƯỜI MỚI</div>
       <h1 id="tut-welcome-title" class="brand-title compact">LẦN ĐẦU CHƠI BADMINTON PRO 3D?</h1>
-      <p id="tut-welcome-sub" class="subtitle">Chỉ mất 60 giây tập 6 kỹ thuật cơ bản trực tiếp trên sân 3D (Joystick nổi, Giao cầu, Phông, Bỏ nhỏ, Nhảy đập & Trái tay). Hoàn thành nhận ngay +200 Xu!</p>
+      <p id="tut-welcome-sub" class="subtitle">Người mới bắt buộc hoàn thành 7 bước: di chuyển, giao cầu + aim, đánh dưới đất (phông/bỏ nhỏ/đập), cơ chế nhảy + kéo kỹ năng & trái tay. Xong nhận ngay +1.000 Xu!</p>
       <div class="end-actions">
-        <button class="btn primary" id="btn-tut-welcome-start">🎓 BẮT ĐẦU HƯỚNG DẪN</button>
-        <button class="btn dark" id="btn-tut-welcome-skip">Vào chơi luôn</button>
+        <button class="btn primary" id="btn-tut-welcome-start">🎓 BẮT ĐẦU HƯỚNG DẪN (+1.000 XU)</button>
+        <button class="btn dark" id="btn-tut-welcome-skip" style="display:none;">Vào chơi luôn</button>
       </div>
     </div>
   </div>
@@ -650,7 +650,7 @@
       <div class="bwf-badge">BWF ACADEMY GRADUATE</div>
       <h1 id="tut-done-title" class="brand-title compact">🎉 TỐT NGHIỆP HỌC VIỆN!</h1>
       <p id="tut-done-sub" class="subtitle">Bạn đã nắm vững toàn bộ thao tác di chuyển, giao cầu, bỏ nhỏ, nhảy đập và trái tay tự động!</p>
-      <div id="tut-done-bonus" class="tut-bonus-pill">🎁 THƯỞNG HOÀN THÀNH LẦN ĐẦU: +200 XU!</div>
+      <div id="tut-done-bonus" class="tut-bonus-pill">🎁 THƯỞNG HOÀN THÀNH HƯỚNG DẪN: +1.000 XU!</div>
       <div class="end-actions" style="margin-top:14px;">
         <button class="btn primary" id="btn-tut-done-play">▶ ĐẤU TRẬN 1v1 ĐẦU TIÊN</button>
         <button class="btn blue" id="btn-tut-done-menu">VỀ MENU CHÍNH</button>
@@ -738,7 +738,7 @@
     <div class="auth-card">
       <div class="auth-head">
         <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
-        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=107" alt="Badminton Pro 3D" width="52" height="52" />
+        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=109" alt="Badminton Pro 3D" width="52" height="52" />
         <h1 class="auth-title">BADMINTON PRO 3D</h1>
         <div class="auth-subtitle">BWF WORLD TOUR</div>
         <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
@@ -858,6 +858,6 @@
 
   <div id="mp-invite-popup" class="mp-invite-popup" aria-live="polite"></div>
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=107"></script>
+  <script type="module" src="js/main.js?v=109"></script>
 </body>
 </html>

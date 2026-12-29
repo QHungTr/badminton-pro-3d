@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=107';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=107';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=107';
-import { SoundBank } from './audio.js?v=107';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=107';
-import { AthleteActor } from './athlete.js?v=107';
-import { SocialMultiManager } from './multiplayer.js?v=107';
-import { getLang, setLang, t } from './i18n.js?v=107';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=107';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=107';
+} from './constants.js?v=109';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=109';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=109';
+import { SoundBank } from './audio.js?v=109';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=109';
+import { AthleteActor } from './athlete.js?v=109';
+import { SocialMultiManager } from './multiplayer.js?v=109';
+import { getLang, setLang, t } from './i18n.js?v=109';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=109';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=109';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=107';
-import { TutorialManager } from './tutorial.js?v=107';
-import { AuthCloud } from './auth.js?v=107';
+} from './gacha.js?v=109';
+import { TutorialManager } from './tutorial.js?v=109';
+import { AuthCloud } from './auth.js?v=109';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -872,8 +872,46 @@ class BadmintonGame {
       this.shuttleTubeCap = cap;
       this.shuttleTubePos = new THREE.Vector3(-3.40, 2.00, 0.24);
     }
-    // 2. Service Judge seated FLUSH on low judge chair Cube.007 (0.58m - 0.52m pelvis height = 0.06m!)
-    spawnOfficial(3.85, 0.06, 0.0, -Math.PI / 2, 'SeatedOfficial', false);
+    // 2. Service Judge chair — hide misaligned/floating GLB Cube007/Cube008 and build a crisp grounded BWF chair at x=4.21!
+    if (this.arenaScene) {
+      this.arenaScene.traverse(o => {
+        if (o.name === 'Cube007' || o.name === 'Cube008' || o.name === 'Cube.007' || o.name === 'Cube.008') {
+          o.visible = false;
+        }
+      });
+    }
+    {
+      const sx = 4.21;
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x161c28, roughness: 0.50, metalness: 0.45 });
+      const cushMat = new THREE.MeshStandardMaterial({ color: 0x3b4e6b, roughness: 0.72, metalness: 0.08 });
+      const seatPan = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.065, 0.48), cushMat);
+      seatPan.position.set(sx, 0.55, 0);
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.56, 0.48), cushMat);
+      seatBack.position.set(sx + 0.22, 0.85, 0);
+      const legGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.54, 8);
+      for (const lx of [-0.20, 0.20]) {
+        for (const lz of [-0.20, 0.20]) {
+          const leg = new THREE.Mesh(legGeo, legMat);
+          leg.position.set(sx + lx, 0.27, lz);
+          officialsGroup.add(leg);
+        }
+      }
+      const braceGeo = new THREE.BoxGeometry(0.42, 0.022, 0.022);
+      for (const bz of [-0.20, 0.20]) {
+        const b = new THREE.Mesh(braceGeo, legMat);
+        b.position.set(sx, 0.16, bz);
+        officialsGroup.add(b);
+      }
+      const sideBraceGeo = new THREE.BoxGeometry(0.022, 0.022, 0.42);
+      for (const bx of [-0.20, 0.20]) {
+        const b = new THREE.Mesh(sideBraceGeo, legMat);
+        b.position.set(sx + bx, 0.16, 0);
+        officialsGroup.add(b);
+      }
+      officialsGroup.add(seatPan, seatBack);
+    }
+    // Service Judge seated DEAD-CENTER & FLUSH on grounded BWF chair (feet clear of net post base!)
+    spawnOfficial(4.21, 0.04, 0.0, -Math.PI / 2, 'SeatedOfficial', false);
     // 3. Two Baseline Line Judges standing firmly on floor (y = 0.00m) behind opponent baseline!
     spawnOfficial(-2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     spawnOfficial(2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
@@ -1850,16 +1888,23 @@ class BadmintonGame {
     if ($('btn-settings-tutorial')) $('btn-settings-tutorial').onclick = () => { this.sound.play('click'); this.tutorial.start(); };
     if ($('btn-pause-tutorial')) $('btn-pause-tutorial').onclick = () => { this.sound.play('click'); this.setPaused(false); this.tutorial.start(); };
     if ($('btn-tut-skip')) $('btn-tut-skip').onclick = (e) => { e.stopPropagation(); this.tutorial.skipStep(); };
-    if ($('btn-tut-exit')) $('btn-tut-exit').onclick = (e) => { e.stopPropagation(); this.sound.play('click'); this.tutorial.stop(true); };
+    if ($('btn-tut-exit')) $('btn-tut-exit').onclick = (e) => {
+      e.stopPropagation();
+      if (!localStorage.getItem('bp_tut_done')) {
+        this.showToast(this.lang === 'en' ? 'Complete all 7 steps first to unlock the game (+1,000 Coins)!' : 'Hãy hoàn thành đủ 7 bước hướng dẫn để mở khóa game (+1.000 Xu)!');
+        return;
+      }
+      this.sound.play('click');
+      this.tutorial.stop(true);
+    };
     if ($('btn-tut-welcome-start')) $('btn-tut-welcome-start').onclick = () => {
       this.sound.play('click');
-      localStorage.setItem('bp_tut_dismissed', '1');
       $('tutorial-welcome-screen').classList.remove('active');
       this.tutorial.start();
     };
     if ($('btn-tut-welcome-skip')) $('btn-tut-welcome-skip').onclick = () => {
+      if (!localStorage.getItem('bp_tut_done')) return;
       this.sound.play('click');
-      localStorage.setItem('bp_tut_dismissed', '1');
       $('tutorial-welcome-screen').classList.remove('active');
     };
     if ($('btn-tut-done-play')) $('btn-tut-done-play').onclick = () => {
@@ -1916,7 +1961,13 @@ class BadmintonGame {
     if ($('btn-pause-ctrlmode')) $('btn-pause-ctrlmode').onclick = () => { this.sound.play('click'); this.toggleControlMode(); };
     if ($('btn-pause-swaphands')) $('btn-pause-swaphands').onclick = () => { this.sound.play('click'); this.toggleSwapHands(); };
     $('btn-pause-sfx').onclick = () => { $('btn-toggle-sfx').click(); };
-    $('btn-pause-menu').onclick = () => { this.sound.play('click'); this.setPaused(false); if (this.tutorial.active) this.tutorial.stop(false); this.showMenu(); };
+    $('btn-pause-menu').onclick = () => {
+      if (this.tutorial && this.tutorial.active && !localStorage.getItem('bp_tut_done')) {
+        this.showToast(this.lang === 'en' ? 'Finish all 7 tutorial steps to unlock the main menu (+1,000 Coins)!' : 'Hãy hoàn thành đủ 7 bước hướng dẫn để mở khóa Menu (+1.000 Xu)!');
+        return;
+      }
+      this.sound.play('click'); this.setPaused(false); if (this.tutorial.active) this.tutorial.stop(false); this.showMenu();
+    };
     $('btn-skip-replay').addEventListener('click', e => { e.stopPropagation(); this.requestSkipReplay(); });
     if ($('btn-replay-cam')) $('btn-replay-cam').addEventListener('click', e => { e.stopPropagation(); this.sound.play('click'); this.cycleReplayCamera(); });
     $('btn-hud-cam').onclick = () => {
@@ -3107,8 +3158,10 @@ class BadmintonGame {
   }
 
   maybeShowTutorialWelcome() {
-    const hasProgress = Save.rankPts > 0 || Save.coins !== 500;
-    if (!hasProgress && !localStorage.getItem('bp_tut_done') && !localStorage.getItem('bp_tut_dismissed')) {
+    const hasProgress = Save.rankPts > 0;
+    if (!hasProgress && !localStorage.getItem('bp_tut_done')) {
+      const skipW = document.getElementById('btn-tut-welcome-skip');
+      if (skipW) skipW.style.display = 'none';
       const wEl = document.getElementById('tutorial-welcome-screen');
       if (wEl) wEl.classList.add('active');
     }
@@ -7776,7 +7829,7 @@ class BadmintonGame {
       document.getElementById('sets-player').textContent = '★';
       document.getElementById('sets-opp').textContent = '•';
       document.getElementById('score-sets').textContent = this.mode === 'Tutorial' ? 'TUTORIAL' : 'DRILL';
-      document.getElementById('score-opp').textContent = this.mode === 'Tutorial' ? 6 : this.trainAttempts;
+      document.getElementById('score-opp').textContent = this.mode === 'Tutorial' ? 7 : this.trainAttempts;
       return;
     }
     // Online perspective: ALWAYS show the local player's OWN team score & name FIRST (left/top slot)!
