@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=89" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=89" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=89" />
-  <link rel="manifest" href="manifest.json?v=89" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=90" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=90" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=90" />
+  <link rel="manifest" href="manifest.json?v=90" />
   <title>Badminton Pro 3D • BWF World Tour</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=89" />
+  <link rel="stylesheet" href="style.css?v=90" />
   <script type="importmap">
     {
       "imports": {
@@ -674,17 +674,16 @@
     <div class="auth-card">
       <div class="auth-head">
         <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
-        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=89" alt="Badminton Pro 3D" width="52" height="52" />
+        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=90" alt="Badminton Pro 3D" width="52" height="52" />
         <h1 class="auth-title">BADMINTON PRO 3D</h1>
         <div class="auth-subtitle">BWF WORLD TOUR</div>
         <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
         <p class="auth-notice" id="auth-notice">Trang chính thức • Đồng bộ Cloud Save qua Supabase miễn phí</p>
       </div>
 
-      <div class="auth-tabs auth-tabs-3" id="auth-tabs">
+      <div class="auth-tabs" id="auth-tabs">
         <button type="button" class="auth-tab active" id="tab-auth-login">Đăng nhập</button>
         <button type="button" class="auth-tab" id="tab-auth-signup">Đăng ký</button>
-        <button type="button" class="auth-tab" id="tab-auth-email">Gmail OTP</button>
       </div>
 
       <form id="auth-form" class="auth-form" autocomplete="on" novalidate>
@@ -696,17 +695,6 @@
           <label class="auth-field">
             <span id="lbl-auth-pass">Mật khẩu</span>
             <input type="password" id="auth-password" maxlength="64" autocomplete="current-password" placeholder="Tối thiểu 6 ký tự" />
-          </label>
-        </div>
-
-        <div class="auth-fields-grid" id="auth-fields-email" style="display:none;">
-          <label class="auth-field">
-            <span id="lbl-auth-email">Địa chỉ Gmail / Email</span>
-            <input type="email" id="auth-email" maxlength="80" autocomplete="email" placeholder="tenban@gmail.com" />
-          </label>
-          <label class="auth-field" id="wrap-auth-otp" style="display:none;">
-            <span id="lbl-auth-otp">Mã xác nhận 6 số (hoặc bấm link trong mail)</span>
-            <input type="text" id="auth-otp-code" maxlength="8" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
           </label>
         </div>
 
@@ -761,7 +749,7 @@
       </div>
       <div class="gs-actions">
         <a class="auth-btn guest" id="lnk-gs-supabase" href="https://supabase.com/dashboard/project/beohdqooppgstvijzhmk/auth/providers" target="_blank" rel="noopener">Mở Supabase ↗</a>
-        <button type="button" class="auth-btn gold" id="btn-gs-use-otp">Dùng Gmail OTP ngay →</button>
+        <button type="button" class="auth-btn gold" id="btn-gs-close-primary">Đã hiểu</button>
       </div>
       <button type="button" class="auth-link" id="btn-gs-close" style="margin-top:8px;">← Đóng</button>
     </div>
@@ -806,6 +794,6 @@
 
   <div id="mp-invite-popup" class="mp-invite-popup" aria-live="polite"></div>
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=89"></script>
+  <script type="module" src="js/main.js?v=90"></script>
 </body>
 </html>

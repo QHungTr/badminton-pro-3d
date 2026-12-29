@@ -288,53 +288,6 @@ export class AuthCloudManager {
     }
   }
 
-  async sendEmailOtp(rawEmail) {
-    await this.init();
-    if (!this.sb) return { ok: false, error: 'OFFLINE' };
-    const email = String(rawEmail || '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { ok: false, error: 'INVALID_EMAIL' };
-    }
-    const emailRedirectTo = window.location.origin + window.location.pathname;
-    const { error } = await this.sb.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo, shouldCreateUser: true }
-    });
-    if (error) {
-      const msg = String(error.message || '').toLowerCase();
-      if (msg.includes('rate') || msg.includes('limit') || msg.includes('seconds')) {
-        return { ok: false, error: 'OTP_RATE_LIMIT' };
-      }
-      return { ok: false, error: error.message || 'OTP_SEND_FAILED' };
-    }
-    return { ok: true, email };
-  }
-
-  async verifyEmailOtp(rawEmail, rawToken) {
-    await this.init();
-    if (!this.sb) return { ok: false, error: 'OFFLINE' };
-    const email = String(rawEmail || '').trim().toLowerCase();
-    const token = String(rawToken || '').replace(/\s+/g, '');
-    if (!email || token.length < 6) return { ok: false, error: 'INVALID_OTP' };
-    const { data, error } = await this.sb.auth.verifyOtp({ email, token, type: 'email' });
-    if (error || !data?.session) {
-      return { ok: false, error: 'INVALID_OTP' };
-    }
-    this.session = data.session;
-    this.user = data.user;
-    this.isGuest = false;
-    try { sessionStorage.removeItem(GUEST_KEY); } catch {}
-    const display = email.split('@')[0].slice(0, 14);
-    this.profile = {
-      username: normalizeUserKey(display) || `g_${this.user.id.slice(0, 6)}`,
-      displayName: display,
-      provider: 'email'
-    };
-    const syncRes = await this.syncOnLogin(true);
-    this._emit();
-    return { ok: true, user: this.user, profile: this.profile, restored: syncRes.restored };
-  }
-
   async signInWithGoogle() {
     await this.init();
     if (!this.sb) return { ok: false, error: 'OFFLINE' };

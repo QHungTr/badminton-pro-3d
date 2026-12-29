@@ -2497,10 +2497,6 @@ body.is-pc .bh-indicator {
   gap: 8px;
   margin-bottom: 10px;
 }
-.auth-tabs.auth-tabs-3 {
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 6px;
-}
 #google-setup-screen, #auth-recovery-screen { z-index: 68; }
 .auth-setup-card { width: min(440px, 95vw); }
 .gs-steps { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; text-align: left; }

@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=89';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=89';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=89';
-import { SoundBank } from './audio.js?v=89';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=89';
-import { AthleteActor } from './athlete.js?v=89';
-import { SocialMultiManager } from './multiplayer.js?v=89';
-import { getLang, setLang, t } from './i18n.js?v=89';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=89';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=89';
+} from './constants.js?v=90';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=90';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=90';
+import { SoundBank } from './audio.js?v=90';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=90';
+import { AthleteActor } from './athlete.js?v=90';
+import { SocialMultiManager } from './multiplayer.js?v=90';
+import { getLang, setLang, t } from './i18n.js?v=90';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=90';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=90';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=89';
-import { TutorialManager } from './tutorial.js?v=89';
-import { AuthCloud } from './auth.js?v=89';
+} from './gacha.js?v=90';
+import { TutorialManager } from './tutorial.js?v=90';
+import { AuthCloud } from './auth.js?v=90';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2554,34 +2554,25 @@ class BadmintonGame {
     const switchMode = (mode) => {
       this.authMode = mode;
       setMsg('');
-      const tabL = $('tab-auth-login'), tabS = $('tab-auth-signup'), tabE = $('tab-auth-email');
+      const tabL = $('tab-auth-login'), tabS = $('tab-auth-signup');
       if (tabL) tabL.classList.toggle('active', mode === 'login');
       if (tabS) tabS.classList.toggle('active', mode === 'signup');
-      if (tabE) tabE.classList.toggle('active', mode === 'email');
       const tabs = $('auth-tabs');
       if (tabs) tabs.style.display = mode === 'reset' ? 'none' : 'grid';
-      const mainWrap = $('auth-fields-main');
-      if (mainWrap) mainWrap.style.display = mode === 'email' ? 'none' : '';
-      const emailWrap = $('auth-fields-email');
-      if (emailWrap) emailWrap.style.display = mode === 'email' ? '' : 'none';
-      const otpWrap = $('wrap-auth-otp');
-      if (otpWrap) otpWrap.style.display = (mode === 'email' && this._emailOtpSent) ? '' : 'none';
       const resetWrap = $('auth-fields-reset');
       if (resetWrap) resetWrap.style.display = mode === 'reset' ? '' : 'none';
       const passLbl = $('auth-password')?.closest('.auth-field');
-      if (passLbl) passLbl.style.display = (mode === 'reset' || mode === 'email') ? 'none' : '';
+      if (passLbl) passLbl.style.display = mode === 'reset' ? 'none' : '';
       const forgotBtn = $('btn-auth-forgot');
-      if (forgotBtn) forgotBtn.style.visibility = mode === 'email' ? 'hidden' : 'visible';
+      if (forgotBtn) forgotBtn.style.visibility = 'visible';
       const alt = $('auth-alt-stack');
       if (alt) alt.style.display = mode === 'reset' ? 'none' : '';
       this.applyAuthLang();
     };
     this._switchAuthMode = switchMode;
-    this._emailOtpSent = false;
 
     if ($('tab-auth-login')) $('tab-auth-login').onclick = () => { this.sound.play('click'); switchMode('login'); };
     if ($('tab-auth-signup')) $('tab-auth-signup').onclick = () => { this.sound.play('click'); switchMode('signup'); };
-    if ($('tab-auth-email')) $('tab-auth-email').onclick = () => { this.sound.play('click'); switchMode('email'); };
     if ($('btn-auth-forgot')) $('btn-auth-forgot').onclick = () => {
       this.sound.play('click');
       switchMode(this.authMode === 'reset' ? 'login' : 'reset');
@@ -2596,9 +2587,6 @@ class BadmintonGame {
         USERNAME_TAKEN: en ? 'That name is already taken' : 'Tên tài khoản đã tồn tại',
         INVALID_CREDENTIALS: en ? 'Wrong name or password' : 'Sai tên tài khoản hoặc mật khẩu',
         INVALID_CODE: en ? 'Invalid recovery code' : 'Mã khôi phục không đúng',
-        INVALID_EMAIL: en ? 'Enter a valid Gmail/email address' : 'Nhập đúng địa chỉ Gmail / email',
-        INVALID_OTP: en ? 'Wrong or expired 6-digit code' : 'Mã 6 số sai hoặc đã hết hạn',
-        OTP_RATE_LIMIT: en ? 'Wait ~60s before sending again' : 'Chờ khoảng 60s trước khi gửi lại',
         GOOGLE_NOT_ENABLED: en ? 'Google OAuth not enabled in Supabase yet' : 'Google OAuth chưa bật trên Supabase Dashboard',
         OFFLINE: en ? 'Offline — try Guest mode' : 'Mất kết nối — hãy dùng Chơi khách'
       };
@@ -2647,24 +2635,6 @@ class BadmintonGame {
           $('auth-screen')?.classList.remove('active');
           $('auth-recovery-screen')?.classList.add('active');
           this.updateAccountPill();
-        } else if (this.authMode === 'email') {
-          const email = ($('auth-email')?.value || '').trim();
-          const otp = ($('auth-otp-code')?.value || '').trim();
-          if (!this._emailOtpSent || otp.length === 0) {
-            const res = await AuthCloud.sendEmailOtp(email);
-            if (!res.ok) { setMsg(authErrText(res.error)); return; }
-            this._emailOtpSent = true;
-            const otpWrap = $('wrap-auth-otp');
-            if (otpWrap) otpWrap.style.display = '';
-            this.applyAuthLang();
-            setMsg(en ? 'Sent! Check Gmail for link or 6-digit code.' : 'Đã gửi! Kiểm tra Gmail để lấy mã 6 số hoặc bấm link.', true);
-          } else {
-            const res = await AuthCloud.verifyEmailOtp(email, otp);
-            if (!res.ok) { setMsg(authErrText(res.error)); return; }
-            this._emailOtpSent = false;
-            finishLoginUI(!!res.restored);
-            this.showToast(en ? `Signed in with Gmail ☁` : `Đã đăng nhập bằng Gmail ☁`);
-          }
         } else {
           const code = ($('auth-recovery-code')?.value || '').trim();
           const newPass = $('auth-new-password')?.value || '';
@@ -2698,11 +2668,9 @@ class BadmintonGame {
       this.sound.play('click');
       $('google-setup-screen')?.classList.remove('active');
     };
-    if ($('btn-gs-use-otp')) $('btn-gs-use-otp').onclick = () => {
+    if ($('btn-gs-close-primary')) $('btn-gs-close-primary').onclick = () => {
       this.sound.play('click');
       $('google-setup-screen')?.classList.remove('active');
-      switchMode('email');
-      $('auth-email')?.focus();
     };
     if ($('btn-gs-copy-cb')) $('btn-gs-copy-cb').onclick = () => {
       navigator.clipboard?.writeText('https://beohdqooppgstvijzhmk.supabase.co/auth/v1/callback').catch(() => {});
@@ -2838,11 +2806,8 @@ class BadmintonGame {
       : 'Trang chính thức • Đồng bộ Cloud Save qua Supabase miễn phí');
     setT('tab-auth-login', en ? 'Log in' : 'Đăng nhập');
     setT('tab-auth-signup', en ? 'Sign up' : 'Đăng ký');
-    setT('tab-auth-email', 'Gmail OTP');
     setT('lbl-auth-name', en ? 'Name' : 'Tên tài khoản');
     setT('lbl-auth-pass', en ? 'Password' : 'Mật khẩu');
-    setT('lbl-auth-email', en ? 'Gmail / Email' : 'Địa chỉ Gmail / Email');
-    setT('lbl-auth-otp', en ? '6-digit code (or click mail link)' : 'Mã 6 số (hoặc bấm link trong mail)');
     setT('lbl-auth-code', en ? 'Recovery code' : 'Mã khôi phục');
     setT('lbl-auth-newpass', en ? 'New password' : 'Mật khẩu mới');
     const nameInp = document.getElementById('auth-username');
@@ -2858,13 +2823,12 @@ class BadmintonGame {
     setT('btn-auth-submit', m === 'signup'
       ? (en ? 'Sign up' : 'Đăng ký')
       : (m === 'reset' ? (en ? 'Reset password' : 'Đặt lại mật khẩu')
-        : (m === 'email' ? (this._emailOtpSent ? (en ? 'Verify & Log in' : 'Xác nhận & Đăng nhập') : (en ? 'Send Gmail code / link' : 'Gửi mã / link tới Gmail'))
-          : (en ? 'Log in' : 'Đăng nhập'))));
+        : (en ? 'Log in' : 'Đăng nhập')));
     setT('gs-title', en ? 'GOOGLE OAUTH NOT ENABLED YET' : 'CHƯA BẬT GOOGLE TRÊN SUPABASE');
     setT('gs-sub', en
       ? 'Google Sign-In is 100% wired in code. Paste Client ID / Secret once in Supabase:'
       : 'Nút Đăng nhập bằng Google đã sẵn sàng 100% trong code. Chủ server chỉ cần dán Client ID / Secret 1 lần:');
-    setT('btn-gs-use-otp', en ? 'Use Gmail OTP now →' : 'Dùng Gmail OTP ngay →');
+    setT('btn-gs-close-primary', en ? 'Got it' : 'Đã hiểu');
     setT('btn-gs-close', en ? '← Close' : '← Đóng');
     setT('lbl-auth-google', en ? 'Sign in with Google' : 'Đăng nhập bằng Google');
     setT('btn-auth-guest', en ? 'Play as guest' : 'Chơi với tư cách Khách');
