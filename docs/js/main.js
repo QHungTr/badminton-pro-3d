@@ -4,7 +4,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {
   ASSET_VERSION, COURT, GRAVITY, BASE_VT, SHUTTLE_RADIUS,
-  TOURNAMENTS, ARENA_THEMES, CUSTOM_FLAGS, REGION_PRESETS, CUSTOM_JERSEYS, CUSTOM_SKINS, CUSTOM_BANDS,
+  TOURNAMENTS, ARENA_THEMES, CUSTOM_FLAGS, REGION_PRESETS, CUSTOM_JERSEYS,
+  CUSTOM_SHORTS, CUSTOM_HAIRS, CUSTOM_SKINS, CUSTOM_BANDS, CUSTOM_GLASSES_FRAMES, CUSTOM_CELEBS,
   ATHLETE_KEYS, ATHLETE_NAMES, ATHLETE_NAMES_EN, AI_PROFILES,
   NET_PHYSICS_DT, NET_MAX_SUBSTEPS, NET_HISTORY_MS, NET_MAX_REWIND_MS,
   NET_MAX_SHOT_AGE_MS, NET_INPUT_TIMEOUT_MS, NET_INTERP_DELAY_P2P_MS,
@@ -12,22 +13,27 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=128';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=128';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=128';
-import { SoundBank } from './audio.js?v=128';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=128';
-import { AthleteActor } from './athlete.js?v=128';
-import { SocialMultiManager } from './multiplayer.js?v=128';
-import { getLang, setLang, t } from './i18n.js?v=128';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=128';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=128';
+} from './constants.js?v=129';
+import {
+  ORIGIN_STORIES, CAREER_ARCHETYPES, BWF_RIVALS, BWF_CALENDAR,
+  ROUND_LABELS, SEASON_OBJECTIVES, calcOVR, calcWorldRankFromPts,
+  createRookieCareer, createTournamentDraw, getActiveMatchInfo
+} from './career.js?v=129';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=129';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=129';
+import { SoundBank } from './audio.js?v=129';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=129';
+import { AthleteActor } from './athlete.js?v=129';
+import { SocialMultiManager } from './multiplayer.js?v=129';
+import { getLang, setLang, t } from './i18n.js?v=129';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=129';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=129';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=128';
-import { TutorialManager } from './tutorial.js?v=128';
-import { AuthCloud } from './auth.js?v=128';
+} from './gacha.js?v=129';
+import { TutorialManager } from './tutorial.js?v=129';
+import { AuthCloud } from './auth.js?v=129';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -67,8 +73,15 @@ const Save = {
   get customAthlete() {
     const def = {
       name: '', flag: '🇻🇳', baseIdx: this.athleteIdx, dominantHand: 'R', heightCm: 178, build: 1.0,
-      jerseyHex: null, skinIdx: 0, headband: true, headbandHex: '#d92626',
-      glasses: false, wristbands: false, armSleeve: false, kneeBrace: false
+      shoulderScale: 1.0, age: 20, jerseyNum: 7,
+      jerseyHex: null, shortsHex: null, hairHex: null, skinIdx: 0,
+      headband: true, headbandHex: '#d92626',
+      glasses: false, glassesHex: '#111827',
+      wristbands: false, wristbandHex: '#f8fafc',
+      armSleeve: false, sleeveHex: '#182032',
+      kneeBrace: false, kneeHex: '#161d2e',
+      ankleWrap: false, ankleHex: '#111827',
+      archetype: 'all_rounder', celebration: 'fist'
     };
     try {
       const saved = JSON.parse(localStorage.getItem('bp_custom_ath') || 'null');
@@ -108,28 +121,81 @@ const Save = {
     return true;
   },
   get career() {
-    const def = { week: 1, season: 1, energy: 100, form: 75, wins: 0, losses: 0, streak: 0, bestRank: 150, trophies: [] };
+    const def = {
+      created: false, week: 1, season: 1, energy: 100, form: 75, wins: 0, losses: 0, streak: 0,
+      rp: 0, bestRank: 180, trophies: [], claimedObjectives: [],
+      stats: { smash: 54, speed: 54, net: 54, stamina: 54 },
+      xp: { smash: 0, speed: 0, net: 0, stamina: 0 },
+      originId: 'academy', archetypeId: 'all_rounder', age: 17,
+      activeTour: null, resultsHistory: []
+    };
     try {
-      const c = JSON.parse(localStorage.getItem('bp_career_v1') || 'null');
-      return c ? { ...def, ...c, trophies: Array.isArray(c.trophies) ? c.trophies : [] } : def;
+      const c = JSON.parse(localStorage.getItem('bp_career_v2') || 'null');
+      if (!c) return def;
+      return {
+        ...def,
+        ...c,
+        stats: { ...def.stats, ...(c.stats || {}) },
+        xp: { ...def.xp, ...(c.xp || {}) },
+        trophies: Array.isArray(c.trophies) ? c.trophies : [],
+        claimedObjectives: Array.isArray(c.claimedObjectives) ? c.claimedObjectives : [],
+        resultsHistory: Array.isArray(c.resultsHistory) ? c.resultsHistory : []
+      };
     } catch { return def; }
   },
   setCareer(patch) {
-    const next = { ...this.career, ...patch };
+    const cur = this.career;
+    const next = { ...cur, ...patch };
+    if (patch.stats) next.stats = { ...cur.stats, ...patch.stats };
+    if (patch.xp) next.xp = { ...cur.xp, ...patch.xp };
     next.energy = Math.max(0, Math.min(100, Math.round(next.energy)));
     next.form = Math.max(0, Math.min(100, Math.round(next.form)));
-    next.bestRank = Math.min(next.bestRank || 150, this.worldRank);
-    if (next.week > 52) { next.season += 1; next.week = 1; }
-    localStorage.setItem('bp_career_v1', JSON.stringify(next));
+    const curRank = calcWorldRankFromPts(next.rp || 0);
+    next.bestRank = Math.min(next.bestRank || 180, curRank);
+    if (next.week > 52) { next.season += 1; next.week = 1; next.age = (next.age || 17) + 1; }
+    localStorage.setItem('bp_career_v2', JSON.stringify(next));
     AuthCloud.scheduleSync();
     return next;
   },
   resetCareer() {
-    const def = { week: 1, season: 1, energy: 100, form: 75, wins: 0, losses: 0, streak: 0, bestRank: this.worldRank, trophies: [] };
-    localStorage.setItem('bp_career_v1', JSON.stringify(def));
+    localStorage.removeItem('bp_career_v2');
     this.unlockedTour = 0;
     AuthCloud.scheduleSync();
-    return def;
+    return this.career;
+  },
+  addCareerXP(statKey, amount) {
+    const c = this.career;
+    const origin = ORIGIN_STORIES.find(o => o.id === c.originId) || ORIGIN_STORIES[0];
+    const gain = Math.round(amount * (origin.xpMul || 1.0));
+    const curVal = c.stats[statKey] || 54;
+    let curXp = (c.xp[statKey] || 0) + gain;
+    let nextVal = curVal;
+    while (curXp >= 100 && nextVal < 99) {
+      curXp -= 100;
+      nextVal += 1;
+    }
+    if (nextVal >= 99) curXp = 0;
+    this.setCareer({ stats: { [statKey]: nextVal }, xp: { [statKey]: curXp } });
+    return { leveledUp: nextVal > curVal, nextVal, gain };
+  },
+  getCareerMatchAttrs() {
+    // True Rookie-to-Legend scaling! 54 OVR Rookie feels genuinely humble & grows dramatically as you train/win!
+    const c = this.career;
+    const s = c.stats || { smash: 54, speed: 54, net: 54, stamina: 54 };
+    const rt = RACKET_TIERS[this.racketTier] || RACKET_TIERS[0];
+    const st = SHOE_TIERS[this.shoeTier] || SHOE_TIERS[0];
+    const spN = Math.max(0, (s.speed - 40) / 59);
+    const smN = Math.max(0, (s.smash - 40) / 59);
+    const ntN = Math.max(0, (s.net - 40) / 59);
+    const stN = Math.max(0, (s.stamina - 40) / 59);
+    const tireMul = c.energy < 20 ? 0.88 : (c.energy < 40 ? 0.94 : 1.0);
+    return {
+      moveSpeed: (4.35 + spN * 2.55 + (st.speedBonus || 0) * 0.45 + (rt.speedBonus || 0) * 0.35) * tireMul,
+      smashPower: (0.86 + smN * 0.50 + (rt.powerBonus || 0) * 0.45) * tireMul,
+      netPrecision: (0.84 + ntN * 0.56 + (rt.precBonus || 0) * 0.45),
+      staminaRecovery: (0.88 + stN * 0.50 + (st.stamRecBonus || 0) * 0.45),
+      maxStamina: Math.round((85 + stN * 125 + (rt.staminaBonus || 0) * 0.35 + (st.staminaBonus || 0) * 0.35) * tireMul)
+    };
   },
   MAX_STAT: 99,
   getStat(k) { return Math.min(99, Math.max(1, +(localStorage.getItem('bp_stat_' + k) ?? 1))); },
@@ -3531,86 +3597,216 @@ class BadmintonGame {
   renderCareer() {
     const en = (this.lang === 'en');
     const c = Save.career;
+    const body = document.getElementById('career-body');
+    const hud = document.getElementById('career-hud');
+    const tabsBar = document.getElementById('career-tabs');
+    if (!body) return;
+    const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    const tEl = document.getElementById('career-modal-title');
+    const sEl = document.getElementById('career-modal-sub');
+
+    // === PHASE 0: NEW CAREER ROOKIE CREATOR (EA FC 26 Origin + Archetype + Low Starting OVR ~54-57!) ===
+    if (!c.created) {
+      if (tabsBar) tabsBar.style.display = 'none';
+      if (hud) hud.style.display = 'none';
+      if (tEl) tEl.textContent = en ? '🌟 CREATE YOUR CAREER ROOKIE' : '🌟 TẠO TÂN BINH SỰ NGHIỆP BWF';
+      if (sEl) sEl.textContent = en ? 'Start low (~54-57 OVR, Rank #180) and climb the real 52-week BWF World Tour!' : 'Bắt đầu từ tân binh (OVR ~54–57, Hạng #180) & leo lên đỉnh BWF World Tour 52 tuần!';
+      if (!this._rookieDraft) {
+        this._rookieDraft = {
+          name: Save.customAthlete.name || '',
+          flag: Save.customAthlete.flag || '🇻🇳',
+          dominantHand: Save.customAthlete.dominantHand || 'R',
+          originId: 'academy',
+          archetypeId: 'all_rounder'
+        };
+      }
+      const d = this._rookieDraft;
+      const preview = createRookieCareer(d);
+      const ovr = calcOVR(preview.stats);
+      body.innerHTML = `
+        <div class="career-rookie-box">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="text" id="rk-name" class="mp-input" style="flex:1 1 180px;" maxlength="14" value="${esc(d.name)}" placeholder="${en ? 'Athlete name...' : 'Nhập tên VĐV tân binh...'}" />
+            <button type="button" class="btn-mini ${d.dominantHand === 'R' ? 'cyan' : 'dark'}" data-rk-hand="R">👉 ${en ? 'Right' : 'Phải'}</button>
+            <button type="button" class="btn-mini ${d.dominantHand === 'L' ? 'cyan' : 'dark'}" data-rk-hand="L">👈 ${en ? 'Left' : 'Trái'}</button>
+            <button type="button" class="btn-mini amber" id="btn-rk-open-3d">🎨 ${en ? '3D Look' : 'Sửa 3D'}</button>
+          </div>
+          <div class="chip-row">
+            ${CUSTOM_FLAGS.map(fl => `<button type="button" class="chip-btn ${d.flag === fl ? 'active' : ''}" data-rk-flag="${fl}">${fl}</button>`).join('')}
+          </div>
+          <div class="ca-lbl">${en ? '1. ORIGIN STORY (EA FC 26 STYLE)' : '1. XUẤT THÂN TÂN BINH (KIỂU EA FC 26)'}</div>
+          <div class="career-origin-grid">
+            ${ORIGIN_STORIES.map(o => `
+              <button type="button" class="career-pick-card ${d.originId === o.id ? 'active' : ''}" data-rk-origin="${o.id}">
+                <div style="font-weight:800;font-size:12px;">${o.icon} ${en ? o.nameEn : o.nameVi}</div>
+                <div class="ctc-meta">${en ? o.descEn : o.descVi}</div>
+              </button>
+            `).join('')}
+          </div>
+          <div class="ca-lbl">${en ? '2. PLAYSTYLE ARCHETYPE' : '2. LỐI CHƠI / ARCHETYPE'}</div>
+          <div class="career-arch-grid">
+            ${CAREER_ARCHETYPES.map(a => `
+              <button type="button" class="career-pick-card ${d.archetypeId === a.id ? 'active' : ''}" data-rk-arch="${a.id}">
+                <div style="font-weight:800;font-size:12px;">${a.icon} ${en ? a.nameEn : a.nameVi}</div>
+                <div class="ctc-meta">${en ? a.descEn : a.descVi}</div>
+              </button>
+            `).join('')}
+          </div>
+          <div class="career-ovr-card">
+            <div class="career-ovr-badge">
+              <span class="career-ovr-num">${ovr}</span>
+              <span class="career-ovr-lbl">OVR</span>
+            </div>
+            <div class="career-attr-grid">
+              <div class="career-attr-item">SMASH: <b style="color:#ff7b54;">${preview.stats.smash}</b></div>
+              <div class="career-attr-item">SPEED: <b style="color:#38bdf8;">${preview.stats.speed}</b></div>
+              <div class="career-attr-item">NET: <b style="color:#35f5c6;">${preview.stats.net}</b></div>
+              <div class="career-attr-item">STAMINA: <b style="color:#ffd65a;">${preview.stats.stamina}</b></div>
+            </div>
+          </div>
+          <button type="button" class="btn primary full-span" id="btn-rk-start">▶ ${en ? `START CAREER (${ovr} OVR • #180)` : `BẮT ĐẦU SỰ NGHIỆP (OVR ${ovr} • HẠNG #180)`}</button>
+        </div>
+      `;
+      body.querySelector('#rk-name').oninput = (e) => { d.name = e.target.value; };
+      body.querySelectorAll('[data-rk-hand]').forEach(b => b.onclick = () => { d.dominantHand = b.dataset.rkHand; this.renderCareer(); });
+      body.querySelectorAll('[data-rk-flag]').forEach(b => b.onclick = () => { d.flag = b.dataset.rkFlag; this.renderCareer(); });
+      body.querySelectorAll('[data-rk-origin]').forEach(b => b.onclick = () => { d.originId = b.dataset.rkOrigin; this.renderCareer(); });
+      body.querySelectorAll('[data-rk-arch]').forEach(b => b.onclick = () => { d.archetypeId = b.dataset.rkArch; this.renderCareer(); });
+      body.querySelector('#btn-rk-open-3d').onclick = () => {
+        Save.setCustomAthlete({ name: d.name.trim(), flag: d.flag, dominantHand: d.dominantHand });
+        this.activeShopTab = 'custom';
+        document.querySelectorAll('[data-shop-tab]').forEach(x => x.classList.toggle('active', x.dataset.shopTab === 'custom'));
+        document.querySelectorAll('.shop-pane').forEach(p => p.classList.toggle('active', p.id === 'shop-pane-custom'));
+        this.renderShop();
+        document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active'));
+        document.getElementById('shop-screen')?.classList.add('active');
+        requestAnimationFrame(() => this.syncCustomPreview());
+      };
+      body.querySelector('#btn-rk-start').onclick = () => {
+        d.name = (body.querySelector('#rk-name')?.value || '').trim().slice(0, 14) || (en ? 'Rookie' : 'Tân Binh');
+        Save.setCustomAthlete({ name: d.name, flag: d.flag, dominantHand: d.dominantHand, archetype: d.archetypeId });
+        const fresh = createRookieCareer(d);
+        localStorage.setItem('bp_career_v2', JSON.stringify(fresh));
+        AuthCloud.scheduleSync();
+        this.sound.play('win');
+        this._careerTab = 'calendar';
+        this.showToast(en ? `🌟 Welcome to BWF Tour! ${d.name} (${calcOVR(fresh.stats)} OVR • #180)` : `🌟 Chào mừng ${d.name} gia nhập BWF Tour! (OVR ${calcOVR(fresh.stats)} • Hạng #180)`);
+        this.renderCareer();
+        body.scrollTop = 0;
+      };
+      return;
+    }
+
+    // === MAIN 5-TAB BWF WORLD TOUR CAREER HUB ===
+    if (tabsBar) tabsBar.style.display = 'flex';
+    if (hud) hud.style.display = 'grid';
     const tab = this._careerTab || 'calendar';
     document.querySelectorAll('#career-tabs [data-ctab]').forEach(el => {
       el.classList.toggle('active', el.dataset.ctab === tab);
     });
-    const tEl = document.getElementById('career-modal-title');
-    if (tEl) tEl.textContent = en ? '🌍 PURE BWF CAREER' : '🌍 SỰ NGHIỆP • PURE BWF CAREER';
-    const sEl = document.getElementById('career-modal-sub');
-    if (sEl) {
-      sEl.textContent = en
-        ? `Week ${c.week} • Season ${c.season} • Climb from Rookie #150 to World #1`
-        : `Tuần ${c.week} • Mùa ${c.season} • Hành trình từ #150 lên Số 1 Thế giới`;
-    }
+    const ovr = calcOVR(c.stats);
+    const wRank = calcWorldRankFromPts(c.rp || 0);
+    if (tEl) tEl.textContent = en ? `🌍 BWF CAREER • ${c.flag} ${c.name.toUpperCase()}` : `🌍 SỰ NGHIỆP BWF • ${c.flag} ${c.name.toUpperCase()}`;
+    if (sEl) sEl.textContent = en ? `Week ${c.week}/52 • Season ${c.season} • Age ${c.age} • OVR ${ovr}` : `Tuần ${c.week}/52 • Mùa ${c.season} • Tuổi ${c.age} • OVR ${ovr}`;
     const cTabLbl = (id, v) => { const x = document.getElementById(id); if (x) x.textContent = v; };
-    cTabLbl('ctab-calendar', en ? '📅 TOURNAMENTS' : '📅 LỊCH GIẢI ĐẤU');
+    cTabLbl('ctab-calendar', en ? '📅 CALENDAR' : '📅 LỊCH & GIẢI');
+    cTabLbl('ctab-draw', en ? '🏆 DRAW / GROUP' : '🏆 BẢNG / NHÁNH');
     cTabLbl('ctab-training', en ? '🎯 TRAINING' : '🎯 TẬP LUYỆN');
-    cTabLbl('ctab-profile', en ? '😴 REST & RANKING' : '😴 NGHỈ NGƠI & BXH');
+    cTabLbl('ctab-profile', en ? '📊 OVR & GOALS' : '📊 HỒ SƠ & OVR');
+    cTabLbl('ctab-ranking', en ? '🌍 RANKING' : '🌍 BXH BWF');
 
-    const hud = document.getElementById('career-hud');
     const eColor = c.energy >= 55 ? '#10b981' : (c.energy >= 25 ? '#f59e0b' : '#ef4444');
     const fColor = c.form >= 70 ? '#38bdf8' : (c.form >= 40 ? '#a78bfa' : '#f87171');
     if (hud) {
       hud.innerHTML = `
         <div class="career-stat-box">
-          <span class="csb-lbl">${en ? 'WORLD RANK' : 'HẠNG THẾ GIỚI'}</span>
-          <span class="csb-val gold">#${Save.worldRank}</span>
-          <span class="csb-lbl">${Save.rankPts.toLocaleString()} RP</span>
+          <span class="csb-lbl">${en ? 'WORLD RANK / OVR' : 'HẠNG BWF / OVR'}</span>
+          <span class="csb-val gold">#${wRank} • ${ovr}</span>
+          <span class="csb-lbl">${(c.rp || 0).toLocaleString()} RP</span>
         </div>
         <div class="career-stat-box">
           <span class="csb-lbl">⚡ ${en ? 'ENERGY' : 'THỂ LỰC'} (${c.energy}%)</span>
           <div class="career-bar-track"><div class="career-bar-fill" style="width:${c.energy}%;background:${eColor};"></div></div>
-          <span class="csb-lbl">${c.energy < 20 ? (en ? 'Exhausted — Rest!' : 'Mệt mỏi — Hãy nghỉ!') : (en ? 'Match -25 • Drill -20' : 'Đấu -25 • Tập -20')}</span>
+          <span class="csb-lbl">${c.energy < 25 ? (en ? 'Low — Rest!' : 'Mệt — Hãy nghỉ!') : (en ? 'Match -18 • Drill -20' : 'Đấu -18 • Tập -20')}</span>
         </div>
         <div class="career-stat-box">
           <span class="csb-lbl">🔥 ${en ? 'FORM' : 'PHONG ĐỘ'} (${c.form}%)</span>
           <div class="career-bar-track"><div class="career-bar-fill" style="width:${c.form}%;background:${fColor};"></div></div>
-          <span class="csb-lbl">${en ? 'Reward bonus' : 'Thưởng'}: ${c.form >= 75 ? '+15%' : (c.form >= 50 ? '100%' : '-10%')}</span>
+          <span class="csb-lbl">${c.form >= 75 ? '+15% RP/XP' : (c.form >= 50 ? '100%' : '-10%')}</span>
         </div>
         <div class="career-stat-box">
           <span class="csb-lbl">${en ? 'RECORD / TITLES' : 'THÀNH TÍCH / CÚP'}</span>
           <span class="csb-val mint">${c.wins}W - ${c.losses}L</span>
-          <span class="csb-lbl">🏆 ${c.trophies.length}/${TOURNAMENTS.length} ${en ? 'titles' : 'danh hiệu'}</span>
+          <span class="csb-lbl">🏆 ${c.trophies.length}/${BWF_CALENDAR.length} ${en ? 'titles' : 'cúp'}</span>
         </div>
       `;
     }
 
-    const body = document.getElementById('career-body');
-    if (!body) return;
     body.innerHTML = '';
+    body.scrollTop = 0;
+    const activeInfo = getActiveMatchInfo(c);
 
+    // === TAB 1: 52-WEEK BWF WORLD TOUR CALENDAR ===
     if (tab === 'calendar') {
+      if (activeInfo && !c.activeTour.eliminated && !c.activeTour.champion) {
+        const rl = ROUND_LABELS[activeInfo.rCode] || { vi: activeInfo.rCode, en: activeInfo.rCode };
+        const bn = document.createElement('div');
+        bn.className = 'career-active-banner';
+        bn.innerHTML = `
+          <div>
+            <div style="font-size:10px;font-weight:800;color:#35f5c6;">🔥 ${en ? 'ACTIVE TOURNAMENT' : 'GIẢI ĐANG THI ĐẤU'} • ${activeInfo.tour.tier}</div>
+            <div style="font-size:15px;font-weight:900;color:#fff;">${esc(activeInfo.tour.name)} — ${en ? rl.en : rl.vi}</div>
+            <div class="ctc-meta">vs <b>${activeInfo.opp.flag} ${esc(activeInfo.opp.name)}</b> (OVR ${activeInfo.opp.ovr})</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn primary small-btn" id="btn-c-play-active">▶ ${en ? 'PLAY MATCH (-18⚡)' : 'ĐẤU NGAY (-18⚡)'}</button>
+            <button type="button" class="btn blue small-btn" id="btn-c-view-draw">🏆 ${en ? 'VIEW DRAW' : 'XEM BẢNG'}</button>
+          </div>
+        `;
+        bn.querySelector('#btn-c-play-active').onclick = () => {
+          this.sound.play('click');
+          Save.setCareer({ energy: Math.max(0, Save.career.energy - 18) });
+          this.startMatch('Career', activeInfo.opp.diff, activeInfo.tour.arenaIdx);
+        };
+        bn.querySelector('#btn-c-view-draw').onclick = () => { this._careerTab = 'draw'; this.renderCareer(); };
+        body.appendChild(bn);
+      }
+
       const grid = document.createElement('div');
       grid.className = 'career-tour-grid';
-      TOURNAMENTS.forEach((tr, idx) => {
-        const unlocked = idx <= Save.unlockedTour;
-        const won = c.trophies.includes(idx);
+      BWF_CALENDAR.forEach((tr) => {
+        const won = c.trophies.includes(tr.id);
+        const isActive = c.activeTour && c.activeTour.tourId === tr.id && !c.activeTour.eliminated && !c.activeTour.champion;
+        const canEnter = wRank <= tr.reqRank;
+        const fmtLbl = tr.format === 'GROUP_KO'
+          ? (en ? '2 Groups×4 → SF → F' : 'Vòng bảng 2×4 → BK → CK')
+          : `${tr.rounds.join(' → ')}`;
         const card = document.createElement('div');
-        card.className = 'career-tour-card' + (won ? ' won' : '') + (!unlocked ? ' locked' : '');
-        const needEnergy = 25;
-        const lowE = c.energy < needEnergy;
+        card.className = 'career-tour-card' + (won ? ' won' : '') + (!canEnter ? ' locked' : '');
         card.innerHTML = `
           <div class="ctc-top">
-            <span class="ctc-tier">${tr.tier}</span>
-            <span class="ctc-trophy">${won ? (en ? '🏆 WON' : '🏆 VÔ ĐỊCH') : (unlocked ? '⚡ -25' : '🔒')}</span>
+            <span class="ctc-tier">${tr.tier} • ${en ? 'WK' : 'T'}${tr.week}</span>
+            <span class="ctc-trophy">${won ? (en ? '🏆 WON' : '🏆 VÔ ĐỊCH') : (isActive ? '🔥 LIVE' : (canEnter ? `TOP ${tr.reqRank}` : `🔒 TOP ${tr.reqRank}`))}</span>
           </div>
-          <div class="ctc-name">${tr.name}</div>
-          <div class="ctc-meta">
-            vs <b>${tr.opp}</b> • +${tr.coins.toLocaleString()} ${en ? 'Coins' : 'Xu'} • +${tr.pts} RP
-          </div>
+          <div class="ctc-name">${esc(tr.name)}</div>
+          <div class="ctc-meta">${fmtLbl} • +${tr.coinsChampion.toLocaleString()} ${en ? 'Coins' : 'Xu'} • +${tr.ptsChampion} RP</div>
           <div class="ctc-actions">
-            <button type="button" class="btn ${unlocked ? (lowE ? 'orange' : 'primary') : 'dark'} small-btn full-span" ${!unlocked ? 'disabled' : ''}>
-              ${!unlocked ? (en ? '🔒 Win previous tour' : '🔒 Thắng giải trước để mở') : (lowE ? (en ? '⚠️ PLAY TIRED (25⚡)' : '⚠️ ĐẤU KHI MỆT (25⚡)') : (en ? '▶ ENTER MATCH (-25⚡)' : '▶ VÀO TRẬN (-25⚡)'))}
+            <button type="button" class="btn ${isActive ? 'gold-btn' : (canEnter ? 'primary' : 'dark')} small-btn full-span" ${!canEnter ? 'disabled' : ''}>
+              ${!canEnter ? (en ? `🔒 Need Rank #${tr.reqRank}` : `🔒 Cần Hạng #${tr.reqRank}`) : (isActive ? (en ? '▶ CONTINUE MATCH' : '▶ TIẾP TỤC VÒNG ĐẤU') : (en ? '📝 ENTER TOURNAMENT' : '📝 ĐĂNG KÝ THI ĐẤU'))}
             </button>
           </div>
         `;
         const playBtn = card.querySelector('button');
-        if (playBtn && unlocked) {
+        if (playBtn && canEnter) {
           playBtn.onclick = () => {
             this.sound.play('click');
-            Save.setCareer({ energy: Math.max(0, Save.career.energy - 25) });
-            this.startMatch('Career', tr.diff, idx);
+            if (!isActive) {
+              const draw = createTournamentDraw(tr, c.name, c.flag);
+              Save.setCareer({ activeTour: draw, week: Math.max(c.week, tr.week) });
+            }
+            this._careerTab = 'draw';
+            this.renderCareer();
           };
         }
         grid.appendChild(card);
@@ -3619,103 +3815,200 @@ class BadmintonGame {
       return;
     }
 
+    // === TAB 2: LIVE KNOCKOUT DRAW OR WT FINALS GROUP STAGE TABLE ===
+    if (tab === 'draw') {
+      if (!activeInfo) {
+        body.innerHTML = `<div class="empty-friends">${en ? 'Enter a tournament from the Calendar tab to view its draw or group stage!' : 'Hãy đăng ký 1 giải trong tab LỊCH & GIẢI để xem Vòng bảng / Nhánh đấu!'}</div>`;
+        return;
+      }
+      const at = c.activeTour;
+      const tr = activeInfo.tour;
+      const head = document.createElement('div');
+      head.className = 'career-active-banner';
+      const rl = ROUND_LABELS[activeInfo.rCode] || { vi: activeInfo.rCode, en: activeInfo.rCode };
+      head.innerHTML = `
+        <div>
+          <div style="font-size:10px;font-weight:800;color:#ffd65a;">${tr.tier} • ${tr.format === 'GROUP_KO' ? (en ? 'GROUP STAGE + KNOCKOUT' : 'VÒNG BẢNG 2×4 + KNOCKOUT') : (en ? 'SINGLE-ELIMINATION DRAW' : 'LOẠI TRỰC TIẾP')}</div>
+          <div style="font-size:15px;font-weight:900;color:#fff;">${esc(tr.name)}</div>
+          <div class="ctc-meta">${at.champion ? (en ? '🏆 CHAMPION!' : '🏆 ĐÃ VÔ ĐỊCH!') : (at.eliminated ? (en ? 'Eliminated' : 'Đã dừng bước') : `${en ? rl.en : rl.vi} vs ${activeInfo.opp.flag} ${esc(activeInfo.opp.name)} (OVR ${activeInfo.opp.ovr})`)}</div>
+        </div>
+        ${!at.champion && !at.eliminated ? `<button type="button" class="btn primary small-btn" id="btn-draw-play">▶ ${en ? 'PLAY MATCH (-18⚡)' : 'VÀO TRẬN (-18⚡)'}</button>` : `<button type="button" class="btn dark small-btn" id="btn-draw-back">${en ? '📅 CALENDAR' : '📅 VỀ LỊCH'}</button>`}
+      `;
+      const dp = head.querySelector('#btn-draw-play');
+      if (dp) dp.onclick = () => {
+        this.sound.play('click');
+        Save.setCareer({ energy: Math.max(0, Save.career.energy - 18) });
+        this.startMatch('Career', activeInfo.opp.diff, tr.arenaIdx);
+      };
+      const db = head.querySelector('#btn-draw-back');
+      if (db) db.onclick = () => { this._careerTab = 'calendar'; this.renderCareer(); };
+      body.appendChild(head);
+
+      if (tr.format === 'GROUP_KO') {
+        const renderGrp = (title, list) => {
+          const sorted = [...list].sort((x, y) => y.w - x.w || y.pd - x.pd);
+          return `<div class="career-lb"><div class="mp-col-title">${title}</div><table class="career-group-table"><thead><tr><th>#</th><th>${en ? 'PLAYER' : 'VĐV'}</th><th>W</th><th>L</th><th>+/-</th></tr></thead><tbody>` +
+            sorted.map((p, i) => `<tr class="${p.isMe ? 'me-row' : ''} ${i < 2 ? 'qual-row' : ''}"><td>${i + 1}</td><td>${p.flag || ''} ${esc(p.name)}</td><td>${p.w}</td><td>${p.l}</td><td>${p.pd >= 0 ? '+' : ''}${p.pd}</td></tr>`).join('') +
+            `</tbody></table></div>`;
+        };
+        const grpWrap = document.createElement('div');
+        grpWrap.className = 'career-tour-grid';
+        grpWrap.innerHTML = renderGrp(en ? 'GROUP A (Top 2 -> SF)' : 'BẢNG A (Top 2 vào Bán kết)', at.groupA) + renderGrp(en ? 'GROUP B (Top 2 -> SF)' : 'BẢNG B (Top 2 vào Bán kết)', at.groupB);
+        body.appendChild(grpWrap);
+      } else {
+        const ko = document.createElement('div');
+        ko.className = 'career-ko-strip';
+        ko.innerHTML = at.rounds.map((rc, i) => {
+          const opp = at.opponents[i];
+          const cls = i < at.roundIdx ? 'done' : (i === at.roundIdx && !at.eliminated && !at.champion ? 'cur' : '');
+          const rLabel = ROUND_LABELS[rc] ? (en ? ROUND_LABELS[rc].en : ROUND_LABELS[rc].vi) : rc;
+          return `<div class="career-ko-node ${cls}">
+            <span style="font-size:10px;font-weight:800;color:#ffd65a;">${rLabel}</span>
+            <span style="font-size:12px;font-weight:800;color:#fff;">${opp.flag} ${esc(opp.name)}</span>
+            <span class="ctc-meta">OVR ${opp.ovr} • ${i < at.roundIdx ? '✓ WIN' : (i === at.roundIdx ? '▶ NEXT' : '—')}</span>
+          </div>`;
+        }).join('');
+        body.appendChild(ko);
+      }
+      return;
+    }
+
+    // === TAB 3: PURE BADMINTON TRAINING DRILLS (XP -> OVR GROWTH!) ===
     if (tab === 'training') {
       const drills = [
-        { key: 'speed', train: 'DefenseSurvival', icon: '👟', nameVi: 'Bộ pháp & Tốc độ (Footwork)', nameEn: 'Footwork & Speed Drill', descVi: 'Cải thiện di chuyển ngang, tách chân split-step & cứu cầu xa', descEn: 'Boost lateral speed, split-step recovery & court coverage' },
-        { key: 'smash', train: 'SmashTarget', icon: '💥', nameVi: 'Nhảy đập & Tạt cầu (Smash/Drive)', descVi: 'Tăng lực đập, tốc độ cầu & độ cắm khi đánh trên không', nameEn: 'Smash & Drive Power Drill', descEn: 'Increase smash velocity, angle & flat drive speed' },
-        { key: 'net', train: 'NetPrecision', icon: '🕸️', nameVi: 'Bỏ nhỏ & Gài lưới (Drop/Net)', descVi: 'Tăng độ chính xác khi cắt cầu, xoa cầu sát cạp lưới', nameEn: 'Drop & Net Precision Drill', descEn: 'Sharpen tight net kills, drops & line accuracy' },
-        { key: 'stamina', train: 'BackhandMastery', icon: '🛡️', nameVi: 'Phông thủ & Ép trái (Clear/BH)', descVi: 'Tăng thể lực bền bỉ & khả năng xoay trái tay phòng ngự', nameEn: 'Clear, Stamina & Backhand Drill', descEn: 'Build stamina pool, recovery & defensive backhand clears' }
+        { key: 'speed', train: 'DefenseSurvival', icon: '👟', nameVi: 'Bộ pháp & Tốc độ (Footwork)', nameEn: 'Footwork & Speed Drill', descVi: 'Tăng tốc độ di chuyển ngang & cứu cầu xa', descEn: 'Boost lateral speed & court coverage' },
+        { key: 'smash', train: 'SmashTarget', icon: '💥', nameVi: 'Nhảy đập & Tạt cầu (Smash/Drive)', nameEn: 'Smash & Drive Drill', descVi: 'Tăng lực đập & độ cắm khi đánh trên không', descEn: 'Increase smash power & steep angles' },
+        { key: 'net', train: 'NetPrecision', icon: '🕸️', nameVi: 'Bỏ nhỏ & Gài lưới (Drop/Net)', nameEn: 'Drop & Net Drill', descVi: 'Tăng độ tinh tế gài sát mép lưới', descEn: 'Sharpen tight net kills & drops' },
+        { key: 'stamina', train: 'BackhandMastery', icon: '🛡️', nameVi: 'Thể lực & Ép trái (Stamina/BH)', nameEn: 'Stamina & Backhand Drill', descVi: 'Tăng sức bền & xoay trái tay phòng ngự', descEn: 'Build stamina pool & backhand defense' }
       ];
       const grid = document.createElement('div');
       grid.className = 'career-drill-grid';
       drills.forEach(d => {
-        const cur = Save.getStat(d.key);
+        const cur = c.stats[d.key] || 54;
+        const xp = (c.xp && c.xp[d.key]) || 0;
+        const tierLv = cur >= 80 ? 3 : (cur >= 65 ? 2 : 1);
         const card = document.createElement('div');
         card.className = 'career-drill-card';
         card.innerHTML = `
           <div class="ctc-top">
-            <span class="ctc-tier">${d.icon} Lv.${cur}/99</span>
-            <span class="ctc-trophy" style="color:#35f5c6;">⚡ -20 • +1 ${en ? 'STAT' : 'CHỈ SỐ'}</span>
+            <span class="ctc-tier">${d.icon} Lv.${tierLv} • ${cur}/99</span>
+            <span class="ctc-trophy" style="color:#35f5c6;">XP ${xp}% • -20⚡</span>
           </div>
+          <div class="career-bar-track"><div class="career-bar-fill" style="width:${xp}%;background:#35f5c6;"></div></div>
           <div class="ctc-name">${en ? d.nameEn : d.nameVi}</div>
           <div class="ctc-meta">${en ? d.descEn : d.descVi}</div>
           <div class="ctc-actions">
-            <button type="button" class="btn primary small-btn" data-qtrain="${d.key}">${en ? '⚡ Quick Train' : '⚡ Tập nhanh (+1)'}</button>
+            <button type="button" class="btn primary small-btn" data-qtrain="${d.key}">${en ? '⚡ Quick Train (+XP)' : '⚡ Tập nhanh (+XP)'}</button>
             <button type="button" class="btn blue small-btn" data-ltrain="${d.train}">${en ? '▶ 3D Drill' : '▶ Tập sân 3D'}</button>
           </div>
         `;
         card.querySelector('[data-qtrain]').onclick = () => {
           const cc = Save.career;
           if (cc.energy < 20) {
-            this.showToast(en ? 'Not enough Energy (need 20⚡). Rest 1 week!' : 'Không đủ Thể lực (cần 20⚡). Hãy Nghỉ ngơi 1 tuần!');
+            this.showToast(en ? 'Need 20⚡ Energy. Rest 1 week!' : 'Cần 20⚡ Thể lực! Hãy Nghỉ ngơi 1 tuần.');
             return;
           }
-          if (cur >= 99) {
-            this.showToast(en ? 'Stat already MAX (99)!' : 'Chỉ số đã đạt MAX (99)!');
-            return;
-          }
-          Save.setStat(d.key, cur + 1);
-          Save.rankPts += 25;
-          Save.setCareer({ week: cc.week + 1, energy: cc.energy - 20, form: cc.form + 5 });
+          const xpRes = Save.addCareerXP(d.key, 55 + Math.floor(Math.random() * 20));
+          Save.setCareer({ week: cc.week + 1, energy: cc.energy - 20, form: cc.form + 4 });
           this.sound.play('win');
-          this.showToast(en ? `+1 ${d.key.toUpperCase()} & +25 RP! (Week ${Save.career.week})` : `🎯 +1 ${d.key.toUpperCase()} & +25 RP! (Tuần ${Save.career.week})`);
+          this.showToast(xpRes.leveledUp
+            ? (en ? `🎉 LEVEL UP! ${d.key.toUpperCase()} -> ${xpRes.nextVal}!` : `🎉 LÊN CẤP! ${d.key.toUpperCase()} đạt ${xpRes.nextVal}!`)
+            : (en ? `+${xpRes.gain} XP to ${d.key.toUpperCase()}` : `+${xpRes.gain} XP cho ${d.key.toUpperCase()}!`));
           this.renderCareer();
         };
-        card.querySelector('[data-ltrain]').onclick = () => {
-          this.sound.play('click');
-          this.startTraining(d.train);
-        };
+        card.querySelector('[data-ltrain]').onclick = () => { this.sound.play('click'); this.startTraining(d.train); };
         grid.appendChild(card);
       });
       body.appendChild(grid);
       return;
     }
 
-    // Tab 3: Rest & BWF Top 10 Leaderboard
-    const restBox = document.createElement('div');
-    restBox.className = 'career-rest-box';
-    restBox.innerHTML = `
-      <div>
-        <div class="ctc-name">😴 ${en ? 'REST & RECOVERY WEEK' : 'NGHỈ NGƠI & PHỤC HỒI 1 TUẦN'}</div>
-        <div class="ctc-meta">${en ? 'Advances +1 week • Restores +45% Energy • +10% Form' : 'Qua +1 tuần • Hồi +45% Thể lực • Tăng +10% Phong độ thi đấu'}</div>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn primary small-btn" id="btn-career-rest">${en ? '😴 REST (+45⚡)' : '😴 NGHỈ NGƠI (+45⚡)'}</button>
-        <button type="button" class="btn dark small-btn" id="btn-career-reset">${en ? '↺ Reset' : '↺ Đặt lại'}</button>
-      </div>
-    `;
-    restBox.querySelector('#btn-career-rest').onclick = () => {
-      const cc = Save.career;
-      Save.setCareer({ week: cc.week + 1, energy: cc.energy + 45, form: cc.form + 10 });
-      this.sound.play('click');
-      this.showToast(en ? `Rested! Week ${Save.career.week} • Energy ${Save.career.energy}%` : `😴 Đã nghỉ ngơi! Tuần ${Save.career.week} • Thể lực ${Save.career.energy}%`);
-      this.renderCareer();
-    };
-    restBox.querySelector('#btn-career-reset').onclick = () => {
-      Save.resetCareer();
-      this.sound.play('click');
-      this.showToast(en ? 'Career season reset!' : 'Đã tạo lại mùa giải Sự nghiệp!');
-      this.renderCareer();
-    };
-    body.appendChild(restBox);
+    // === TAB 4: EA FC 26 OVR CARD, OBJECTIVES & REST ===
+    if (tab === 'profile') {
+      const orig = ORIGIN_STORIES.find(o => o.id === c.originId) || ORIGIN_STORIES[0];
+      const arch = CAREER_ARCHETYPES.find(a => a.id === c.archetypeId) || CAREER_ARCHETYPES[3];
+      const ovrBox = document.createElement('div');
+      ovrBox.className = 'career-ovr-card';
+      ovrBox.innerHTML = `
+        <div class="career-ovr-badge"><span class="career-ovr-num">${ovr}</span><span class="career-ovr-lbl">OVR</span></div>
+        <div style="flex:1;min-width:140px;">
+          <div style="font-size:15px;font-weight:900;color:#fff;">${c.flag} ${esc(c.name)} <span style="font-size:11px;color:#93c5fd;">(${c.age} ${en ? 'yo' : 'tuổi'})</span></div>
+          <div class="ctc-meta">${orig.icon} ${en ? orig.nameEn : orig.nameVi} • ${arch.icon} ${en ? arch.nameEn : arch.nameVi}</div>
+          <div class="career-attr-grid" style="margin-top:6px;">
+            <div class="career-attr-item">SMASH <b style="color:#ff7b54;">${c.stats.smash}</b></div>
+            <div class="career-attr-item">SPEED <b style="color:#38bdf8;">${c.stats.speed}</b></div>
+            <div class="career-attr-item">NET <b style="color:#35f5c6;">${c.stats.net}</b></div>
+            <div class="career-attr-item">STAMINA <b style="color:#ffd65a;">${c.stats.stamina}</b></div>
+          </div>
+        </div>
+      `;
+      body.appendChild(ovrBox);
 
-    const rivals = [
-      { name: 'Viktor A. (DEN)', pts: 8200 },
-      { name: 'Shi Yu Q. (CHN)', pts: 7600 },
-      { name: 'Kunlavut S. (THA)', pts: 6900 },
-      { name: 'Lee Zii K. (MAS)', pts: 6100 },
-      { name: 'Anthony G. (INA)', pts: 5400 },
-      { name: 'Kodai N. (JPN)', pts: 4300 },
-      { name: 'Lin Dan Prime (CHN)', pts: 9000 },
-      { name: Save.customAthlete.name || (this.social && this.social.myName) || (en ? 'YOU' : 'BẠN'), pts: Save.rankPts, me: true }
+      const restBox = document.createElement('div');
+      restBox.className = 'career-rest-box';
+      restBox.innerHTML = `
+        <div>
+          <div class="ctc-name">😴 ${en ? 'REST & RECOVERY WEEK' : 'NGHỈ NGƠI & PHỤC HỒI 1 TUẦN'}</div>
+          <div class="ctc-meta">${en ? '+1 Week • +50% Energy • +10% Form' : '+1 Tuần • Hồi +50% Thể lực • Tăng +10% Phong độ'}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn primary small-btn" id="btn-career-rest">😴 ${en ? 'REST (+50⚡)' : 'NGHỈ (+50⚡)'}</button>
+          <button type="button" class="btn red small-btn" id="btn-career-reset">↺ ${en ? 'New Career' : 'Tạo lại'}</button>
+        </div>
+      `;
+      restBox.querySelector('#btn-career-rest').onclick = () => {
+        Save.setCareer({ week: c.week + 1, energy: c.energy + 50, form: c.form + 10 });
+        this.sound.play('click');
+        this.showToast(en ? `Rested! Energy ${Save.career.energy}%` : `😴 Đã nghỉ! Thể lực ${Save.career.energy}%`);
+        this.renderCareer();
+      };
+      restBox.querySelector('#btn-career-reset').onclick = () => {
+        this._rookieDraft = null;
+        Save.resetCareer();
+        this.sound.play('click');
+        this.renderCareer();
+      };
+      body.appendChild(restBox);
+
+      const objWrap = document.createElement('div');
+      objWrap.className = 'career-lb';
+      objWrap.innerHTML = `<div class="mp-col-title">🎯 ${en ? 'SEASON OBJECTIVES (EA FC 26)' : 'MỤC TIÊU MÙA GIẢI'}</div>`;
+      SEASON_OBJECTIVES.forEach(ob => {
+        const claimed = c.claimedObjectives.includes(ob.id);
+        const val = ob.key === 'wins' ? c.wins : (ob.key === 'trophies' ? c.trophies.length : (ob.key === 'ovr' ? ovr : wRank));
+        const met = ob.key === 'rankMax' ? (val <= ob.target) : (val >= ob.target);
+        const row = document.createElement('div');
+        row.className = 'career-obj-row' + (met ? ' done' : '');
+        row.innerHTML = `
+          <span>${met ? '✅' : '⬜'} <b>${en ? ob.en : ob.vi}</b> <span class="ctc-meta">(+${ob.rewardCoins} Xu • +${ob.rewardRp} RP)</span></span>
+          ${claimed ? `<span class="ctc-meta">✓ ${en ? 'CLAIMED' : 'ĐÃ NHẬN'}</span>` : (met ? `<button type="button" class="btn-mini green" data-claim-obj="${ob.id}">${en ? 'CLAIM' : 'NHẬN'}</button>` : `<span class="ctc-meta">${val}/${ob.target}</span>`)}
+        `;
+        const cb = row.querySelector('[data-claim-obj]');
+        if (cb) cb.onclick = () => {
+          Save.coins += ob.rewardCoins;
+          Save.setCareer({ rp: (Save.career.rp || 0) + ob.rewardRp, claimedObjectives: [...Save.career.claimedObjectives, ob.id] });
+          this.sound.play('win');
+          this.showToast(en ? `Claimed +${ob.rewardCoins} Coins & +${ob.rewardRp} RP!` : `🎉 Đã nhận +${ob.rewardCoins} Xu & +${ob.rewardRp} RP!`);
+          this.renderCareer();
+        };
+        objWrap.appendChild(row);
+      });
+      body.appendChild(objWrap);
+      return;
+    }
+
+    // === TAB 5: BWF WORLD RANKING & RACE TO FINALS (TOP 8!) ===
+    const rows = [
+      ...BWF_RIVALS.map(r => ({ name: `${r.flag} ${r.name}`, pts: r.basePts, ovr: r.ovr })),
+      { name: `${c.flag} ${c.name} (OVR ${ovr})`, pts: c.rp || 0, ovr, me: true }
     ].sort((a, b) => b.pts - a.pts);
 
     const lb = document.createElement('div');
     lb.className = 'career-lb';
-    lb.innerHTML = `<div class="mp-col-title" style="margin-bottom:4px;">🏆 ${en ? 'BWF WORLD RANKING SNAPSHOT' : 'BẢNG XẾP HẠNG BWF THẾ GIỚI'} • ${en ? 'Best Rank' : 'Cao nhất'}: #${c.bestRank}</div>` +
-      rivals.map((r, i) => `
-        <div class="career-rank-row ${r.me ? 'me' : ''}">
-          <span><b>#${r.me ? Save.worldRank : i + 1}</b> &nbsp;${r.name}</span>
+    lb.innerHTML = `<div class="mp-col-title" style="margin-bottom:4px;">🏆 ${en ? 'BWF WORLD RANKING & RACE TO FINALS (TOP 8)' : 'BXH BWF THẾ GIỚI & RACE TO FINALS (TOP 8)'} • ${en ? 'Best' : 'Cao nhất'}: #${c.bestRank}</div>` +
+      rows.map((r, i) => `
+        <div class="career-rank-row ${r.me ? 'me' : ''} ${i === 7 ? 'cutoff' : ''}">
+          <span><b>#${r.me ? Math.min(i + 1, wRank) : i + 1}</b> &nbsp;${esc(r.name)}</span>
           <span>${r.pts.toLocaleString()} RP</span>
         </div>
       `).join('');
@@ -4593,10 +4886,11 @@ class BadmintonGame {
     // TAB 4: GACHA CRATE SPIN ARENA
     this.renderGachaArena(en, cUnit);
 
-    // TAB 5: FULL CUSTOM ATHLETE STUDIO (LIVE 3D PREVIEW LEFT + CONTROLS RIGHT!)
+    // TAB 5: FULL CUSTOM ATHLETE STUDIO — 7 RICH CATEGORIES (LIVE 3D PREVIEW LEFT + CONTROLS RIGHT!)
     const cForm = document.getElementById('custom-athlete-form');
     if (cForm) {
       const c = Save.customAthlete;
+      const cat = this._customCat || 'profile';
       const updateCustom = (patch, rebuildDemo = true) => {
         Save.setCustomAthlete(patch);
         this.sound.play('click');
@@ -4604,125 +4898,202 @@ class BadmintonGame {
         if (rebuildDemo && this.isMenuDemo) this.startMenuExhibition();
         this.renderShop();
       };
+      const cats = [
+        { id: 'profile', lbl: en ? '🪪 Profile' : '🪪 Hồ sơ' },
+        { id: 'body',    lbl: en ? '📏 Body' : '📏 Thể hình' },
+        { id: 'head',    lbl: en ? '🧑 Hair/Face' : '🧑 Tóc & Mặt' },
+        { id: 'kit',     lbl: en ? '👕 Kit' : '👕 Trang phục' },
+        { id: 'acc',     lbl: en ? '🛡️ Gear 3D' : '🛡️ Phụ kiện 3D' },
+        { id: 'gear',    lbl: en ? '🏸 Racket/Shoe' : '🏸 Vợt & Giày' },
+        { id: 'style',   lbl: en ? '⚡ Style' : '⚡ Phong cách' }
+      ];
+      let paneHtml = '';
+      if (cat === 'profile') {
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? 'ATHLETE NAME, JERSEY # & AGE' : 'TÊN VĐV, SỐ ÁO & TUỔI'}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <input type="text" id="ca-name-inp" class="mp-input" style="flex:1 1 130px;" maxlength="14" value="${(c.name || '').replace(/"/g, '&quot;')}" placeholder="${en ? 'Your pro name...' : 'Nhập tên VĐV...'}" />
+              <input type="number" id="ca-num-inp" class="mp-input" style="width:62px;" min="1" max="99" value="${c.jerseyNum || 7}" title="Jersey #" />
+              <button class="btn-mini green" id="ca-save-name">${en ? 'SAVE' : 'LƯU'}</button>
+            </div>
+            <div class="ca-lbl" style="margin-top:4px;">${en ? 'REGION / FLAG (12 NATIONS • AUTO PRESET)' : 'QUỐC GIA / KHU VỰC (12 NƯỚC • TỰ ĐỔI DA & DÁNG)'}</div>
+            <div class="chip-row" id="ca-flags">
+              ${CUSTOM_FLAGS.map(fl => {
+                const rp = REGION_PRESETS[fl];
+                const lbl = rp ? (en ? rp.labelEn : rp.labelVi) : fl;
+                return `<button class="chip-btn region-chip ${c.flag === fl ? 'active' : ''}" data-flag="${fl}" title="${lbl}">${fl} <span>${lbl}</span></button>`;
+              }).join('')}
+            </div>
+            <div class="ca-lbl" style="margin-top:4px;">${en ? 'BASE MODEL / REGION' : 'DÁNG NGƯỜI & KHU VỰC GỐC'}</div>
+            <div class="chip-row" id="ca-bases">
+              ${(en ? ATHLETE_NAMES_EN : ATHLETE_NAMES).map((nm, i) => `<button class="chip-btn ${(c.baseIdx ?? 0) === i ? 'active' : ''}" data-base="${i}">${nm}</button>`).join('')}
+            </div>
+            <div class="ca-lbl" style="margin-top:4px;">${t('domHandLbl', this.lang)}</div>
+            <div class="chip-row" id="ca-hands">
+              <button class="chip-btn ${(c.dominantHand || 'R') === 'R' ? 'active' : ''}" data-hand="R">👉 ${t('handRight', this.lang)}</button>
+              <button class="chip-btn ${c.dominantHand === 'L' ? 'active' : ''}" data-hand="L">👈 ${t('handLeft', this.lang)}</button>
+            </div>
+          </div>`;
+      } else if (cat === 'body') {
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? 'BODY PROPORTIONS & SHOULDERS' : 'CHIỀU CAO, THỂ HÌNH & VAI'}</div>
+            <label class="mixer-row">
+              <span>${en ? 'Height' : 'Chiều cao'}</span>
+              <input type="range" id="ca-height" min="160" max="198" step="1" value="${c.heightCm || 178}" />
+              <b id="ca-height-val">${c.heightCm || 178}cm</b>
+            </label>
+            <label class="mixer-row">
+              <span>${en ? 'Build' : 'Thể hình'}</span>
+              <input type="range" id="ca-build" min="88" max="114" step="2" value="${Math.round((c.build || 1.0) * 100)}" />
+              <b id="ca-build-val">${Math.round((c.build || 1.0) * 100)}%</b>
+            </label>
+            <label class="mixer-row">
+              <span>${en ? 'Shoulders' : 'Độ rộng vai'}</span>
+              <input type="range" id="ca-shoulder" min="90" max="110" step="2" value="${Math.round((c.shoulderScale || 1.0) * 100)}" />
+              <b id="ca-shoulder-val">${Math.round((c.shoulderScale || 1.0) * 100)}%</b>
+            </label>
+            <div class="ca-lbl" style="margin-top:4px;">${en ? 'SKIN TONE (8 SHADES)' : 'MÀU DA (8 TÔNG)'}</div>
+            <div class="chip-row" id="ca-skins">
+              ${CUSTOM_SKINS.map((sk, i) => `<button class="chip-btn ${(c.skinIdx || 0) === i ? 'active' : ''}" data-skin="${i}">${sk.name}</button>`).join('')}
+            </div>
+          </div>`;
+      } else if (cat === 'head') {
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? 'HAIR COLOR (8 SHADES)' : 'MÀU TÓC (8 TÔNG)'}</div>
+            <div class="swatch-row" id="ca-hairs">
+              ${CUSTOM_HAIRS.map((hr, i) => `<button class="swatch-btn ${c.hairHex === hr.hex ? 'active' : ''}" data-hridx="${i}" title="${hr.name}" style="background:${hr.hex || 'linear-gradient(135deg,#111827,#4b5563)'};"></button>`).join('')}
+            </div>
+            <div class="ca-lbl" style="margin-top:6px;">${en ? 'HEADBAND COLOR (10)' : 'BĂNG TRÁN & MÀU (10)'}</div>
+            <div class="chip-row"><button class="chip-btn ${c.headband !== false ? 'active' : ''}" data-acc="headband">${c.headband !== false ? '✓ ' : ''}${en ? 'Headband' : 'Đeo băng trán'}</button></div>
+            <div class="swatch-row" id="ca-bands">
+              ${CUSTOM_BANDS.map(hex => `<button class="swatch-btn ${c.headbandHex === hex ? 'active' : ''}" data-bhex="${hex}" style="background:${hex};"></button>`).join('')}
+            </div>
+            <div class="ca-lbl" style="margin-top:6px;">${en ? 'SPORTS GLASSES & FRAME' : 'KÍNH THỂ THAO & MÀU GỌNG'}</div>
+            <div class="chip-row"><button class="chip-btn ${c.glasses ? 'active' : ''}" data-acc="glasses">${c.glasses ? '✓ ' : ''}${en ? 'Sports Glasses' : 'Đeo kính thể thao'}</button></div>
+            <div class="swatch-row">
+              ${CUSTOM_GLASSES_FRAMES.map(hex => `<button class="swatch-btn ${c.glassesHex === hex ? 'active' : ''}" data-ghex="${hex}" style="background:${hex};"></button>`).join('')}
+            </div>
+          </div>`;
+      } else if (cat === 'kit') {
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? 'JERSEY COLOR (14 PRO)' : 'MÀU ÁO ĐẤU (14 MÀU PRO)'}</div>
+            <div class="swatch-row" id="ca-jerseys">
+              ${CUSTOM_JERSEYS.map((j, i) => `<button class="swatch-btn ${c.jerseyHex === j.hex ? 'active' : ''}" data-jidx="${i}" title="${j.name}" style="background:${j.hex || 'linear-gradient(135deg,#d92626,#1d6fe8,#e8a416)'};"></button>`).join('')}
+            </div>
+            <div class="ca-lbl" style="margin-top:6px;">${en ? 'SHORTS / SKIRT COLOR (8)' : 'MÀU QUẦN / VÁY (8 MÀU)'}</div>
+            <div class="swatch-row" id="ca-shorts">
+              ${CUSTOM_SHORTS.map((sh, i) => `<button class="swatch-btn ${c.shortsHex === sh.hex ? 'active' : ''}" data-shidx="${i}" title="${sh.name}" style="background:${sh.hex || 'linear-gradient(135deg,#111827,#475569)'};"></button>`).join('')}
+            </div>
+          </div>`;
+      } else if (cat === 'acc') {
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? '3D PRO ACCESSORIES (TOGGLE & COLOR)' : 'PHỤ KIỆN 3D THI ĐẤU (BẬT/TẮT & MÀU)'}</div>
+            <div class="ca-toggle-grid">
+              <button class="chip-btn ${c.wristbands ? 'active' : ''}" data-acc="wristbands">${c.wristbands ? '✓ ' : ''}${en ? 'Wristbands' : 'Băng cổ tay'}</button>
+              <button class="chip-btn ${c.armSleeve ? 'active' : ''}" data-acc="armSleeve">${c.armSleeve ? '✓ ' : ''}${en ? 'Arm Sleeve' : 'Ống tay bảo hộ'}</button>
+              <button class="chip-btn ${c.kneeBrace ? 'active' : ''}" data-acc="kneeBrace">${c.kneeBrace ? '✓ ' : ''}${en ? 'Knee Brace' : 'Băng gối'}</button>
+              <button class="chip-btn ${c.ankleWrap ? 'active' : ''}" data-acc="ankleWrap">${c.ankleWrap ? '✓ ' : ''}${en ? 'Ankle Wrap' : 'Băng cổ chân'}</button>
+            </div>
+            <div class="ca-lbl" style="margin-top:4px;">${en ? 'WRISTBAND COLOR' : 'MÀU BĂNG CỔ TAY'}</div>
+            <div class="swatch-row">${CUSTOM_BANDS.slice(0, 6).map(hex => `<button class="swatch-btn ${c.wristbandHex === hex ? 'active' : ''}" data-wbhex="${hex}" style="background:${hex};"></button>`).join('')}</div>
+            <div class="ca-lbl" style="margin-top:4px;">${en ? 'SLEEVE / KNEE / ANKLE COLOR' : 'MÀU ỐNG TAY / GỐI / CỔ CHÂN'}</div>
+            <div class="swatch-row">${CUSTOM_BANDS.slice(0, 6).map(hex => `<button class="swatch-btn ${c.sleeveHex === hex ? 'active' : ''}" data-slhex="${hex}" style="background:${hex};"></button>`).join('')}</div>
+          </div>`;
+      } else if (cat === 'gear') {
+        const rt = RACKET_TIERS[Save.racketTier] || RACKET_TIERS[0];
+        const st = SHOE_TIERS[Save.shoeTier] || SHOE_TIERS[0];
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? 'EQUIPPED PRO GEAR' : 'VỢT & GIÀY ĐANG MANG'}</div>
+            <div class="inv-eq-chip"><img src="${getRacketPreviewSrc(rt, 'v=48')}" /><div class="inv-eq-copy"><span class="inv-eq-lbl">${en ? 'RACKET' : 'VỢT'}</span><span class="inv-eq-name">${rt.name}</span></div></div>
+            <div class="inv-eq-chip"><img src="${getShoePreviewSrc(st, 'v=48')}" /><div class="inv-eq-copy"><span class="inv-eq-lbl">${en ? 'SHOES' : 'GIÀY'}</span><span class="inv-eq-name">${st.name}</span></div></div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button class="btn blue small-btn" id="ca-go-rackets" style="flex:1;">🏸 ${en ? 'Rackets' : 'Đổi vợt'}</button>
+              <button class="btn primary small-btn" id="ca-go-shoes" style="flex:1;">👟 ${en ? 'Shoes' : 'Đổi giày'}</button>
+            </div>
+          </div>`;
+      } else {
+        paneHtml = `
+          <div class="ca-section">
+            <div class="ca-lbl">${en ? 'PLAYSTYLE ARCHETYPE' : 'PHONG CÁCH THI ĐẤU'}</div>
+            <div class="chip-row">
+              ${CAREER_ARCHETYPES.map(a => `<button class="chip-btn ${(c.archetype || 'all_rounder') === a.id ? 'active' : ''}" data-arch="${a.id}">${a.icon} ${en ? a.nameEn : a.nameVi}</button>`).join('')}
+            </div>
+            <div class="ca-lbl" style="margin-top:6px;">${en ? 'SIGNATURE CELEBRATION' : 'KIỂU ĂN MỪNG'}</div>
+            <div class="chip-row">
+              ${CUSTOM_CELEBS.map(cb => `<button class="chip-btn ${(c.celebration || 'fist') === cb.id ? 'active' : ''}" data-celeb="${cb.id}">${en ? cb.en : cb.vi}</button>`).join('')}
+            </div>
+          </div>`;
+      }
+
       cForm.innerHTML = `
-        <div class="ca-section">
-          <div class="ca-lbl">${en ? 'ATHLETE NAME & REGION (AUTO SKIN/HEIGHT)' : 'TÊN VĐV & KHU VỰC (TỰ ĐỔI MÀU DA & THỂ HÌNH)'}</div>
-          <div style="display:flex;gap:6px;">
-            <input type="text" id="ca-name-inp" class="mp-input" maxlength="14" value="${(c.name || '').replace(/"/g, '&quot;')}" placeholder="${en ? 'Your pro name...' : 'Nhập tên VĐV của bạn...'}" />
-            <button class="btn-mini green" id="ca-save-name">${en ? 'SAVE' : 'LƯU'}</button>
-          </div>
-          <div class="chip-row" id="ca-flags">
-            ${CUSTOM_FLAGS.map(fl => {
-              const rp = REGION_PRESETS[fl];
-              const lbl = rp ? (en ? rp.labelEn : rp.labelVi) : fl;
-              return `<button class="chip-btn region-chip ${c.flag === fl ? 'active' : ''}" data-flag="${fl}" title="${lbl}">${fl} <span>${lbl}</span></button>`;
-            }).join('')}
-          </div>
-          <div class="ca-lbl" style="margin-top:4px;">${en ? 'BASE MODEL / REGION' : 'DÁNG NGƯỜI & KHU VỰC GỐC'}</div>
-          <div class="chip-row" id="ca-bases">
-            ${(en ? ATHLETE_NAMES_EN : ATHLETE_NAMES).map((nm, i) => `<button class="chip-btn ${(c.baseIdx ?? 0) === i ? 'active' : ''}" data-base="${i}">${nm}</button>`).join('')}
-          </div>
-          <div class="ca-lbl" style="margin-top:6px;">${t('domHandLbl', this.lang)}</div>
-          <div class="chip-row" id="ca-hands">
-            <button class="chip-btn ${(c.dominantHand || 'R') === 'R' ? 'active' : ''}" data-hand="R">👉 ${t('handRight', this.lang)}</button>
-            <button class="chip-btn ${c.dominantHand === 'L' ? 'active' : ''}" data-hand="L">👈 ${t('handLeft', this.lang)}</button>
-          </div>
+        <div class="ca-cat-tabs" id="ca-cat-tabs">
+          ${cats.map(ct => `<button type="button" class="ca-cat-btn ${cat === ct.id ? 'active' : ''}" data-cacat="${ct.id}">${ct.lbl}</button>`).join('')}
         </div>
-
-        <div class="ca-section">
-          <div class="ca-lbl">${en ? 'BODY PROPORTIONS' : 'CHIỀU CAO & THỂ HÌNH'}</div>
-          <label class="mixer-row">
-            <span>${en ? 'Height' : 'Chiều cao'}</span>
-            <input type="range" id="ca-height" min="162" max="196" step="1" value="${c.heightCm || 178}" />
-            <b id="ca-height-val">${c.heightCm || 178}cm</b>
-          </label>
-          <label class="mixer-row">
-            <span>${en ? 'Build' : 'Thể hình'}</span>
-            <input type="range" id="ca-build" min="90" max="112" step="2" value="${Math.round((c.build || 1.0) * 100)}" />
-            <b id="ca-build-val">${Math.round((c.build || 1.0) * 100)}%</b>
-          </label>
-          <div class="ca-lbl" style="margin-top:2px;">${en ? 'SKIN TONE' : 'MÀU DA'}</div>
-          <div class="chip-row" id="ca-skins">
-            ${CUSTOM_SKINS.map((sk, i) => `<button class="chip-btn ${(c.skinIdx || 0) === i ? 'active' : ''}" data-skin="${i}">${sk.name}</button>`).join('')}
-          </div>
-        </div>
-
-        <div class="ca-section">
-          <div class="ca-lbl">${en ? 'CUSTOM JERSEY COLOR' : 'MÀU ÁO ĐẤU TÙY CHỈNH'}</div>
-          <div class="swatch-row" id="ca-jerseys">
-            ${CUSTOM_JERSEYS.map((j, i) => `<button class="swatch-btn ${c.jerseyHex === j.hex ? 'active' : ''}" data-jidx="${i}" title="${j.name}" style="background:${j.hex || 'linear-gradient(135deg,#d92626,#1d6fe8,#e8a416)'};"></button>`).join('')}
-          </div>
-          <div class="ca-lbl" style="margin-top:4px;">${en ? 'HEADBAND COLOR' : 'MÀU BĂNG TRÁN'}</div>
-          <div class="swatch-row" id="ca-bands">
-            ${CUSTOM_BANDS.map(hex => `<button class="swatch-btn ${c.headbandHex === hex ? 'active' : ''}" data-bhex="${hex}" style="background:${hex};"></button>`).join('')}
-          </div>
-        </div>
-
-        <div class="ca-section">
-          <div class="ca-lbl">${en ? '3D PRO ACCESSORIES' : 'PHỤ KIỆN 3D THI ĐẤU'}</div>
-          <div class="ca-toggle-grid">
-            <button class="chip-btn ${c.headband !== false ? 'active' : ''}" data-acc="headband">${c.headband !== false ? '✓ ' : ''}${en ? 'Headband' : 'Băng trán'}</button>
-            <button class="chip-btn ${c.glasses ? 'active' : ''}" data-acc="glasses">${c.glasses ? '✓ ' : ''}${en ? 'Sports Glasses' : 'Kính thể thao'}</button>
-            <button class="chip-btn ${c.wristbands ? 'active' : ''}" data-acc="wristbands">${c.wristbands ? '✓ ' : ''}${en ? 'Wristbands' : 'Băng cổ tay'}</button>
-            <button class="chip-btn ${c.armSleeve ? 'active' : ''}" data-acc="armSleeve">${c.armSleeve ? '✓ ' : ''}${en ? 'Arm Sleeve' : 'Ống tay bảo hộ'}</button>
-            <button class="chip-btn ${c.kneeBrace ? 'active' : ''}" data-acc="kneeBrace">${c.kneeBrace ? '✓ ' : ''}${en ? 'Knee Brace' : 'Băng gối'}</button>
-          </div>
-          <button class="btn primary small-btn" id="ca-apply-btn" style="margin-top:4px;">${en ? '✓ APPLY & PREVIEW ON COURT' : '✓ ÁP DỤNG & XEM TRÊN SÂN'}</button>
-        </div>
+        ${paneHtml}
+        <button class="btn primary small-btn full-span" id="ca-apply-btn" style="margin-top:4px;">${en ? '✓ APPLY & PREVIEW ON COURT' : '✓ ÁP DỤNG & XEM TRÊN SÂN'}</button>
       `;
 
-      cForm.querySelector('#ca-save-name').onclick = () => {
-        const val = cForm.querySelector('#ca-name-inp').value.trim().slice(0, 14);
-        updateCustom({ name: val }, false);
-        this.showToast(en ? `Athlete name saved: ${val || 'YOU'}` : `Đã lưu tên VĐV: ${val || 'BẠN'}`);
+      cForm.querySelectorAll('[data-cacat]').forEach(b => b.onclick = () => { this.sound.play('click'); this._customCat = b.dataset.cacat; this.renderShop(); });
+      const sn = cForm.querySelector('#ca-save-name');
+      if (sn) sn.onclick = () => {
+        const val = (cForm.querySelector('#ca-name-inp')?.value || '').trim().slice(0, 14);
+        const num = Math.max(1, Math.min(99, +(cForm.querySelector('#ca-num-inp')?.value || 7)));
+        updateCustom({ name: val, jerseyNum: num }, false);
+        this.showToast(en ? `Saved: ${val || 'YOU'} #${num}` : `Đã lưu: ${val || 'BẠN'} #${num}`);
       };
       cForm.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => {
         const fl = b.dataset.flag;
         const rp = REGION_PRESETS[fl];
         if (rp) {
-          updateCustom({
-            flag: fl,
-            skinIdx: rp.skinIdx,
-            heightCm: rp.heightCm,
-            build: rp.build,
-            jerseyHex: rp.jerseyHex,
-            headbandHex: rp.headbandHex
-          }, true);
-          const skinNm = (CUSTOM_SKINS[rp.skinIdx] || CUSTOM_SKINS[0]).name;
-          this.showToast(en
-            ? `${fl} ${rp.labelEn} • ${rp.heightCm}cm • Skin preset applied!`
-            : `${fl} ${rp.labelVi} • ${rp.heightCm}cm • Da ${skinNm}!`);
-        } else {
-          updateCustom({ flag: fl }, true);
-        }
+          updateCustom({ flag: fl, skinIdx: rp.skinIdx, heightCm: rp.heightCm, build: rp.build, jerseyHex: rp.jerseyHex, headbandHex: rp.headbandHex }, true);
+          this.showToast(`${fl} ${en ? rp.labelEn : rp.labelVi} • ${rp.heightCm}cm`);
+        } else updateCustom({ flag: fl }, true);
       });
       cForm.querySelectorAll('[data-base]').forEach(b => b.onclick = () => updateCustom({ baseIdx: +b.dataset.base }, true));
       cForm.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => updateCustom({ dominantHand: b.dataset.hand }, true));
       cForm.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => updateCustom({ skinIdx: +b.dataset.skin }, true));
       cForm.querySelectorAll('[data-jidx]').forEach(b => b.onclick = () => updateCustom({ jerseyHex: CUSTOM_JERSEYS[+b.dataset.jidx].hex }, true));
+      cForm.querySelectorAll('[data-shidx]').forEach(b => b.onclick = () => updateCustom({ shortsHex: CUSTOM_SHORTS[+b.dataset.shidx].hex }, true));
+      cForm.querySelectorAll('[data-hridx]').forEach(b => b.onclick = () => updateCustom({ hairHex: CUSTOM_HAIRS[+b.dataset.hridx].hex }, true));
       cForm.querySelectorAll('[data-bhex]').forEach(b => b.onclick = () => updateCustom({ headbandHex: b.dataset.bhex, headband: true }, true));
+      cForm.querySelectorAll('[data-ghex]').forEach(b => b.onclick = () => updateCustom({ glassesHex: b.dataset.ghex, glasses: true }, true));
+      cForm.querySelectorAll('[data-wbhex]').forEach(b => b.onclick = () => updateCustom({ wristbandHex: b.dataset.wbhex, wristbands: true }, true));
+      cForm.querySelectorAll('[data-slhex]').forEach(b => b.onclick = () => updateCustom({ sleeveHex: b.dataset.slhex, kneeHex: b.dataset.slhex, ankleHex: b.dataset.slhex }, true));
+      cForm.querySelectorAll('[data-arch]').forEach(b => b.onclick = () => updateCustom({ archetype: b.dataset.arch }, false));
+      cForm.querySelectorAll('[data-celeb]').forEach(b => b.onclick = () => updateCustom({ celebration: b.dataset.celeb }, false));
       cForm.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => {
         const key = b.dataset.acc;
         const cur = key === 'headband' ? (c.headband !== false) : !!c[key];
         updateCustom({ [key]: !cur }, true);
       });
+      const goR = cForm.querySelector('#ca-go-rackets');
+      if (goR) goR.onclick = () => document.getElementById('tab-shop-rackets')?.click();
+      const goS = cForm.querySelector('#ca-go-shoes');
+      if (goS) goS.onclick = () => document.getElementById('tab-shop-shoes')?.click();
       const hSl = cForm.querySelector('#ca-height'), hVl = cForm.querySelector('#ca-height-val');
-      hSl.oninput = () => {
-        hVl.textContent = `${hSl.value}cm`;
-        Save.setCustomAthlete({ heightCm: +hSl.value });
-        this.syncCustomPreview();
-      };
-      hSl.onchange = () => updateCustom({ heightCm: +hSl.value }, true);
+      if (hSl) {
+        hSl.oninput = () => { hVl.textContent = `${hSl.value}cm`; Save.setCustomAthlete({ heightCm: +hSl.value }); this.syncCustomPreview(); };
+        hSl.onchange = () => updateCustom({ heightCm: +hSl.value }, true);
+      }
       const bSl = cForm.querySelector('#ca-build'), bVl = cForm.querySelector('#ca-build-val');
-      bSl.oninput = () => {
-        bVl.textContent = `${bSl.value}%`;
-        Save.setCustomAthlete({ build: (+bSl.value) / 100 });
-        this.syncCustomPreview();
-      };
-      bSl.onchange = () => updateCustom({ build: (+bSl.value) / 100 }, true);
+      if (bSl) {
+        bSl.oninput = () => { bVl.textContent = `${bSl.value}%`; Save.setCustomAthlete({ build: (+bSl.value) / 100 }); this.syncCustomPreview(); };
+        bSl.onchange = () => updateCustom({ build: (+bSl.value) / 100 }, true);
+      }
+      const shSl = cForm.querySelector('#ca-shoulder'), shVl = cForm.querySelector('#ca-shoulder-val');
+      if (shSl) {
+        shSl.oninput = () => { shVl.textContent = `${shSl.value}%`; Save.setCustomAthlete({ shoulderScale: (+shSl.value) / 100 }); this.syncCustomPreview(); };
+        shSl.onchange = () => updateCustom({ shoulderScale: (+shSl.value) / 100 }, true);
+      }
       cForm.querySelector('#ca-apply-btn').onclick = () => {
-        const val = cForm.querySelector('#ca-name-inp').value.trim().slice(0, 14);
-        Save.setCustomAthlete({ name: val });
+        const inpEl = cForm.querySelector('#ca-name-inp');
+        if (inpEl) Save.setCustomAthlete({ name: inpEl.value.trim().slice(0, 14) });
         this.syncCustomPreview();
         this.sound.play('win');
         if (this.isMenuDemo) this.startMenuExhibition();
@@ -4741,14 +5112,23 @@ class BadmintonGame {
       dominantHand: c.dominantHand === 'L' ? 'L' : 'R',
       heightCm: c.heightCm || 178,
       build: c.build || 1.0,
+      shoulderScale: c.shoulderScale || 1.0,
       jerseyHex: c.jerseyHex || null,
+      shortsHex: c.shortsHex || null,
+      hairHex: c.hairHex || null,
       skinIdx: c.skinIdx || 0,
       headband: c.headband !== false,
       headbandHex: c.headbandHex || '#d92626',
       glasses: !!c.glasses,
+      glassesHex: c.glassesHex || '#111827',
       wristbands: !!c.wristbands,
+      wristbandHex: c.wristbandHex || '#f8fafc',
       armSleeve: !!c.armSleeve,
+      sleeveHex: c.sleeveHex || '#182032',
       kneeBrace: !!c.kneeBrace,
+      kneeHex: c.kneeHex || '#161d2e',
+      ankleWrap: !!c.ankleWrap,
+      ankleHex: c.ankleHex || '#111827',
       racketTier: Save.racketTier,
       shoeIdx: Save.shoeTier
     };
@@ -5213,7 +5593,8 @@ class BadmintonGame {
 
     const cust = Save.customAthlete;
     const pKey = ATHLETE_KEYS[(cust.baseIdx ?? Save.athleteIdx) % 4];
-    const oppKey = mode === 'Career' ? TOURNAMENTS[tourIdx].model : (pKey === 'Athlete_Male_Blue' ? 'Athlete_Male_Red' : 'Athlete_Male_Blue');
+    const activeCMatch = mode === 'Career' ? getActiveMatchInfo(Save.career) : null;
+    const oppKey = (activeCMatch && activeCMatch.opp?.model) ? activeCMatch.opp.model : (mode === 'Career' && TOURNAMENTS[tourIdx] ? TOURNAMENTS[tourIdx].model : (pKey === 'Athlete_Male_Blue' ? 'Athlete_Male_Red' : 'Athlete_Male_Blue'));
     const doubles = mode === 'Doubles';
 
     // 4-Tier Human-Like AI Profiles (Default = Normal / Quốc Gia!)
@@ -5226,7 +5607,8 @@ class BadmintonGame {
       maxStamina: prof.maxStam
     };
 
-    this.human = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, true, Save.getAttributes());
+    const humanAttrs = mode === 'Career' ? Save.getCareerMatchAttrs() : Save.getAttributes();
+    this.human = new AthleteActor(this.assets[pKey], this.assets.racket.scene, -1, true, humanAttrs);
     this.human.modelKey = pKey;
     this.human.applyCustomAppearance(cust);
     this.human.applyRacketVisual(RACKET_TIERS[Save.racketTier]);
@@ -5292,9 +5674,11 @@ class BadmintonGame {
     }
     const pingEl = document.getElementById('hud-ping-badge');
     if (pingEl) pingEl.style.display = 'none';
-    document.getElementById('label-opp').textContent = mode === 'Career'
-      ? TOURNAMENTS[tourIdx].opp.toUpperCase()
-      : (mode === 'Knockout' ? this.koBracket.opps[tourIdx].split(' ')[0].toUpperCase() : t('opp', this.lang));
+    document.getElementById('label-opp').textContent = (activeCMatch && activeCMatch.opp)
+      ? `${activeCMatch.opp.flag || ''} ${activeCMatch.opp.name.toUpperCase()}`.trim()
+      : (mode === 'Career' && TOURNAMENTS[tourIdx]
+        ? TOURNAMENTS[tourIdx].opp.toUpperCase()
+        : (mode === 'Knockout' ? this.koBracket.opps[tourIdx].split(' ')[0].toUpperCase() : t('opp', this.lang)));
 
     document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active'));
     document.getElementById('hud-screen').classList.add('active');
@@ -8345,19 +8729,49 @@ class BadmintonGame {
       let pts = 60 + this.difficulty * 45;
       if (this.mode === 'Career') {
         const cc = Save.career;
+        const orig = ORIGIN_STORIES.find(o => o.id === cc.originId) || ORIGIN_STORIES[0];
         const formMul = cc.form >= 75 ? 1.15 : (cc.form >= 50 ? 1.0 : 0.90);
-        coins = Math.round(TOURNAMENTS[this.tourIdx].coins * formMul);
-        pts = Math.round(TOURNAMENTS[this.tourIdx].pts * formMul);
-        if (this.tourIdx === Save.unlockedTour) Save.unlockedTour = this.tourIdx + 1;
-        const trophies = new Set(cc.trophies || []);
-        trophies.add(this.tourIdx);
-        Save.setCareer({
-          week: cc.week + 1,
-          form: cc.form + 12,
-          wins: cc.wins + 1,
-          streak: cc.streak + 1,
-          trophies: [...trophies]
-        });
+        const ai = getActiveMatchInfo(cc);
+        if (ai && cc.activeTour) {
+          const at = JSON.parse(JSON.stringify(cc.activeTour));
+          const isFinal = ai.rCode === 'F';
+          const roundMul = (ai.roundIdx + 1) / Math.max(1, ai.totalRounds);
+          coins = Math.round(ai.tour.coinsChampion * (isFinal ? 1.0 : 0.25 + roundMul * 0.45) * formMul * orig.coinMul);
+          pts = Math.round(ai.tour.ptsChampion * (isFinal ? 1.0 : 0.22 + roundMul * 0.40) * formMul);
+          // Update Group Stage standings for WT Finals!
+          if (ai.tour.format === 'GROUP_KO' && ai.rCode.startsWith('G')) {
+            const oppSlot = Math.min(3, Math.max(1, at.roundIdx + 1));
+            at.groupA[0].w += 1; at.groupA[0].pd += 6;
+            if (at.groupA[oppSlot]) { at.groupA[oppSlot].l += 1; at.groupA[oppSlot].pd -= 6; }
+            const others = [1, 2, 3].filter(x => x !== oppSlot);
+            if (others.length === 2) { at.groupA[others[0]].w += 1; at.groupA[others[0]].pd += 2; at.groupA[others[1]].l += 1; at.groupA[others[1]].pd -= 2; }
+            at.groupB[0].w += 1; at.groupB[0].pd += 4; at.groupB[3].l += 1; at.groupB[3].pd -= 4;
+          }
+          const trophies = new Set(cc.trophies || []);
+          if (isFinal) {
+            at.champion = true;
+            trophies.add(ai.tour.id);
+          } else {
+            at.roundIdx += 1;
+          }
+          Save.setCareer({
+            week: isFinal ? cc.week + 1 : cc.week,
+            rp: (cc.rp || 0) + pts,
+            form: cc.form + (isFinal ? 14 : 6),
+            wins: cc.wins + 1,
+            streak: cc.streak + 1,
+            trophies: [...trophies],
+            activeTour: at
+          });
+          Save.addCareerXP('smash', isFinal ? 60 : 35);
+          Save.addCareerXP('speed', isFinal ? 60 : 35);
+          Save.addCareerXP('net', isFinal ? 60 : 35);
+          Save.addCareerXP('stamina', isFinal ? 60 : 35);
+        } else {
+          coins = Math.round(250 * formMul);
+          pts = Math.round(120 * formMul);
+          Save.setCareer({ week: cc.week + 1, rp: (cc.rp || 0) + pts, form: cc.form + 8, wins: cc.wins + 1, streak: cc.streak + 1 });
+        }
       } else if (this.mode === 'Knockout' && this.koBracket) {
         coins = 350 * (this.koBracket.round + 1);
         pts = 200 * (this.koBracket.round + 1);
@@ -8372,14 +8786,32 @@ class BadmintonGame {
       Save.coins += coins; Save.rankPts += pts;
     } else if (this.mode === 'Career') {
       const cc = Save.career;
-      Save.coins += 50;
-      Save.rankPts += 15;
+      const ai = getActiveMatchInfo(cc);
+      let nextAt = cc.activeTour ? JSON.parse(JSON.stringify(cc.activeTour)) : null;
+      if (ai && nextAt) {
+        if (ai.tour.format === 'GROUP_KO' && ai.rCode.startsWith('G')) {
+          const oppSlot = Math.min(3, Math.max(1, nextAt.roundIdx + 1));
+          nextAt.groupA[0].l += 1; nextAt.groupA[0].pd -= 5;
+          if (nextAt.groupA[oppSlot]) { nextAt.groupA[oppSlot].w += 1; nextAt.groupA[oppSlot].pd += 5; }
+          nextAt.roundIdx += 1;
+          if (nextAt.roundIdx >= 3) {
+            const top2 = [...nextAt.groupA].sort((x, y) => y.w - x.w || y.pd - x.pd).slice(0, 2);
+            if (!top2.some(p => p.isMe)) nextAt.eliminated = true;
+          }
+        } else {
+          nextAt.eliminated = true;
+        }
+      }
+      Save.coins += 65;
       Save.setCareer({
         week: cc.week + 1,
-        form: cc.form - 6,
+        rp: (cc.rp || 0) + 25,
+        form: cc.form - 5,
         losses: cc.losses + 1,
-        streak: 0
+        streak: 0,
+        activeTour: nextAt
       });
+      Save.addCareerXP('stamina', 28);
     }
 
     this.refreshScoreboard();

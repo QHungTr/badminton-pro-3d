@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { COURT, CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=128';
-import { getShoePalette } from './shoes.js?v=128';
-import { getRacketVisualPalette } from './rackets.js?v=128';
-import { stepShuttle } from './physics.js?v=128';
-import { createSoftBlobShadow } from './vfx.js?v=128';
+import { COURT, CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=129';
+import { getShoePalette } from './shoes.js?v=129';
+import { getRacketVisualPalette } from './rackets.js?v=129';
+import { stepShuttle } from './physics.js?v=129';
+import { createSoftBlobShadow } from './vfx.js?v=129';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -191,6 +191,8 @@ export class AthleteActor {
       const glGrp = new THREE.Group();
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3, metalness: 0.4 });
       const lensMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.65, transparent: true, opacity: 0.82 });
+      this.glassesFrameMat = frameMat;
+      this.glassesLensMat = lensMat;
       const visor = new THREE.Mesh(new THREE.BoxGeometry(14.5, 3.6, 2.2), lensMat);
       visor.position.set(0, 6.2, 9.6);
       const bridge = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.0, 1.5), frameMat);
@@ -204,6 +206,7 @@ export class AthleteActor {
       this.glassesGroup = glGrp;
     }
     const accMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85, metalness: 0.0 });
+    this.wristbandMat = accMat;
     [this.leftHandBone, this.rightHandBone].forEach(hb => {
       if (!hb) return;
       const wb = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5.2, 12), accMat);
@@ -211,6 +214,16 @@ export class AthleteActor {
       wb.visible = false;
       hb.add(wb);
       this.wristbandMeshes.push(wb);
+    });
+    this.ankleWrapMeshes = [];
+    this.ankleWrapMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.86, metalness: 0.0 });
+    [this.leftFootBone, this.rightFootBone].forEach(fb => {
+      if (!fb) return;
+      const aw = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.4, 5.8, 12), this.ankleWrapMat);
+      aw.position.set(0, 2.2, -1.0);
+      aw.visible = false;
+      fb.add(aw);
+      this.ankleWrapMeshes.push(aw);
     });
     if (this.rightForeArmBone) {
       const sl = new THREE.Mesh(
@@ -1220,6 +1233,7 @@ export class AthleteActor {
     disposeGroup(this.headbandGroup);
     disposeGroup(this.glassesGroup);
     if (this.wristbandMeshes) this.wristbandMeshes.forEach(w => { if (w && w.geometry) w.geometry.dispose(); if (w && w.material) w.material.dispose(); });
+    if (this.ankleWrapMeshes) this.ankleWrapMeshes.forEach(aw => { if (aw && aw.geometry) aw.geometry.dispose(); if (aw && aw.material) aw.material.dispose(); });
     if (this.armSleeveMesh) { if (this.armSleeveMesh.geometry) this.armSleeveMesh.geometry.dispose(); if (this.armSleeveMesh.material) this.armSleeveMesh.material.dispose(); }
     if (this.kneeBraceMesh) { if (this.kneeBraceMesh.geometry) this.kneeBraceMesh.geometry.dispose(); if (this.kneeBraceMesh.material) this.kneeBraceMesh.material.dispose(); }
     if (this.blobShadow) {
@@ -1248,17 +1262,31 @@ export class AthleteActor {
     if (!custom) return;
     this.dominantHand = custom.dominantHand === 'L' ? 'L' : 'R';
     const handMirror = this.dominantHand === 'L' ? -1 : 1;
-    const hScale = THREE.MathUtils.clamp((custom.heightCm || 178) / 178, 0.90, 1.12);
+    const hScale = THREE.MathUtils.clamp((custom.heightCm || 178) / 178, 0.89, 1.13);
     const bScale = THREE.MathUtils.clamp(custom.build || 1.0, 0.88, 1.14) * hScale;
+    const shScale = THREE.MathUtils.clamp(custom.shoulderScale || 1.0, 0.90, 1.10);
     // True geometric mirror for Left-Handed pro athletes (racket in real Left hand, mirrored FH/BH pivots & serve hand!)
-    this.root.scale.set(bScale * handMirror, hScale, bScale);
+    this.root.scale.set(bScale * shScale * handMirror, hScale, bScale);
 
     if (this.headbandGroup) this.headbandGroup.visible = custom.headband !== false;
     if (this.headbandMat && custom.headbandHex) this.headbandMat.color.set(custom.headbandHex);
     if (this.glassesGroup) this.glassesGroup.visible = !!custom.glasses;
+    if (this.glassesFrameMat && custom.glassesHex) this.glassesFrameMat.color.set(custom.glassesHex);
+    if (this.glassesLensMat && custom.glassesHex) this.glassesLensMat.color.set(custom.glassesHex);
     this.wristbandMeshes.forEach(w => { w.visible = !!custom.wristbands; });
-    if (this.armSleeveMesh) this.armSleeveMesh.visible = !!custom.armSleeve;
-    if (this.kneeBraceMesh) this.kneeBraceMesh.visible = !!custom.kneeBrace;
+    if (this.wristbandMat && custom.wristbandHex) this.wristbandMat.color.set(custom.wristbandHex);
+    if (this.armSleeveMesh) {
+      this.armSleeveMesh.visible = !!custom.armSleeve;
+      if (custom.sleeveHex && this.armSleeveMesh.material) this.armSleeveMesh.material.color.set(custom.sleeveHex);
+    }
+    if (this.kneeBraceMesh) {
+      this.kneeBraceMesh.visible = !!custom.kneeBrace;
+      if (custom.kneeHex && this.kneeBraceMesh.material) this.kneeBraceMesh.material.color.set(custom.kneeHex);
+    }
+    if (this.ankleWrapMeshes) {
+      this.ankleWrapMeshes.forEach(aw => { aw.visible = !!custom.ankleWrap; });
+      if (this.ankleWrapMat && custom.ankleHex) this.ankleWrapMat.color.set(custom.ankleHex);
+    }
 
     this.root.traverse(o => {
       if (!o.isMesh || !o.material || !o.material.map || !o.material.map.image) return;
@@ -1269,10 +1297,12 @@ export class AthleteActor {
     });
 
     const wantJersey = !!custom.jerseyHex;
+    const wantShorts = !!custom.shortsHex;
+    const wantHair = !!custom.hairHex;
     const skinPreset = CUSTOM_SKINS[custom.skinIdx || 0] || CUSTOM_SKINS[0];
     const wantSkin = (custom.skinIdx || 0) !== 0;
-    if (!wantJersey && !wantSkin) {
-      // Restore original unmodified texture when resetting back to default jersey & skin!
+    if (!wantJersey && !wantShorts && !wantHair && !wantSkin) {
+      // Restore original unmodified texture when resetting back to default!
       this.root.traverse(o => {
         if (!o.isMesh || !o.userData.origMat) return;
         if (o.material !== o.userData.origMat) {
@@ -1283,6 +1313,8 @@ export class AthleteActor {
       return;
     }
     const jCol = wantJersey ? new THREE.Color(custom.jerseyHex) : null;
+    const shCol = wantShorts ? new THREE.Color(custom.shortsHex) : null;
+    const hrCol = wantHair ? new THREE.Color(custom.hairHex) : null;
 
     this.root.traverse(o => {
       if (!o.isMesh || !o.userData.origMap || !o.userData.origMap.image) return;
@@ -1298,6 +1330,11 @@ export class AthleteActor {
         const idata = ctx.getImageData(0, 0, w, h);
         const d = idata.data;
         const jr = jCol ? jCol.r : 1, jg = jCol ? jCol.g : 1, jb = jCol ? jCol.b : 1;
+        const shr = shCol ? shCol.r : 1, shg = shCol ? shCol.g : 1, shb = shCol ? shCol.b : 1;
+        const hrr = hrCol ? hrCol.r : 1, hrg = hrCol ? hrCol.g : 1, hrb = hrCol ? hrCol.b : 1;
+        const matName = ((o.name || '') + ' ' + ((o.userData.origMat && o.userData.origMat.name) || '')).toLowerCase();
+        const isHairMesh = matName.includes('hair');
+        const isShortsMesh = matName.includes('short') || matName.includes('pant') || matName.includes('bottom');
         const [sr, sg, sb] = skinPreset.mul;
         for (let i = 0; i < d.length; i += 4) {
           const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
@@ -1319,11 +1356,28 @@ export class AthleteActor {
           // Exclude bright yellow gold jersey on Female_Gold (high saturation + vivid yellow-gold) while protecting shadowed brown skin!
           const isVividGold = (hue >= 36 && hue <= 60 && sat > 0.56 && mx > 0.52 && b < 0.30);
           const isJersey = (!isSkinTone || isVividGold) && sat > 0.38 && mx > 0.24;
+          const isDarkFabric = !isSkinTone && !isJersey && mx <= 0.26 && sat < 0.36;
+          const isHairDark = !isSkinTone && !isJersey && mx < 0.13 && sat < 0.42;
           if (wantJersey && isJersey) {
             const lum = Math.min(1.25, 0.28 + mx * 0.85);
             d[i]     = Math.min(255, Math.round(jr * lum * 255));
             d[i + 1] = Math.min(255, Math.round(jg * lum * 255));
             d[i + 2] = Math.min(255, Math.round(jb * lum * 255));
+          } else if (wantHair && isHairMesh && isHairDark) {
+            const lum = Math.min(1.0, 0.34 + mx * 2.1);
+            d[i]     = Math.min(255, Math.round(hrr * lum * 255));
+            d[i + 1] = Math.min(255, Math.round(hrg * lum * 255));
+            d[i + 2] = Math.min(255, Math.round(hrb * lum * 255));
+          } else if (wantShorts && !isHairMesh && (isShortsMesh || isDarkFabric)) {
+            const lum = Math.min(1.02, 0.72 + mx * 1.15);
+            d[i]     = Math.min(255, Math.round(shr * lum * 255));
+            d[i + 1] = Math.min(255, Math.round(shg * lum * 255));
+            d[i + 2] = Math.min(255, Math.round(shb * lum * 255));
+          } else if (wantHair && !wantShorts && !isShortsMesh && isHairDark) {
+            const lum = Math.min(1.0, 0.30 + mx * 2.2);
+            d[i]     = Math.min(255, Math.round(hrr * lum * 255));
+            d[i + 1] = Math.min(255, Math.round(hrg * lum * 255));
+            d[i + 2] = Math.min(255, Math.round(hrb * lum * 255));
           } else if (wantSkin && isSkinTone && !isVividGold) {
             d[i]     = Math.min(255, Math.round(d[i] * sr));
             d[i + 1] = Math.min(255, Math.round(d[i + 1] * sg));

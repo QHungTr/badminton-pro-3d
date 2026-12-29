@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=128';
+export const ASSET_VERSION = 'v=129';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -154,7 +154,7 @@ export const ARENA_THEMES = [
   }
 ];
 
-export const CUSTOM_FLAGS = ['🇻🇳', '🇯🇵', '🇮🇩', '🇩🇰', '🇲🇾', '🇰🇷', '🇨🇳', '🇹🇭', '🇺🇸'];
+export const CUSTOM_FLAGS = ['🇻🇳', '🇯🇵', '🇮🇩', '🇩🇰', '🇲🇾', '🇰🇷', '🇨🇳', '🇹🇭', '🇺🇸', '🇮🇳', '🇹🇼', '🇬🇧'];
 export const REGION_PRESETS = {
   '🇻🇳': { labelVi: 'Việt Nam',   labelEn: 'Vietnam',     skinIdx: 2, heightCm: 173, build: 0.96, jerseyHex: '#d92626', headbandHex: '#ffd65a' },
   '🇯🇵': { labelVi: 'Nhật Bản',   labelEn: 'Japan',       skinIdx: 1, heightCm: 174, build: 0.96, jerseyHex: '#e2e8f0', headbandHex: '#d92626' },
@@ -164,7 +164,10 @@ export const REGION_PRESETS = {
   '🇰🇷': { labelVi: 'Hàn Quốc',   labelEn: 'South Korea', skinIdx: 1, heightCm: 179, build: 1.00, jerseyHex: '#1e2430', headbandHex: '#0ea5e9' },
   '🇨🇳': { labelVi: 'Trung Quốc', labelEn: 'China',       skinIdx: 2, heightCm: 184, build: 1.02, jerseyHex: '#d92626', headbandHex: '#d92626' },
   '🇹🇭': { labelVi: 'Thái Lan',   labelEn: 'Thailand',    skinIdx: 3, heightCm: 175, build: 0.97, jerseyHex: '#1d6fe8', headbandHex: '#ffd65a' },
-  '🇺🇸': { labelVi: 'Hoa Kỳ',     labelEn: 'USA',         skinIdx: 4, heightCm: 187, build: 1.06, jerseyHex: '#1e2430', headbandHex: '#ffffff' }
+  '🇺🇸': { labelVi: 'Hoa Kỳ',     labelEn: 'USA',         skinIdx: 4, heightCm: 187, build: 1.06, jerseyHex: '#1e2430', headbandHex: '#ffffff' },
+  '🇮🇳': { labelVi: 'Ấn Độ',      labelEn: 'India',       skinIdx: 4, heightCm: 178, build: 0.99, jerseyHex: '#0ea5e9', headbandHex: '#f97316' },
+  '🇹🇼': { labelVi: 'Đài Loan',   labelEn: 'Chinese Taipei', skinIdx: 2, heightCm: 180, build: 1.00, jerseyHex: '#1d6fe8', headbandHex: '#ffd65a' },
+  '🇬🇧': { labelVi: 'Anh Quốc',   labelEn: 'Great Britain', skinIdx: 0, heightCm: 185, build: 1.02, jerseyHex: '#0f172a', headbandHex: '#d92626' }
 };
 export const CUSTOM_JERSEYS = [
   { name: 'Gốc', hex: null },
@@ -176,17 +179,50 @@ export const CUSTOM_JERSEYS = [
   { name: 'Trắng Bạch Hổ', hex: '#e2e8f0' },
   { name: 'Tím Ryuga', hex: '#7c3aed' },
   { name: 'Cam Cháy', hex: '#ea580c' },
-  { name: 'Hồng Neon', hex: '#db2777' }
+  { name: 'Hồng Neon', hex: '#db2777' },
+  { name: 'Xanh Navy', hex: '#0f2952' },
+  { name: 'Xám Titan', hex: '#64748b' },
+  { name: 'Xanh Rêu', hex: '#15803d' },
+  { name: 'Vàng Chanh', hex: '#84cc16' }
+];
+export const CUSTOM_SHORTS = [
+  { name: 'Gốc', hex: null },
+  { name: 'Đen Pro', hex: '#111827' },
+  { name: 'Trắng', hex: '#f1f5f9' },
+  { name: 'Xanh Navy', hex: '#1e3a8a' },
+  { name: 'Đỏ Đậm', hex: '#991b1b' },
+  { name: 'Xám', hex: '#475569' },
+  { name: 'Vàng Gold', hex: '#b45309' },
+  { name: 'Xanh Ngọc', hex: '#0f766e' }
+];
+export const CUSTOM_HAIRS = [
+  { name: 'Gốc', hex: null },
+  { name: 'Đen', hex: '#111318' },
+  { name: 'Nâu đậm', hex: '#3b2416' },
+  { name: 'Hạt dẻ', hex: '#6e4228' },
+  { name: 'Bạch kim', hex: '#e5d3a3' },
+  { name: 'Bạc', hex: '#9ca3af' },
+  { name: 'Đỏ rượu', hex: '#7f1d1d' },
+  { name: 'Tím Neon', hex: '#6d28d9' }
 ];
 export const CUSTOM_SKINS = [
   { name: 'Mặc định', mul: [1.00, 1.00, 1.00] },
-  { name: 'Sáng',     mul: [1.20, 1.15, 1.12] },
+  { name: 'Trắng sáng', mul: [1.26, 1.21, 1.18] },
+  { name: 'Sáng',     mul: [1.18, 1.12, 1.08] },
   { name: 'Châu Á',   mul: [1.06, 0.98, 0.86] },
+  { name: 'Vàng ấm',  mul: [0.98, 0.88, 0.72] },
   { name: 'Rám nắng', mul: [0.88, 0.76, 0.64] },
   { name: 'Nâu mật',  mul: [0.70, 0.56, 0.44] },
   { name: 'Nâu đậm',  mul: [0.50, 0.39, 0.30] }
 ];
-export const CUSTOM_BANDS = ['#d92626', '#0ea5e9', '#ffd65a', '#10b981', '#ffffff', '#111827', '#a855f7', '#f97316'];
+export const CUSTOM_BANDS = ['#d92626', '#0ea5e9', '#ffd65a', '#10b981', '#ffffff', '#111827', '#a855f7', '#f97316', '#ec4899', '#22d3ee'];
+export const CUSTOM_GLASSES_FRAMES = ['#111827', '#e2e8f0', '#ffd65a', '#dc2626', '#0ea5e9'];
+export const CUSTOM_CELEBS = [
+  { id: 'fist',   vi: 'Nắm đấm',      en: 'Fist Pump' },
+  { id: 'roar',   vi: 'Nhảy hét',     en: 'Jump Roar' },
+  { id: 'bow',    vi: 'Chào khán giả', en: 'Crowd Bow' },
+  { id: 'calm',   vi: 'Điềm tĩnh',    en: 'Ice Cold' }
+];
 
 export const ATHLETE_KEYS = ['Athlete_Male_Red', 'Athlete_Male_Blue', 'Athlete_Female_Gold', 'Athlete_Female_Teal'];
 export const ATHLETE_NAMES = ['Nam Á', 'Nam Âu', 'Nữ Á', 'Nữ Âu'];

@@ -18,7 +18,7 @@ const SAVE_KEYS = [
   'bp_custom_ath',
   'bp_stat_speed', 'bp_stat_smash', 'bp_stat_net', 'bp_stat_stamina', 'bp_stat_control',
   'bp_gacha_stats', 'bp_tut_done', 'bp_diff', 'bp_arena',
-  'bp_friends', 'bp_friend_code', 'bp_player_name'
+  'bp_friends', 'bp_friend_code', 'bp_player_name', 'bp_career_v2'
 ];
 
 export function normalizeUserKey(raw) {
