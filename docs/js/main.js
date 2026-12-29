@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=80';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=80';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=80';
-import { SoundBank } from './audio.js?v=80';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=80';
-import { AthleteActor } from './athlete.js?v=80';
-import { SocialMultiManager } from './multiplayer.js?v=80';
-import { getLang, setLang, t } from './i18n.js?v=80';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=80';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=80';
+} from './constants.js?v=81';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=81';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=81';
+import { SoundBank } from './audio.js?v=81';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=81';
+import { AthleteActor } from './athlete.js?v=81';
+import { SocialMultiManager } from './multiplayer.js?v=81';
+import { getLang, setLang, t } from './i18n.js?v=81';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=81';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=81';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=80';
-import { TutorialManager } from './tutorial.js?v=80';
-import { AuthCloud } from './auth.js?v=80';
+} from './gacha.js?v=81';
+import { TutorialManager } from './tutorial.js?v=81';
+import { AuthCloud } from './auth.js?v=81';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2190,7 +2190,8 @@ class BadmintonGame {
         const btnType = this.kbChargeBtn, dragUp = this.kbChargeDrag;
         this.kbChargeKey = null; this.kbChargeBtn = null;
         if (this.umpireToss) { this.powerGauge.cancel(); return; }
-        const pRes = this.powerGauge.releaseCharge(this.human ? this.human.stamina : 100, this.footworkAssist);
+        const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+        const pRes = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, this.footworkAssist);
         this.onPlayerCircularShot(btnType, dragUp, pRes);
       }
     });
@@ -7169,17 +7170,26 @@ class BadmintonGame {
         }
       }
 
-      // FREE FOOTWORK: NEVER freeze/lock the player inside the landing circle!
-      // Players can freely overshoot, run past, jump past, and whiff if they don't time it!
-      // Aiming via WASD / Joystick happens naturally while charging a shot, airborne, or serving.
-      const isAimLocked = false;
-      this.isAtLandingAimLock = false;
+      // SHOT-HOLD AIM LOCK (Jump is the ONLY exception!):
+      // While holding any shot button (J/K/L on PC, or standing PHÔNG/BỎ NHỎ/ĐẬP on mobile),
+      // the athlete stands STILL so WASD / Joystick ONLY steers the aim reticle cleanly!
       const isAirAiming = !!(localAct && (localAct.isJumping || localAct.verticalY > 0.14));
+      const isHoldingShotBtn = !!(this.kbChargeBtn || (this.touchChargeBtn && !this.touchChargeDrag && !isAirAiming));
+      const isAimLocked = isHoldingShotBtn;
+      this.isAtLandingAimLock = isAimLocked;
       if (this.waitingPlayerServe && !this.umpireToss) {
+        if (isAimLocked) {
+          mx = 0; mz = 0;
+          if (localAct) localAct.vel.multiplyScalar(Math.max(0, 1 - 16 * dt));
+        }
         this.serveAimCursor.x = THREE.MathUtils.clamp(this.serveAimCursor.x + stick.x * 2.15 * dt, -1, 1);
         this.serveAimCursor.y = THREE.MathUtils.clamp(this.serveAimCursor.y + stick.y * 1.95 * dt, -1, 1);
         this.aimCursor.copy(this.serveAimCursor);
-      } else if (isAirAiming || this.powerGauge.isCharging) {
+      } else if (isAimLocked || isAirAiming || this.powerGauge.isCharging) {
+        if (isAimLocked) {
+          mx = 0; mz = 0;
+          if (localAct) localAct.vel.multiplyScalar(Math.max(0, 1 - 16 * dt));
+        }
         this.aimCursor.x = THREE.MathUtils.clamp(this.aimCursor.x + stick.x * 2.65 * dt, -1, 1);
         this.aimCursor.y = THREE.MathUtils.clamp(this.aimCursor.y + stick.y * 2.25 * dt, -1, 1);
       } else {
