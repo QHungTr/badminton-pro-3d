@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=105';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=105';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=105';
-import { SoundBank } from './audio.js?v=105';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=105';
-import { AthleteActor } from './athlete.js?v=105';
-import { SocialMultiManager } from './multiplayer.js?v=105';
-import { getLang, setLang, t } from './i18n.js?v=105';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=105';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=105';
+} from './constants.js?v=106';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=106';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=106';
+import { SoundBank } from './audio.js?v=106';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=106';
+import { AthleteActor } from './athlete.js?v=106';
+import { SocialMultiManager } from './multiplayer.js?v=106';
+import { getLang, setLang, t } from './i18n.js?v=106';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=106';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=106';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=105';
-import { TutorialManager } from './tutorial.js?v=105';
-import { AuthCloud } from './auth.js?v=105';
+} from './gacha.js?v=106';
+import { TutorialManager } from './tutorial.js?v=106';
+import { AuthCloud } from './auth.js?v=106';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },

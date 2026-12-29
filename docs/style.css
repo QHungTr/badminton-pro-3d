@@ -115,7 +115,7 @@ button, input, select, textarea {
   filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.75));
 }
 
-.topbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.topbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .stat-pill {
   padding: 6px 12px;
   border-radius: 999px;
@@ -247,11 +247,15 @@ button, input, select, textarea {
 /* Ultra-compact mobile landscape tuning: guarantees 100% visibility with zero scroll on 667x360 & 844x390! */
 @media (max-height: 460px) {
   .menu-live-overlay { padding: 8px 12px !important; }
-  .menu-brand-group { flex-direction: row; align-items: center; gap: 8px; }
-  .menu-brand-title { font-size: 17px !important; }
-  .live-tag { font-size: 8.5px; }
-  .stat-pill { padding: 4px 9px; font-size: 10.5px; }
-  .icon-pill { width: 30px; height: 30px; font-size: 14px; }
+  .menu-topbar { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .menu-brand-group { flex-direction: column; align-items: flex-start; gap: 2px; flex: 0 1 auto; min-width: 0; }
+  .brand-lockup { padding: 2px 8px; gap: 5px; max-width: 100%; }
+  .live-tag { font-size: 7.5px; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+  .menu-brand-title { font-size: 16px !important; white-space: nowrap; }
+  .topbar-right { flex-wrap: nowrap; flex-shrink: 0; justify-content: flex-end; margin-left: auto; gap: 4px; }
+  .stat-pill { padding: 3px 8px; font-size: 9.5px; white-space: nowrap; }
+  .icon-pill { width: 28px; height: 28px; font-size: 13px; }
+  .icon-pill.lang-pill { width: auto; padding: 0 8px; font-size: 10px; }
   .menu-dock.broadcast-dock { padding: 7px 9px; gap: 6px; border-radius: 14px; }
   .mode-card.hero-cta { padding: 8px 10px; gap: 8px; border-radius: 11px; }
   .mc-icon { font-size: 18px; }
