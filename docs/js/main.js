@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=122';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=122';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=122';
-import { SoundBank } from './audio.js?v=122';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=122';
-import { AthleteActor } from './athlete.js?v=122';
-import { SocialMultiManager } from './multiplayer.js?v=122';
-import { getLang, setLang, t } from './i18n.js?v=122';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=122';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=122';
+} from './constants.js?v=123';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=123';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=123';
+import { SoundBank } from './audio.js?v=123';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=123';
+import { AthleteActor } from './athlete.js?v=123';
+import { SocialMultiManager } from './multiplayer.js?v=123';
+import { getLang, setLang, t } from './i18n.js?v=123';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=123';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=123';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=122';
-import { TutorialManager } from './tutorial.js?v=122';
-import { AuthCloud } from './auth.js?v=122';
+} from './gacha.js?v=123';
+import { TutorialManager } from './tutorial.js?v=123';
+import { AuthCloud } from './auth.js?v=123';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -6321,12 +6321,7 @@ class BadmintonGame {
         this.waitingPartnerServe = true;
         this.showBanner(en ? `PARTNER SERVING ${boxLbl} • COVER THE BACKCOURT!` : `ĐỒNG ĐỘI ĐANG GIAO CẦU ${boxLbl} • BẠN BỌC LÓT SÂN SAU!`, '#4ee6ff');
         const launchPartSrv = () => this.triggerDoublesAIServe(this.partnerActor, receiverActor, setup, -1);
-        if (!this.isOnlineMatch && this.shuttleWear <= 50) {
-          this.startUmpireShuttleSwap(this.partnerActor, launchPartSrv);
-        } else if (this.isOnlineMatch && this.onlineIsHost && !this.partnerActor.isRemoteHuman && this.shuttleWear <= 50) {
-          if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: 1 });
-          this.startUmpireShuttleSwap(this.partnerActor, launchPartSrv);
-        } else if (!this.partnerActor.isRemoteHuman) {
+        if (!this.partnerActor.isRemoteHuman) {
           launchPartSrv();
         }
       } else {
@@ -6334,13 +6329,7 @@ class BadmintonGame {
         this.waitingPlayerServe = false;
         this.showBanner(en ? `OPPONENT 2v2 SERVING (${boxLbl})...` : `ĐỐI THỦ GIAO CẦU 2v2 (${boxLbl})...`, '#ffd65a');
         const launchOppSrv = () => this.triggerDoublesAIServe(serverActor, receiverActor, setup, 1);
-        const oppSlot = setup.server.id === 'AI_2' ? 3 : 2;
-        if (!this.isOnlineMatch && this.shuttleWear <= 50) {
-          this.startUmpireShuttleSwap(serverActor, launchOppSrv);
-        } else if (this.isOnlineMatch && this.onlineIsHost && !serverActor.isRemoteHuman && this.shuttleWear <= 50) {
-          if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: oppSlot });
-          this.startUmpireShuttleSwap(serverActor, launchOppSrv);
-        } else if (!serverActor.isRemoteHuman) {
+        if (!serverActor.isRemoteHuman) {
           launchOppSrv();
         }
       }
@@ -6387,12 +6376,7 @@ class BadmintonGame {
           this.showBanner('', '#fff');
         }, 900);
       };
-      // If shuttle is worn <= 50% when opponent is the server, AI server pauses to receive a fresh shuttle from Umpire first!
-      if (!this.isOnlineMatch && this.shuttleWear <= 50) {
-        this.startUmpireShuttleSwap(this.opp1, launchAIServe);
-      } else {
-        launchAIServe();
-      }
+      launchAIServe();
     }
     this._broadcastServeReset();
   }
