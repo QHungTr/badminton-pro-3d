@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COURT, SHUTTLE_RADIUS } from './constants.js?v=81';
-import { getLang } from './i18n.js?v=81';
+import { COURT, SHUTTLE_RADIUS } from './constants.js?v=82';
+import { getLang } from './i18n.js?v=82';
 
 // ============================================================================
 // OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER
@@ -106,22 +106,22 @@ export class ShotPowerGauge {
   }
   startCharge(shotType, stamina, isTouchEasy = false, immediate = false) {
     this.isCharging = true;
-    this.holdTime = immediate ? 0.18 : 0;
+    this.holdTime = immediate ? 0.14 : 0;
     this.isTouchEasy = !!isTouchEasy;
-    this.tapThreshold = immediate ? 0.0 : (isTouchEasy ? 0.17 : 0.12);
-    this.currentPower = immediate ? 0.30 : (isTouchEasy ? 0.42 : 0.25);
+    this.tapThreshold = immediate ? 0.0 : (isTouchEasy ? 0.11 : 0.08);
+    this.currentPower = immediate ? 0.36 : (isTouchEasy ? 0.44 : 0.30);
     this.activeShot = shotType;
-    // Controllable human-paced fill (~0.45s across sweet spot instead of instant 0.2s rocket!)
-    this.chargeSpeed = isTouchEasy ? (stamina < 30 ? 1.55 : 1.35) : (stamina < 30 ? 2.15 : 1.75);
+    // Crisp snappy charge speed (~0.34s to peak green Sweet Spot — fast yet super controllable!)
+    this.chargeSpeed = isTouchEasy ? (stamina < 30 ? 2.25 : 1.95) : (stamina < 30 ? 2.65 : 2.25);
   }
   update(dt) {
     if (this.flashTimer > 0) this.flashTimer -= dt;
     if (!this.isCharging) return;
     this.holdTime += dt;
     if (this.holdTime >= this.tapThreshold) {
-      // Gentle speed inside the green sweet-spot so players can release accurately on phones
+      // Slightly steadier inside green sweet-spot while staying crisp & fast
       const inSweet = this.currentPower >= 0.45 && this.currentPower <= 0.86;
-      const spd = inSweet ? this.chargeSpeed * 0.72 : this.chargeSpeed;
+      const spd = inSweet ? this.chargeSpeed * 0.86 : this.chargeSpeed;
       this.currentPower = Math.min(1.0, this.currentPower + spd * dt);
     }
   }

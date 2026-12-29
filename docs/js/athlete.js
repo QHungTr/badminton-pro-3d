@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=81';
-import { stepShuttle } from './physics.js?v=81';
-import { createSoftBlobShadow } from './vfx.js?v=81';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=82';
+import { stepShuttle } from './physics.js?v=82';
+import { createSoftBlobShadow } from './vfx.js?v=82';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -399,6 +399,10 @@ export class AthleteActor {
     this.recoveryLockTimer = 0;
     this.lungeVel = new THREE.Vector3();
     this.lungeTimer = 0;
+    this.diveTimer = 0;
+    this.diveDur = 0.38;
+    this.diveDirX = 0;
+    this.diveDirZ = 1;
     this.aiReactionTimer = 0;
     this.aiReacted = false;
     this.aiLastHitter = 0;
@@ -1317,6 +1321,14 @@ export class AthleteActor {
       targetVx = this.lungeVel.x;
       targetVz = this.lungeVel.z;
     }
+    if (this.diveTimer > 0) {
+      this.diveTimer = Math.max(0, this.diveTimer - dt);
+      const frac = this.diveTimer / Math.max(0.05, this.diveDur || 0.38);
+      // Fast burst dive flying out -> smooth floor-slide deceleration!
+      const slideMul = 0.35 + 0.65 * frac;
+      targetVx = this.lungeVel.x * slideMul;
+      targetVz = this.lungeVel.z * slideMul;
+    }
 
     const inputLenSq = mx * mx + mz * mz;
     const isPlayerControlled = this.isHuman || this.isRemoteHuman;
@@ -1457,10 +1469,16 @@ export class AthleteActor {
     this.applyProceduralLegMotion(dt);
     this.root.rotation.y = this._dampAngle(this.root.rotation.y, this.targetBodyRotY, 14, dt);
     const fwdSignL = this.teamSide < 0 ? 1 : -1;
-    const tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);
-    const tgtLeanZ = THREE.MathUtils.clamp(-(this.vel.x * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.09, -0.10, 0.10);
-    this.leanX = THREE.MathUtils.damp(this.leanX || 0, tgtLeanX, 10, dt);
-    this.leanZ = THREE.MathUtils.damp(this.leanZ || 0, tgtLeanZ, 10, dt);
+    let tgtLeanX = THREE.MathUtils.clamp((this.vel.z * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.11, -0.12, 0.12);
+    let tgtLeanZ = THREE.MathUtils.clamp(-(this.vel.x * fwdSignL) / Math.max(1, this.attrs.moveSpeed) * 0.09, -0.10, 0.10);
+    if (this.diveTimer > 0) {
+      const diveFrac = Math.sin(Math.min(1, this.diveTimer / Math.max(0.05, this.diveDur || 0.38)) * Math.PI);
+      // Dramatic full-body horizontal dive & court slide toward the shuttlecock!
+      tgtLeanX = THREE.MathUtils.clamp(this.diveDirZ * fwdSignL * 0.88 * diveFrac, -0.92, 0.92);
+      tgtLeanZ = THREE.MathUtils.clamp(-this.diveDirX * fwdSignL * 0.82 * diveFrac, -0.88, 0.88);
+    }
+    this.leanX = THREE.MathUtils.damp(this.leanX || 0, tgtLeanX, this.diveTimer > 0 ? 18 : 10, dt);
+    this.leanZ = THREE.MathUtils.damp(this.leanZ || 0, tgtLeanZ, this.diveTimer > 0 ? 18 : 10, dt);
     this.root.rotation.x = this.leanX;
     this.root.rotation.z = this.leanZ;
     this.spineTwistY = THREE.MathUtils.damp(this.spineTwistY || 0, this.targetSpineTwistY, 14, dt);

@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=81';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=81';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=81';
-import { SoundBank } from './audio.js?v=81';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=81';
-import { AthleteActor } from './athlete.js?v=81';
-import { SocialMultiManager } from './multiplayer.js?v=81';
-import { getLang, setLang, t } from './i18n.js?v=81';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=81';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=81';
+} from './constants.js?v=82';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=82';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=82';
+import { SoundBank } from './audio.js?v=82';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=82';
+import { AthleteActor } from './athlete.js?v=82';
+import { SocialMultiManager } from './multiplayer.js?v=82';
+import { getLang, setLang, t } from './i18n.js?v=82';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=82';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=82';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=81';
-import { TutorialManager } from './tutorial.js?v=81';
-import { AuthCloud } from './auth.js?v=81';
+} from './gacha.js?v=82';
+import { TutorialManager } from './tutorial.js?v=82';
+import { AuthCloud } from './auth.js?v=82';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -5670,11 +5670,11 @@ class BadmintonGame {
         fullBody = true;
         impactDelay = 0.075;
         stamCost = 20.0;
-        this.triggerLunge(actor, sPos, 1.18);
+        this.triggerDive(actor, sPos, 1.58);
         if (actor.isHuman) {
           this.showTimingFeedback(isNetSave ? (this.lang === 'en' ? 'DIVE NET SAVE!' : 'BAY CỨU LƯỚI!') : (this.lang === 'en' ? 'DIVE LIFT SAVE!' : 'BAY CỨU SÂU!'), '#ffd65a');
-          this.shakeTimer = 0.10;
-          this.shakeAmp = 0.07;
+          this.shakeTimer = 0.12;
+          this.shakeAmp = 0.09;
         }
       } else {
         animName = isBackhand ? 'BackhandNetDrop' : 'UnderhandLift';
@@ -5946,6 +5946,25 @@ class BadmintonGame {
       const clampedMult = Math.min(mult, 1.18);
       actor.lungeVel.set((dx / len) * actor.attrs.moveSpeed * clampedMult, 0, (dz / len) * actor.attrs.moveSpeed * clampedMult);
       actor.lungeTimer = 0.17;
+    }
+  }
+
+  // Heroic full-body Dive & Floor-Slide Rescue toward far/low shuttles!
+  triggerDive(actor, sPos, mult = 1.58) {
+    const dx = sPos.x - actor.root.position.x;
+    const dz = sPos.z - actor.root.position.z;
+    const len = Math.hypot(dx, dz);
+    const nx = len > 0.15 ? dx / len : 0;
+    const nz = len > 0.15 ? dz / len : (actor.teamSide < 0 ? 1 : -1);
+    actor.diveDirX = nx;
+    actor.diveDirZ = nz;
+    actor.diveDur = 0.38;
+    actor.diveTimer = 0.38;
+    actor.lungeTimer = 0.0;
+    actor.lungeVel.set(nx * actor.attrs.moveSpeed * mult, 0, nz * actor.attrs.moveSpeed * mult);
+    if (!actor.isJumping && actor.verticalY <= 0.10) {
+      actor.isJumping = true;
+      actor.verticalVel = 2.05; // crisp airborne takeoff before sliding along mat!
     }
   }
 
@@ -7170,12 +7189,18 @@ class BadmintonGame {
         }
       }
 
-      // SHOT-HOLD AIM LOCK (Jump is the ONLY exception!):
+      // SHOT-HOLD AIM LOCK (Jump AND Far/Low Dive Rescue are the ONLY exceptions!):
       // While holding any shot button (J/K/L on PC, or standing PHÔNG/BỎ NHỎ/ĐẬP on mobile),
-      // the athlete stands STILL so WASD / Joystick ONLY steers the aim reticle cleanly!
+      // the athlete stands STILL so WASD / Joystick ONLY steers the aim reticle cleanly —
+      // UNLESS jumping (SPACE/NHẢY) OR diving/lunging to save a far/low shuttle!
       const isAirAiming = !!(localAct && (localAct.isJumping || localAct.verticalY > 0.14));
+      const shuttleDistNow = (this.isRallyActive && this.shuttleInFlight && this.shuttleLastTeam !== localTeam && localAct)
+        ? Math.hypot(this.shuttlePos.x - localAct.root.position.x, this.shuttlePos.z - localAct.root.position.z)
+        : 0;
+      const isDiveRescueException = !!(localAct && (localAct.diveTimer > 0 || localAct.lungeTimer > 0)) ||
+        (shuttleDistNow > 1.25 && this.shuttlePos.y < 1.85);
       const isHoldingShotBtn = !!(this.kbChargeBtn || (this.touchChargeBtn && !this.touchChargeDrag && !isAirAiming));
-      const isAimLocked = isHoldingShotBtn;
+      const isAimLocked = isHoldingShotBtn && !isDiveRescueException;
       this.isAtLandingAimLock = isAimLocked;
       if (this.waitingPlayerServe && !this.umpireToss) {
         if (isAimLocked) {
