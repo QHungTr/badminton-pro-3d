@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=121';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=121';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=121';
-import { SoundBank } from './audio.js?v=121';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=121';
-import { AthleteActor } from './athlete.js?v=121';
-import { SocialMultiManager } from './multiplayer.js?v=121';
-import { getLang, setLang, t } from './i18n.js?v=121';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=121';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=121';
+} from './constants.js?v=122';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=122';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=122';
+import { SoundBank } from './audio.js?v=122';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=122';
+import { AthleteActor } from './athlete.js?v=122';
+import { SocialMultiManager } from './multiplayer.js?v=122';
+import { getLang, setLang, t } from './i18n.js?v=122';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=122';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=122';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=121';
-import { TutorialManager } from './tutorial.js?v=121';
-import { AuthCloud } from './auth.js?v=121';
+} from './gacha.js?v=122';
+import { TutorialManager } from './tutorial.js?v=122';
+import { AuthCloud } from './auth.js?v=122';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2638,15 +2638,29 @@ class BadmintonGame {
     });
   }
 
+  _getCurrentServerSlotAndActor() {
+    if (this.mode === 'Doubles' && this.partnerActor && this.opp2) {
+      const setup = this.currentServeSetup || this.doublesServeMgr?.getCurrentServeSetup(this.playerScore, this.oppScore);
+      const id = setup?.server?.id || (this.servingTeam < 0 ? 'PLAYER' : 'AI_1');
+      if (id === 'PARTNER') return { slot: 1, actor: this.partnerActor };
+      if (id === 'AI_1') return { slot: 2, actor: this.opp1 };
+      if (id === 'AI_2') return { slot: 3, actor: this.opp2 };
+      return { slot: 0, actor: this.human };
+    }
+    return this.servingTeam < 0 ? { slot: 0, actor: this.human } : { slot: 2, actor: this.opp1 };
+  }
+
   replaceShuttlecock(allowDuringPause = false) {
     const en = (this.lang === 'en');
     if (this.umpireToss) return;
     const localAct = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
     const localTeam = localAct ? localAct.teamSide : -1;
-    // OFFICIAL BWF RULE: ONLY the current server (between points, before serving) can request a shuttle change!
+    const srvInfo = this._getCurrentServerSlotAndActor();
+    const activeSrvSlot = (this.isOnlineMatch && !this.onlineIsHost && typeof this._netServerSlot === 'number') ? this._netServerSlot : srvInfo.slot;
+    // OFFICIAL BWF RULE: ONLY the exact current server (between points, before serving) can request a shuttle change!
     const isPlayerServingNow = this.isOnlineMatch
-      ? (!this.isRallyActive && !this.shuttleInFlight && this.servingTeam === localTeam && (this.onlineIsHost ? this.waitingPlayerServe : !!this._netWaitingServe))
-      : (this.waitingPlayerServe && !this.isRallyActive && this.servingTeam < 0);
+      ? (!this.isRallyActive && !this.shuttleInFlight && (this.mode === 'Doubles' ? (activeSrvSlot === (this.onlineSlot ?? 0)) : (this.servingTeam === localTeam)) && (this.onlineIsHost ? (this.waitingPlayerServe || this.inServeBoxPhase) : !!this._netWaitingServe))
+      : (this.waitingPlayerServe && !this.isRallyActive && srvInfo.actor === this.human);
     if (!isPlayerServingNow) {
       this.showToast(en
         ? 'Only the current server (between points) can request a new shuttle!'
@@ -2662,8 +2676,9 @@ class BadmintonGame {
     if (this.replayActive) this.finishPointReplay(this.isOnlineMatch);
     if (this.isOnlineMatch) {
       if (this.onlineIsHost) {
-        if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: this.onlineSlot ?? 0 });
-        this.startUmpireShuttleSwap(this.human, null);
+        const sSlot = srvInfo.slot;
+        if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: sSlot });
+        this.startUmpireShuttleSwap(srvInfo.actor || this.human, null);
       } else {
         // Guest asks Host authoritatively so BOTH players watch the exact same swap animation & reset to 100%!
         const stick = this.getScreenStick();
@@ -5320,6 +5335,7 @@ class BadmintonGame {
       f: this.shuttleInFlight ? 1 : 0,
       ws: (this.inServeBoxPhase && !this.isRallyActive && !this.shuttleInFlight && !this.isMatchOver && !this.setBreakActive) ? 1 : 0,
       sr: ((this.servingTeam < 0 ? this.playerScore : this.oppScore) % 2 === 0) ? 1 : 0,
+      ss: this._getCurrentServerSlotAndActor().slot,
       lt: this.shuttleLastTeam,
       rid: this.netRallyId,
       svId: this._shuttleVersion || 0,
@@ -5906,11 +5922,13 @@ class BadmintonGame {
       }
       return;
     }
-    // Synchronized Multiplayer Shuttle Swap: ONLY current server between points can request!
+    // Synchronized Multiplayer Shuttle Swap: ONLY exact current server between points can request!
     if (cmd.kind === 'SHUTTLE_SWAP_REQ') {
       const sender = this._getActorBySlot(slot);
       if (!sender || this.umpireToss || this.isRallyActive || this.shuttleInFlight) return;
-      if (sender.teamSide !== this.servingTeam) return;
+      const srvInfo = this._getCurrentServerSlotAndActor();
+      const allowedSrv = this.mode === 'Doubles' ? (srvInfo.slot === slot) : (sender.teamSide === this.servingTeam);
+      if (!allowedSrv) return;
       if (!cmd.allowAny && this.shuttleWear > 50) return;
       if (this.isPaused) this.setPaused(false);
       if (this.replayActive) {
@@ -6079,6 +6097,7 @@ class BadmintonGame {
       this._netWaitingServe = snap.ws === 1;
     }
     if (typeof snap.sr === 'number') this._netServeRight = snap.sr === 1;
+    if (typeof snap.ss === 'number') this._netServerSlot = snap.ss;
     // Keep shuttle wear & 3D feather skirt 100% synced between Host and Guest (never 100% vs 10%!)
     if (typeof snap.wear === 'number' && !this.umpireToss) {
       const nextWear = THREE.MathUtils.clamp(snap.wear, 10, 100);
@@ -6301,12 +6320,29 @@ class BadmintonGame {
         this.waitingPlayerServe = false;
         this.waitingPartnerServe = true;
         this.showBanner(en ? `PARTNER SERVING ${boxLbl} • COVER THE BACKCOURT!` : `ĐỒNG ĐỘI ĐANG GIAO CẦU ${boxLbl} • BẠN BỌC LÓT SÂN SAU!`, '#4ee6ff');
-        this.triggerDoublesAIServe(this.partnerActor, receiverActor, setup, -1);
+        const launchPartSrv = () => this.triggerDoublesAIServe(this.partnerActor, receiverActor, setup, -1);
+        if (!this.isOnlineMatch && this.shuttleWear <= 50) {
+          this.startUmpireShuttleSwap(this.partnerActor, launchPartSrv);
+        } else if (this.isOnlineMatch && this.onlineIsHost && !this.partnerActor.isRemoteHuman && this.shuttleWear <= 50) {
+          if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: 1 });
+          this.startUmpireShuttleSwap(this.partnerActor, launchPartSrv);
+        } else if (!this.partnerActor.isRemoteHuman) {
+          launchPartSrv();
+        }
       } else {
         this.shuttlePos.set(serverActor.root.position.x + 0.16, 1.02, serverActor.root.position.z - 0.30);
         this.waitingPlayerServe = false;
         this.showBanner(en ? `OPPONENT 2v2 SERVING (${boxLbl})...` : `ĐỐI THỦ GIAO CẦU 2v2 (${boxLbl})...`, '#ffd65a');
-        this.triggerDoublesAIServe(serverActor, receiverActor, setup, 1);
+        const launchOppSrv = () => this.triggerDoublesAIServe(serverActor, receiverActor, setup, 1);
+        const oppSlot = setup.server.id === 'AI_2' ? 3 : 2;
+        if (!this.isOnlineMatch && this.shuttleWear <= 50) {
+          this.startUmpireShuttleSwap(serverActor, launchOppSrv);
+        } else if (this.isOnlineMatch && this.onlineIsHost && !serverActor.isRemoteHuman && this.shuttleWear <= 50) {
+          if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: oppSlot });
+          this.startUmpireShuttleSwap(serverActor, launchOppSrv);
+        } else if (!serverActor.isRemoteHuman) {
+          launchOppSrv();
+        }
       }
       this._broadcastServeReset();
       return;
@@ -6363,8 +6399,9 @@ class BadmintonGame {
 
   // Automatic BWF 2v2 Tactical Serve for AI Partner (85% Low Short to T / 15% Flick Deep) or AI Opponents!
   triggerDoublesAIServe(serverActor, receiverActor, setup, teamSide) {
+    if (!serverActor || serverActor.isRemoteHuman) return;
     setTimeout(() => {
-      if (this.isMatchOver || this.isMenuDemo || this.waitingPlayerServe) return;
+      if (this.isMatchOver || this.isMenuDemo || this.waitingPlayerServe || this.umpireToss || this.isRallyActive) return;
       const box = setup.serveTargetBox;
       const isRushingNet = Math.abs(receiverActor.root.position.z) < 2.60;
       const flickChance = isRushingNet ? 0.48 : 0.16;
@@ -6380,7 +6417,7 @@ class BadmintonGame {
 
       serverActor.playStrokeAnim('ServeShort', false, 1.25, 'serve');
       setTimeout(() => {
-        if (this.isMatchOver || this.isMenuDemo) return;
+        if (this.isMatchOver || this.isMenuDemo || this.umpireToss || this.isRallyActive) return;
         this.waitingPartnerServe = false;
         this.isRallyActive = true;
         this.isServeShotInFlight = true;
@@ -7398,7 +7435,9 @@ class BadmintonGame {
       return;
     }
 
-    // DEDICATED 2v2 DOUBLES PARTNER AI: Front-Back (ATTACK) & Side-by-Side (DEFENSE) + Ball Claiming!
+    // DEDICATED 2v2 DOUBLES PARTNER AI: STRICT HUMAN-FIRST PRIORITY!
+    // Partner guards the FRONT NET by default so the player gets fun backcourt clears/smashes,
+    // NEVER steals deep lobs out from under the player, and only rescues tight net shots or hopeless far corners!
     if (actor.isDoublesPartner && this.human) {
       const headingToUs = this.shuttleVel.z < -0.1 && this.shuttleLastTeam > 0;
       if (headingToUs) {
@@ -7408,10 +7447,32 @@ class BadmintonGame {
         const aPos = actor.root.position;
         const dPlayer = Math.hypot(pPos.x - intercept.x, pPos.z - intercept.z);
         const dPartner = Math.hypot(aPos.x - intercept.x, aPos.z - intercept.z);
-        const humanSteppingIn = this.getScreenStick().lengthSq() > 0.05 && dPlayer < 1.55;
+        const stick = this.getScreenStick();
+        const humanHoldingAction = !!(this.kbChargeBtn || this.touchChargeBtn || this.queuedShot || this.human.isJumping);
+        let humanMovingToward = false;
+        if (stick.lengthSq() > 0.04 && dPlayer > 0.2) {
+          const mx = -stick.x;
+          const mz = stick.y;
+          const dot = (mx * (intercept.x - pPos.x) + mz * (intercept.z - pPos.z)) / (Math.hypot(mx, mz) * dPlayer);
+          if (dot > 0.20) humanMovingToward = true;
+        }
+        const isDeepBackcourt = intercept.z < -3.35;
+        const isTightNet = intercept.z > -2.35;
+        const humanClearlyAtNet = pPos.z > -2.55;
 
-        // Human Priority Ball Claiming: Partner claims ONLY if at least 0.72m closer (or player is far > 2.65m)!
-        this.partnerIsClaiming = !humanSteppingIn && (dPartner + 0.72 < dPlayer || (dPlayer > 2.65 && dPartner < dPlayer));
+        // STRICT HUMAN PRIORITY:
+        //  1) If player is aiming/charging/jumping or running toward the shuttle -> Partner ALWAYS yields!
+        //  2) Deep clears/lobs (z < -3.35) belong to the player unless player is stranded at the net (z > -2.55) AND > 2.95m away!
+        //  3) Otherwise Partner only takes tight front-net shots (when player is deep z < -3.55) or hopeless far corners (dPlayer > 2.95m)!
+        if (humanHoldingAction || humanMovingToward) {
+          this.partnerIsClaiming = false;
+        } else if (isDeepBackcourt && !humanClearlyAtNet) {
+          this.partnerIsClaiming = (dPlayer > 3.65 && dPartner + 0.90 < dPlayer);
+        } else if (isTightNet && pPos.z < -3.55) {
+          this.partnerIsClaiming = (dPartner + 0.50 < dPlayer);
+        } else {
+          this.partnerIsClaiming = (dPlayer > 2.95 && dPartner + 0.90 < dPlayer);
+        }
 
         if (this.partnerIsClaiming) {
           this.steerActor(actor, intercept.x - 0.14, intercept.z - 0.20);
@@ -7438,22 +7499,23 @@ class BadmintonGame {
         this.partnerIsClaiming = false;
       }
 
-      // Dynamic Tactical Rotation when Human takes the shot or shuttle travels to opponent:
+      // Dynamic Tactical Rotation (NEVER camp deep backcourt at -4.85 unless player actually rushed the net!):
       const pPos = this.human.root.position;
-      let tx = 0, tz = -3.8;
+      let tx = 0, tz = -1.95;
       if (this.doublesTeamState === 'ATTACK') {
-        // FRONT & BACK FORMATION!
-        if (pPos.z < -3.8) {
-          tz = -1.80; // Human attacking from back -> Partner rushes T-line at net!
-          tx = THREE.MathUtils.clamp(this.shuttlePos.x * 0.5, -1.8, 1.8);
-        } else {
-          tz = -4.85; // Human pressing at net -> Partner covers deep backcourt!
+        if (pPos.z > -2.55) {
+          // Human explicitly pressing at the net -> Partner rotates behind to cover deep backcourt!
+          tz = -4.65;
           tx = -pPos.x * 0.40;
+        } else {
+          // Default ATTACK: Human owns mid/backcourt smashes & clears -> Partner guards front T-line!
+          tz = -1.95;
+          tx = THREE.MathUtils.clamp(this.shuttlePos.x * 0.45, -1.7, 1.7);
         }
       } else {
-        // SIDE-BY-SIDE DEFENSE FORMATION against opponent Smash!
-        tz = -3.85;
-        tx = pPos.x < 0 ? 1.50 : -1.50;
+        // SIDE-BY-SIDE DEFENSE: Partner holds opposite lane & yields deep middle clears to human!
+        tz = -3.70;
+        tx = pPos.x < 0 ? 1.55 : -1.55;
       }
       this.steerActor(actor, tx, tz);
       return;
@@ -9277,12 +9339,14 @@ class BadmintonGame {
       const shTxt = this.shuttleWear <= 10 ? `${Math.round(this.shuttleWear)}% (HỎNG)` : (this.shuttleWear <= 50 ? `${Math.round(this.shuttleWear)}% (NÁT)` : `${Math.round(this.shuttleWear)}%`);
       if (shPct.textContent !== shTxt) shPct.textContent = shTxt;
       const swapBtn = this.dom.swapBtn || (this.dom.swapBtn = document.getElementById('btn-change-shuttle'));
-      // ONLY the current server (between points, when shuttle <= 50%) sees & can press the Swap Shuttle button!
-      const needSwap = !this.isRallyActive && !this.shuttleInFlight && !this.umpireToss && this.shuttleWear <= 50 && (
-        this.isOnlineMatch
-          ? (localTeam === this.servingTeam && (this.onlineIsHost ? this.waitingPlayerServe : !!this._netWaitingServe))
-          : (this.waitingPlayerServe && this.servingTeam < 0)
-      );
+      // ONLY the exact current server (between points, when shuttle <= 50%) sees & can press the Swap Shuttle button!
+      const srvBtnInfo = this._getCurrentServerSlotAndActor();
+      const myBtnSlot = this.isOnlineMatch ? (this.onlineSlot ?? 0) : 0;
+      const netSrvSlot = (this.isOnlineMatch && !this.onlineIsHost && typeof this._netServerSlot === 'number') ? this._netServerSlot : srvBtnInfo.slot;
+      const isMeServerBtn = this.isOnlineMatch
+        ? ((this.mode === 'Doubles' ? (netSrvSlot === myBtnSlot) : (localTeam === this.servingTeam)) && (this.onlineIsHost ? (this.waitingPlayerServe || this.inServeBoxPhase) : !!this._netWaitingServe))
+        : (this.waitingPlayerServe && srvBtnInfo.actor === this.human);
+      const needSwap = !this.isRallyActive && !this.shuttleInFlight && !this.umpireToss && this.shuttleWear <= 50 && isMeServerBtn;
       swapBtn.style.display = needSwap ? 'inline-block' : 'none';
       swapBtn.classList.toggle('pulse-shuttle', needSwap);
 

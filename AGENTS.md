@@ -28,7 +28,7 @@
 ## 3. Web Multiplayer & Cache-Busting
 - `docs/js/multiplayer.js` uses a 3-layer transport: BroadcastChannel (same-browser) → WebRTC Dual DataChannel (`state` unordered / `events` ordered) → WSS MQTT relay (`bp3d/v4/r/{CODE}`).
 - Keep host-authoritative snapshot/input intervals and shot deduplication intact when editing netcode in `docs/js/main.js` (`_buildOnlineSnapshot`, `applyOnlineSnapshot`, `handleRemoteShotCommand`).
-- **Cache-busting**: All ES module imports, script/style tags, and `ASSET_VERSION` use `?v=<N>` (currently `?v=119`). Whenever editing JS/CSS in `docs/`, run `python tools/bump_version.py <N>` to bump `?v=` consistently across `docs/index.html` and `docs/js/*.js`.
+- **Cache-busting**: All ES module imports, script/style tags, and `ASSET_VERSION` use `?v=<N>` (currently `?v=122`). Whenever editing JS/CSS in `docs/`, run `python tools/bump_version.py <N>` to bump `?v=` consistently across `docs/index.html` and `docs/js/*.js`.
 
 ## 4. Files to Ignore by Default (Context & Safety)
 - Do not read or bulk-scan `data/clips/badminton_1000_clips.md`, `data/mocap/*.json`, `UnityAssets/`, `*.fbx`, `*.glb`, `*.wav`, or `*.meta` unless the task specifically involves mocap or asset generation.
@@ -36,7 +36,7 @@
 
 ## 5. Periodic Cleanup Rule (Every 3 Code Pushes)
 - **Cadence**: After **every 3 pushes** to `origin main`, audit the repo for redundant files, stale caches, unused assets, and leftover debug/QA artifacts, then clean safe items immediately.
-- **Last cleanup**: `72ba6a9` (`v=119`) — reset counter to `0/3`.
+- **Last cleanup**: `v=122` (reset counter to `0/3`, `docs/` verified 0 unused assets & 0 temp/cache files).
 - **What to check each cycle**:
   1. `docs/` — verify 0 unused images, audio WAVs, icons, or GLBs (keep dynamically referenced `assets/arenas/*.jpg` and `assets/audio/*.wav`).
   2. `tools/` & `mocap_tools/` — remove `__pycache__/`, `.pyc`, stale `*.log`, and one-off `qa_render_*.py` / `tmp_*` scripts.
