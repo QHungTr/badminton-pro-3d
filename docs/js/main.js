@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=115';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=115';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=115';
-import { SoundBank } from './audio.js?v=115';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=115';
-import { AthleteActor } from './athlete.js?v=115';
-import { SocialMultiManager } from './multiplayer.js?v=115';
-import { getLang, setLang, t } from './i18n.js?v=115';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=115';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=115';
+} from './constants.js?v=116';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=116';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=116';
+import { SoundBank } from './audio.js?v=116';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=116';
+import { AthleteActor } from './athlete.js?v=116';
+import { SocialMultiManager } from './multiplayer.js?v=116';
+import { getLang, setLang, t } from './i18n.js?v=116';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=116';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=116';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=115';
-import { TutorialManager } from './tutorial.js?v=115';
-import { AuthCloud } from './auth.js?v=115';
+} from './gacha.js?v=116';
+import { TutorialManager } from './tutorial.js?v=116';
+import { AuthCloud } from './auth.js?v=116';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -6260,7 +6260,7 @@ class BadmintonGame {
     let autoDive = false;
     // Context-sensitive Dive Rescue folded cleanly into BOTH PHÔNG (Clear) and BỎ NHỎ (Drop)!
     if (!hitChk.canHit && (baseBtn === 'Clear' || baseBtn === 'Drop') && !isAirNow && this.shuttlePos.y < 1.38) {
-      const diveChk = this.human.checkPreciseHitbox(this.shuttlePos, 'Clear', 1.30 * mobileBoost);
+      const diveChk = this.human.checkPreciseHitbox(this.shuttlePos, 'Clear', 1.48 * mobileBoost);
       if (diveChk.canHit) {
         hitChk = diveChk;
         autoDive = true;
@@ -6548,7 +6548,7 @@ class BadmintonGame {
         fullBody = true;
         impactDelay = 0.075;
         stamCost = 20.0;
-        this.triggerDive(actor, sPos, 1.58);
+        this.triggerDive(actor, sPos, 1.66);
         if (actor.isHuman) {
           this.showTimingFeedback(isNetSave ? (this.lang === 'en' ? 'DIVE NET SAVE!' : 'BAY CỨU LƯỚI!') : (this.lang === 'en' ? 'DIVE LIFT SAVE!' : 'BAY CỨU SÂU!'), '#ffd65a');
           this.shakeTimer = 0.12;
@@ -6829,8 +6829,10 @@ class BadmintonGame {
       if (contactPos.y >= 1.65) contactPos.y = THREE.MathUtils.clamp(contactPos.y, 1.98, 2.28);
     }
     contactPos = imp.actor.getRacketHeadWorldPos(contactPos);
-    // Crisp procedural badminton wrist snap (24-34 deg) at exact impact frame!
-    const snapDeg = (imp.shot === 'JumpSmash' || imp.shot === 'Smash') ? 34 : (imp.shot === 'Drive' ? 28 : 22);
+    // Explosive biomechanical forearm supination + safe wrist snap (Taufik / Lee Zii Jia feel!)
+    const snapDeg = (imp.shot === 'JumpSmash' || imp.shot === 'Smash') ? 36
+      : (imp.shot === 'Clear' || imp.shot === 'AttackClear' ? (imp.isBackhand ? 34 : 26)
+      : (imp.shot === 'Drive' || imp.shot === 'JumpDrive' ? 30 : 22));
     imp.actor.triggerWristSnap(snapDeg, imp.isBackhand);
     this.launchShuttle(contactPos, imp.targetPos, imp.actor.teamSide, imp.shot, imp.actor, imp.isBackhand, imp.sweetSpot, imp.powerExtraMul || 1.0, imp.shotId || null);
   }
@@ -6846,13 +6848,26 @@ class BadmintonGame {
     }
   }
 
-  // Heroic full-body Dive & Floor-Slide Rescue toward far/low shuttles!
-  triggerDive(actor, sPos, mult = 1.58) {
+  // Heroic full-body Dive & Floor-Slide Rescue!
+  // For the player, dives STRICTLY in the exact direction pressed (WASD / Arrow / Mobile Joystick:
+  // e.g. A+K dives left, D+K dives right, S+J dives back, W+K dives forward, diagonals too!).
+  triggerDive(actor, sPos, mult = 1.66) {
     const dx = sPos.x - actor.root.position.x;
     const dz = sPos.z - actor.root.position.z;
     const len = Math.hypot(dx, dz);
-    const nx = len > 0.15 ? dx / len : 0;
-    const nz = len > 0.15 ? dz / len : (actor.teamSide < 0 ? 1 : -1);
+    let nx = len > 0.15 ? dx / len : 0;
+    let nz = len > 0.15 ? dz / len : (actor.teamSide < 0 ? 1 : -1);
+    if (actor.isHuman) {
+      const stick = this.getScreenStick();
+      if (stick && stick.lengthSq() > 0.06) {
+        const flip = (this.isOnlineMatch && this.onlineSlot >= 2) ? -1 : 1;
+        const ux = -stick.x * flip;
+        const uz = stick.y * flip;
+        const uLen = Math.hypot(ux, uz) || 1;
+        nx = ux / uLen;
+        nz = uz / uLen;
+      }
+    }
     actor.diveDirX = nx;
     actor.diveDirZ = nz;
     actor.diveDur = 0.38;

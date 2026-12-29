@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=115';
-import { getShoePalette } from './shoes.js?v=115';
-import { getRacketVisualPalette } from './rackets.js?v=115';
-import { stepShuttle } from './physics.js?v=115';
-import { createSoftBlobShadow } from './vfx.js?v=115';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=116';
+import { getShoePalette } from './shoes.js?v=116';
+import { getRacketVisualPalette } from './rackets.js?v=116';
+import { stepShuttle } from './physics.js?v=116';
+import { createSoftBlobShadow } from './vfx.js?v=116';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -1799,7 +1799,8 @@ export class AthleteActor {
   }
 
   triggerWristSnap(deg = 30, isBackhand = false) {
-    this.wristSnapTimer = 0.15;
+    this.wristSnapTimer = 0.19;
+    this.wristSnapDur = 0.19;
     this.wristSnapDeg = deg;
     this.wristSnapBackhand = isBackhand;
   }
@@ -1807,12 +1808,30 @@ export class AthleteActor {
   applyWristSnap(dt) {
     if (this.wristSnapTimer <= 0 || !this.rightHandBone) return;
     this.wristSnapTimer = Math.max(0, this.wristSnapTimer - dt);
-    const t = this.wristSnapTimer / 0.15;
-    const snapEnvelope = Math.sin(t * Math.PI);
-    const cappedDeg = Math.min(22, this.wristSnapDeg);
-    const rad = THREE.MathUtils.degToRad(cappedDeg * snapEnvelope);
-    const sign = this.wristSnapBackhand ? -1 : 1;
-    // Clean single-axis flexion/extension snap (avoids unnatural 3-axis wrist corkscrew)
+    const dur = this.wristSnapDur || 0.19;
+    // Fast explosive crack at impact (progress 0..1), smooth natural rebound (no stiff pop!)
+    const prog = 1.0 - (this.wristSnapTimer / dur);
+    const snapEnv = Math.sin(Math.pow(prog, 0.58) * Math.PI);
+    const isBH = this.wristSnapBackhand;
+
+    // 1. REAL BIOMECHANICAL POWER (Taufik Hidayat / Lee Zii Jia):
+    //    Forearm SUPINATION (backhand) / PRONATION (forehand) around local +Y axis!
+    //    Natural range of motion is ~160° -> +46..+52° looks super crisp & explosive, ZERO broken bone!
+    if (this.rightForeArmBone) {
+      const faDeg = isBH
+        ? Math.min(52, 26 + this.wristSnapDeg * 0.78)
+        : Math.min(40, 18 + this.wristSnapDeg * 0.62);
+      const faRad = THREE.MathUtils.degToRad(faDeg * snapEnv) * (isBH ? 1 : -1);
+      if (!this._yAxis) this._yAxis = new THREE.Vector3(0, 1, 0);
+      if (!this._qFaSnap) this._qFaSnap = new THREE.Quaternion();
+      this._qFaSnap.setFromAxisAngle(this._yAxis, faRad);
+      this.rightForeArmBone.quaternion.multiply(this._qFaSnap);
+    }
+
+    // 2. Crisp SAFE Wrist Flexion/Extension snap (strictly capped <= 24° so NEVER looks dislocated!)
+    const cappedDeg = Math.min(24, Math.max(12, this.wristSnapDeg * 0.72));
+    const rad = THREE.MathUtils.degToRad(cappedDeg * snapEnv);
+    const sign = isBH ? -1 : 1;
     this._eWrist.set(rad * sign, 0, 0);
     this._qWrist.setFromEuler(this._eWrist);
     this.rightHandBone.quaternion.multiply(this._qWrist);
