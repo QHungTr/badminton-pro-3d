@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, GRAVITY } from './constants.js?v=97';
+import { COURT, GRAVITY } from './constants.js?v=98';
 
 // ============================================================================
 // AERODYNAMIC SHUTTLECOCK & BALLISTIC SOLVER
@@ -74,6 +74,27 @@ export function solveShotVelocity(startPos, targetPos, shotType, vt, powerMult =
         bestVel.set(dirX * speed * Math.cos(ang), speed * Math.sin(ang), dirZ * speed * Math.cos(ang));
         const chk = simulateLanding(startPos, bestVel, vt);
         if (chk.netClearY < netH + 0.06) aLo = ang; else aHi = ang;
+      }
+      // CRITICAL FIX: Re-solve speed downward along the lifted net-clearing angle so the smash
+      // BOTH clears the net (>= netH + 0.06) AND lands RIGHT ON TARGET without overshooting +1.7m OUT!
+      let safeAng = aHi;
+      for (let pass = 0; pass < 5; pass++) {
+        const cA = Math.cos(safeAng), sA = Math.sin(safeAng);
+        bestVel.set(dirX * speed * cA, speed * sA, dirZ * speed * cA);
+        const chkUp = simulateLanding(startPos, bestVel, vt);
+        const achUp = (chkUp.pos.x - startPos.x) * dirX + (chkUp.pos.z - startPos.z) * dirZ;
+        if (achUp <= dist + 0.12 && chkUp.netClearY >= netH + 0.06) break;
+        let sLo = 18, sHi = speed;
+        let solved = chkUp;
+        for (let it = 0; it < 14; it++) {
+          const sMid = (sLo + sHi) * 0.5;
+          bestVel.set(dirX * sMid * cA, sMid * sA, dirZ * sMid * cA);
+          solved = simulateLanding(startPos, bestVel, vt);
+          const achS = (solved.pos.x - startPos.x) * dirX + (solved.pos.z - startPos.z) * dirZ;
+          if (achS < dist) sLo = sMid; else sHi = sMid;
+        }
+        if (solved.netClearY >= netH + 0.06 || solved.netClearY < -10) break;
+        safeAng = Math.min(0.45, safeAng + 0.04);
       }
     }
     return bestVel;
