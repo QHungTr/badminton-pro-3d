@@ -1999,10 +1999,10 @@ body.is-pc .bh-indicator {
 /* INTERACTIVE 6-STEP TUTORIAL COACH BAR & SPOTLIGHTS */
 .tutorial-bar {
   position: fixed;
-  top: calc(74px + var(--sat));
+  top: calc(64px + var(--sat));
   left: 50%;
   transform: translateX(-50%);
-  width: min(460px, 92vw);
+  width: min(600px, 94vw);
   padding: 9px 13px;
   border-radius: 14px;
   background: rgba(7, 16, 32, 0.92);
@@ -2025,32 +2025,37 @@ body.is-pc .bh-indicator {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 .tut-step-title {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
   color: #35f5c6;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.35px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.tut-pips { display: inline-flex; gap: 4px; align-items: center; }
+.tut-pips { display: inline-flex; gap: 3px; align-items: center; flex-shrink: 0; }
 .tut-pip {
-  width: 14px; height: 5px; border-radius: 99px;
+  width: 12px; height: 5px; border-radius: 99px;
   background: rgba(255,255,255,0.18);
   transition: background 0.2s ease;
 }
 .tut-pip.done { background: #2ef59d; }
 .tut-pip.cur  { background: #ffd65a; box-shadow: 0 0 8px #ffd65a; }
-.tut-btn-row { display: inline-flex; gap: 5px; }
+.tut-btn-row { display: inline-flex; gap: 5px; flex-shrink: 0; }
 .tut-mini-btn {
   border: 1px solid rgba(255,255,255,0.25);
   border-radius: 8px;
   padding: 3px 8px;
   background: rgba(255,255,255,0.10);
   color: #e6f3ff;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .tut-mini-btn.danger { background: rgba(208, 48, 48, 0.55); border-color: rgba(255, 120, 105, 0.65); }
@@ -2097,22 +2102,301 @@ body.is-pc .bh-indicator {
   0% { transform: scale(1.0); }
   100% { transform: scale(1.09); }
 }
-.tut-swipe-up::after {
-  content: '↑ KÉO LÊN';
-  position: absolute;
-  top: -32px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 8px;
-  border-radius: 99px;
-  background: #ffd65a;
-  color: #08101f;
-  font-size: 10px;
+.tut-swipe-up::after { display: none; }
+
+/* ===== VISUAL ANIMATED TUTORIAL STAGE (PC KEYCAPS + MOBILE GESTURE DEMO) ===== */
+.tut-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  margin: 4px 0 3px;
+  border-radius: 10px;
+  background: rgba(12, 25, 48, 0.84);
+  border: 1px solid rgba(110, 210, 255, 0.28);
+  min-height: 54px;
+  overflow: hidden;
+}
+.tut-seq {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+.tut-phase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.tut-phase-lbl {
+  font-size: 8.5px;
   font-weight: 800;
+  letter-spacing: 0.35px;
+  color: #9ec5ea;
+  text-transform: uppercase;
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.55);
-  animation: swipeBounce 0.75s infinite alternate ease-in-out;
+}
+.tut-arrow {
+  color: #ffd65a;
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1;
+  animation: tutArrowPulse 1.4s infinite ease-in-out;
+}
+@keyframes tutArrowPulse {
+  0%, 100% { opacity: 0.45; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(2px); }
+}
+
+/* 3D Keycaps for PC */
+.tut-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #273d63, #15233d);
+  border: 1.5px solid rgba(180, 220, 255, 0.45);
+  border-bottom-width: 3.5px;
+  color: #f4f9ff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.tut-keycap.k-blue   { border-color: #4cc2ff; color: #b8ecff; }
+.tut-keycap.k-green  { border-color: #2ef59d; color: #baffde; }
+.tut-keycap.k-red    { border-color: #ff6060; color: #ffc6c6; }
+.tut-keycap.k-orange { border-color: #ffb03a; color: #ffe3b0; }
+.tut-keycap.k-wide   { min-width: 56px; font-size: 10px; }
+.tut-key-pair { display: inline-flex; gap: 3px; align-items: center; }
+.tut-wasd-mini {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 18px);
+  grid-template-rows: repeat(2, 16px);
+  gap: 2px;
+}
+.tut-wasd-mini b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #2a436c, #172743);
+  border: 1px solid rgba(180, 225, 255, 0.45);
+  border-bottom-width: 2.5px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.tut-wasd-mini b.empty { visibility: hidden; }
+
+/* Animated key press phases (3.2s loop) */
+.anim-p1 { animation: tutKeyBeat1 3.2s infinite ease-in-out; }
+.anim-p2 { animation: tutKeyBeat2 3.2s infinite ease-in-out; }
+.anim-p3 { animation: tutKeyBeat3 3.2s infinite ease-in-out; }
+.anim-p4 { animation: tutKeyBeat4 3.2s infinite ease-in-out; }
+.anim-hold { animation: tutKeyHold 2.6s infinite ease-in-out; }
+@keyframes tutKeyBeat1 {
+  0%, 24% { transform: translateY(2px) scale(0.95); background: #ffd65a; color: #091322; border-color: #fff3b8; box-shadow: 0 0 14px rgba(255,214,90,0.9); }
+  28%, 100% { transform: none; }
+}
+@keyframes tutKeyBeat2 {
+  0%, 22% { transform: none; }
+  26%, 54% { transform: translateY(2px) scale(0.95); background: #4cc2ff; color: #061325; border-color: #d6f5ff; box-shadow: 0 0 14px rgba(76,194,255,0.95); }
+  58%, 100% { transform: none; }
+}
+.tut-keycap.k-red.anim-p2, .tut-keycap.k-red.anim-hold { animation-name: tutKeyBeat2Red; }
+.tut-keycap.k-green.anim-p2, .tut-keycap.k-green.anim-hold { animation-name: tutKeyBeat2Green; }
+@keyframes tutKeyBeat2Red {
+  0%, 20% { transform: none; }
+  25%, 56% { transform: translateY(2px) scale(0.95); background: #ff5858; color: #fff; border-color: #ffd0d0; box-shadow: 0 0 14px rgba(255,88,88,0.95); }
+  60%, 100% { transform: none; }
+}
+@keyframes tutKeyBeat2Green {
+  0%, 20% { transform: none; }
+  25%, 56% { transform: translateY(2px) scale(0.95); background: #2ef59d; color: #062118; border-color: #d2ffea; box-shadow: 0 0 14px rgba(46,245,157,0.95); }
+  60%, 100% { transform: none; }
+}
+@keyframes tutKeyHold {
+  0%, 10% { transform: none; }
+  16%, 62% { transform: translateY(2px) scale(0.95); background: #4cc2ff; color: #061325; box-shadow: 0 0 14px rgba(76,194,255,0.95); }
+  70%, 100% { transform: none; }
+}
+@keyframes tutKeyBeat3 {
+  0%, 48% { transform: none; }
+  54%, 78% { transform: translateY(1px) scale(0.97); box-shadow: 0 0 12px rgba(255,214,90,0.85); filter: brightness(1.3); }
+  84%, 100% { transform: none; }
+}
+@keyframes tutKeyBeat4 {
+  0%, 74% { opacity: 0.45; transform: scale(0.92); }
+  80%, 95% { opacity: 1; transform: scale(1.08); color: #2ef59d; }
+  100% { opacity: 0.45; }
+}
+.tut-release-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 99px;
+  border: 1.5px solid #2ef59d;
+  background: rgba(46, 245, 157, 0.16);
+  color: #8fffcf;
+  font-size: 9.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.tut-reticle-mini {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px dashed #ffd65a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.tut-reticle-mini::after {
+  content: '';
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #ffd65a;
+  animation: tutAimDot 2.4s infinite ease-in-out;
+}
+@keyframes tutAimDot {
+  0%, 100% { transform: translate(-4px, 2px); }
+  33% { transform: translate(4px, -3px); }
+  66% { transform: translate(3px, 4px); }
+}
+
+/* Mobile Touch Gesture Animated Stage */
+.tut-touch-stage {
+  position: relative;
+  width: 142px;
+  height: 50px;
+  border-radius: 10px;
+  background: rgba(6, 15, 30, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.tut-mini-joy {
+  position: absolute;
+  left: 14px; top: 8px;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 214, 90, 0.7);
+  background: rgba(255, 214, 90, 0.1);
+}
+.tut-mini-goal {
+  position: absolute;
+  right: 16px; top: 11px;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 2px dashed #ffd65a;
+  background: rgba(255, 214, 90, 0.14);
+  animation: tutSpotPulse 0.75s infinite alternate ease-in-out;
+}
+.tut-demo-btn {
+  position: absolute;
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 7.5px; font-weight: 900; color: #fff;
+  border: 2px solid rgba(255,255,255,0.65);
+  text-align: center; line-height: 1.05;
+}
+.tut-demo-btn.blue   { background: rgba(28, 134, 238, 0.88); border-color: #7cd8ff; }
+.tut-demo-btn.green  { background: rgba(16, 185, 129, 0.88); border-color: #82ffcf; }
+.tut-demo-btn.red    { background: rgba(220, 48, 48, 0.92);   border-color: #ffa6a6; }
+.tut-demo-btn.orange { background: rgba(245, 148, 18, 0.94); border-color: #ffe09e; }
+.tut-mini-reticle {
+  position: absolute;
+  right: 14px; top: 12px;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 2px dashed #ffd65a;
+  background: rgba(255, 214, 90, 0.12);
+}
+.tut-finger {
+  position: absolute;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.98);
+  border: 2px solid #ffd65a;
+  box-shadow: 0 0 12px #ffd65a, 0 0 4px #fff;
   pointer-events: none;
+  z-index: 4;
+}
+.tut-finger.f-joy {
+  left: 24px; top: 18px;
+  animation: fJoy 2.0s infinite ease-in-out;
+}
+@keyframes fJoy {
+  0%   { transform: translate(0, 0) scale(0.9); opacity: 0.7; }
+  20%  { transform: translate(0, 0) scale(1.0); opacity: 1; }
+  75%  { transform: translate(78px, 0) scale(1.0); opacity: 1; }
+  100% { transform: translate(78px, 0) scale(0.7); opacity: 0.2; }
+}
+.tut-finger.f-hold-aim {
+  left: 23px; top: 19px;
+  animation: fHoldAim 2.8s infinite ease-in-out;
+}
+@keyframes fHoldAim {
+  0%, 10%  { transform: translate(0, 0) scale(0.8); opacity: 0.4; }
+  18%, 38% { transform: translate(0, 0) scale(1.08); opacity: 1; }
+  72%, 86% { transform: translate(84px, 0) scale(1.0); opacity: 1; }
+  94%, 100%{ transform: translate(84px, 0) scale(0.65); opacity: 0; }
+}
+.tut-finger.f-jump-drag {
+  left: 19px; top: 19px;
+  animation: fJumpDrag 3.4s infinite ease-in-out;
+}
+@keyframes fJumpDrag {
+  0%, 6%   { transform: translate(0, 0) scale(0.78); opacity: 0.35; }
+  14%, 30% { transform: translate(0, 0) scale(1.08); opacity: 1; }
+  48%, 62% { transform: translate(46px, 0) scale(1.05); opacity: 1; }
+  80%, 90% { transform: translate(102px, 0) scale(0.98); opacity: 1; }
+  96%, 100%{ transform: translate(102px, 0) scale(0.65); opacity: 0; }
+}
+.tut-drag-trail {
+  position: absolute;
+  top: 24px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(255,214,90,0.18), rgba(255,214,90,0.95));
+  pointer-events: none;
+}
+.tut-shuttle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 99px;
+  border: 1.5px solid #ffd65a;
+  background: rgba(255, 214, 90, 0.14);
+  color: #ffe99e;
+  font-size: 9.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.tut-demo-btn.lock-pulse { animation: tutLockRed 3.4s infinite ease-in-out; }
+@keyframes tutLockRed {
+  0%, 42% { transform: scale(1); box-shadow: none; }
+  48%, 88% { transform: scale(1.1); box-shadow: 0 0 14px rgba(255,90,90,1); border-color: #fff; }
+  100% { transform: scale(1); }
+}
+.tut-demo-btn.jump-pulse { animation: tutJumpOrg 3.4s infinite ease-in-out; }
+@keyframes tutJumpOrg {
+  0%, 10% { transform: scale(1); box-shadow: none; }
+  14%, 38% { transform: scale(1.1); box-shadow: 0 0 14px rgba(255,180,60,1); border-color: #fff; }
+  46%, 100% { transform: scale(1); }
+}
+@media (max-height: 460px) {
+  .tut-visual { padding: 4px 7px; min-height: 44px; margin: 2px 0; }
+  .tut-touch-stage { transform: scale(0.86); transform-origin: center; margin: -3px -10px; }
+  .tut-seq { gap: 4px; }
 }
 @keyframes swipeBounce {
   0% { transform: translate(-50%, 4px); }
@@ -2123,7 +2407,11 @@ body.is-pc .bh-indicator {
 }
 #hud-screen:has(#tutorial-bar.active) .bwf-speed-box { display: none; }
 @media (max-height: 460px) {
-  .tutorial-bar { top: calc(70px + var(--sat)); width: min(390px, 60vw); padding: 6px 10px; }
+  .tutorial-bar { top: calc(56px + var(--sat)); width: min(500px, 72vw); padding: 5px 10px; }
+  .tut-pip { width: 8px; }
+  .tut-step-title { font-size: 9.5px; }
+  .tut-mini-btn { font-size: 9px; padding: 2px 6px; }
+  .tut-step-desc { font-size: 10px; }
   .tut-step-tip { display: none; }
 }
 

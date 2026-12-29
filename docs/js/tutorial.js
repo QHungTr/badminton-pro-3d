@@ -9,18 +9,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['#joystick-zone'],
     highlightPc: ['.pc-move-hint'],
     vi: {
-      title: 'BƯỚC 1/7 • DI CHUYỂN (FOOTWORK)',
-      mobile: 'Chạm & kéo Joystick góc dưới trái để chạy vào vòng tròn vàng trên sân!',
-      pc: 'Dùng phím W A S D (hoặc phím mũi tên) chạy vào vòng tròn vàng trên sân!',
-      tipMobile: 'Bắt buộc hoàn thành để mở khóa toàn bộ chế độ & nhận thưởng +1.000 Xu!',
-      tip: 'Bắt buộc hoàn thành để mở khóa toàn bộ chế độ & nhận thưởng +1.000 Xu!'
+      title: 'BƯỚC 1/7 • DI CHUYỂN',
+      mobile: 'Kéo Joystick trái chạy vào vòng vàng.',
+      pc: 'Nhấn W A S D chạy vào vòng vàng.',
+      tipMobile: 'Hoàn thành 7 bước → +1.000 Xu!',
+      tip: 'Hoàn thành 7 bước → +1.000 Xu!'
     },
     en: {
-      title: 'STEP 1/7 • COURT FOOTWORK',
-      mobile: 'Touch & drag the left joystick to run into the glowing golden ring!',
-      pc: 'Use W A S D (or Arrow keys) to run into the glowing golden ring!',
-      tipMobile: 'Complete all 7 steps to unlock every game mode & claim +1,000 Coins!',
-      tip: 'Complete all 7 steps to unlock every game mode & claim +1,000 Coins!'
+      title: 'STEP 1/7 • MOVE',
+      mobile: 'Drag left joystick into the golden ring.',
+      pc: 'Press W A S D to reach the golden ring.',
+      tipMobile: 'Finish 7 steps → +1,000 Coins!',
+      tip: 'Finish 7 steps → +1,000 Coins!'
     }
   },
   {
@@ -28,18 +28,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.drop', '.circle-btn.clear'],
     highlightPc: ['.pc-key.drop', '.pc-key.clear'],
     vi: {
-      title: 'BƯỚC 2/7 • GIAO CẦU & KÉO CHỌN ĐIỂM RƠI (AIM)',
-      mobile: 'Bấm giữ GIAO NGẮN (xanh lá) hoặc GIAO CAO (xanh dương) → KÉO chọn vị trí vòng tròn rơi trên sân đối thủ → thả tay!',
-      pc: 'Bấm giữ K (Giao ngắn) hoặc J (Giao cao) → dùng W A S D di chuyển vòng tròn chọn điểm rơi → thả phím!',
-      tipMobile: 'Mẹo: Khi giao cầu bạn chỉ được đứng trong ô hợp lệ; kéo tay để chọn giao gần hay sâu!',
-      tip: 'Mẹo: Khi giữ nút đánh, nhân vật đứng yên để bạn dùng WASD chỉnh chính xác vòng tròn rơi cầu.'
+      title: 'BƯỚC 2/7 • GIAO CẦU + AIM',
+      mobile: 'Giữ nút GIAO → kéo Aim chọn điểm rơi → thả.',
+      pc: 'Giữ K hoặc J → WASD chọn điểm rơi → thả.',
+      tipMobile: 'Ngắn = sát lưới • Cao = cuối sân.',
+      tip: 'K = Giao ngắn • J = Giao cao.'
     },
     en: {
-      title: 'STEP 2/7 • SERVE & AIM RETICLE',
-      mobile: 'Hold SHORT SRV (green) or HIGH SRV (blue) → DRAG to aim the landing reticle → release!',
-      pc: 'Hold K (Short Serve) or J (High Serve) → aim the landing reticle with WASD → release!',
-      tipMobile: 'Tip: Players stay inside the legal serve box while dragging to aim short or deep!',
-      tip: 'Tip: Holding a stroke button locks your feet so WASD steers your aim reticle accurately.'
+      title: 'STEP 2/7 • SERVE + AIM',
+      mobile: 'Hold SRV → drag to aim reticle → release.',
+      pc: 'Hold K or J → WASD to aim → release.',
+      tipMobile: 'Short = net • High = deep baseline.',
+      tip: 'K = Short • J = High.'
     }
   },
   {
@@ -47,18 +47,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.clear'],
     highlightPc: ['.pc-key.clear'],
     vi: {
-      title: 'BƯỚC 3/7 • ĐÁNH DƯỚI ĐẤT • PHÔNG + AIM',
-      mobile: 'Đứng dưới đất, bấm giữ PHÔNG (xanh dương) → KÉO chỉnh điểm rơi về cuối sân → thả tay khi thanh lực vào vùng xanh/vàng!',
-      pc: 'Đứng dưới đất, bấm giữ phím J → dùng W A S D chọn góc cuối sân (nhân vật tự khóa đứng yên để aim!) → thả phím!',
-      tipMobile: 'Mọi kỹ thuật đều cho phép kéo hướng trước khi thả để ép trái/phải đối thủ!',
-      tip: 'Nhân vật tự khóa đứng yên ngay khi giữ J/K/L để bạn căn góc đánh cầu cực chuẩn.'
+      title: 'BƯỚC 3/7 • PHÔNG (DƯỚI ĐẤT) + AIM',
+      mobile: 'Giữ nút PHÔNG → kéo Aim cuối sân → thả.',
+      pc: 'Giữ J → WASD chỉnh góc cuối sân → thả.',
+      tipMobile: 'Giữ nút = chân tự đứng yên để Aim chuẩn.',
+      tip: 'Giữ J = khóa chân đứng yên để Aim chuẩn.'
     },
     en: {
-      title: 'STEP 3/7 • GROUND CLEAR + AIM',
-      mobile: 'On the ground, hold CLEAR (blue) → DRAG to aim deep baseline → release inside the sweet spot!',
-      pc: 'On the ground, hold J → steer aim to the deep corners with WASD (feet locked!) → release!',
-      tipMobile: 'Drag in any direction before releasing to push your opponent wide!',
-      tip: 'Holding J/K/L locks your feet so you can aim corners with precision.'
+      title: 'STEP 3/7 • CLEAR (GROUND) + AIM',
+      mobile: 'Hold CLEAR → drag aim deep → release.',
+      pc: 'Hold J → WASD aim deep → release.',
+      tipMobile: 'Holding locks feet for accurate aiming.',
+      tip: 'Holding J locks feet for accurate aiming.'
     }
   },
   {
@@ -66,18 +66,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.drop'],
     highlightPc: ['.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 4/7 • ĐÁNH DƯỚI ĐẤT • BỎ NHỎ + AIM',
-      mobile: 'Đứng dưới đất, bấm giữ BỎ NHỎ (xanh lá) → KÉO chỉnh góc sát mép lưới trái/phải → thả tay!',
-      pc: 'Đứng dưới đất, bấm giữ phím K → dùng W A S D chọn góc rơi sát lưới → thả phím!',
-      tipMobile: 'Nếu cầu rơi xa tầm với, PHÔNG và BỎ NHỎ sẽ tự bay người cứu cầu!',
-      tip: 'Khi cầu rơi xa tầm với, J và K tự động chuyển sang bay người cứu cầu!'
+      title: 'BƯỚC 4/7 • BỎ NHỎ (DƯỚI ĐẤT) + AIM',
+      mobile: 'Giữ BỎ NHỎ → kéo Aim sát lưới → thả.',
+      pc: 'Giữ K → WASD chỉnh góc sát lưới → thả.',
+      tipMobile: 'Cầu xa tự bay người cứu cầu!',
+      tip: 'Cầu xa tự bay người cứu cầu!'
     },
     en: {
-      title: 'STEP 4/7 • GROUND DROP + AIM',
-      mobile: 'On the ground, hold DROP (green) → DRAG tightly near the left/right net → release!',
-      pc: 'On the ground, hold K → aim tight to the net corners with WASD → release!',
-      tipMobile: 'Far shuttles automatically trigger a full-body diving save on CLEAR/DROP!',
-      tip: 'Far shuttles automatically trigger a full-body diving save on J/K!'
+      title: 'STEP 4/7 • DROP (GROUND) + AIM',
+      mobile: 'Hold DROP → drag aim near net → release.',
+      pc: 'Hold K → WASD aim near net → release.',
+      tipMobile: 'Far shuttles auto-dive to rescue!',
+      tip: 'Far shuttles auto-dive to rescue!'
     }
   },
   {
@@ -85,18 +85,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.smash'],
     highlightPc: ['.pc-key.smash'],
     vi: {
-      title: 'BƯỚC 5/7 • ĐÁNH DƯỚI ĐẤT • ĐẬP / TẠT + AIM',
-      mobile: 'Đứng dưới đất, bấm giữ ĐẬP (đỏ) → KÉO chọn góc chéo sân → thả khi lực lên vùng vàng/xanh lá!',
-      pc: 'Đứng dưới đất, bấm giữ phím L → dùng W A S D chọn góc chéo sân → thả phím để Đập/Tạt!',
-      tipMobile: 'Nút ĐẬP tự động chuyển sang TẠT cầu khi gặp đường cầu thấp ngang lưới.',
-      tip: 'Phím L tự động chuyển thành Tạt cầu khi gặp cầu thấp ngang lưới.'
+      title: 'BƯỚC 5/7 • ĐẬP / TẠT (DƯỚI ĐẤT) + AIM',
+      mobile: 'Giữ ĐẬP → kéo Aim chéo sân → thả.',
+      pc: 'Giữ L → WASD chọn góc chéo sân → thả.',
+      tipMobile: 'Cầu thấp tự chuyển thành Tạt nhanh.',
+      tip: 'Cầu thấp tự chuyển thành Tạt nhanh.'
     },
     en: {
-      title: 'STEP 5/7 • GROUND SMASH / DRIVE + AIM',
-      mobile: 'On the ground, hold SMASH (red) → DRAG cross-court → release in the power sweet spot!',
-      pc: 'On the ground, hold L → aim cross-court with WASD → release to Smash/Drive!',
-      tipMobile: 'SMASH automatically turns into a fast flat Drive on low shuttles.',
-      tip: 'L automatically switches to a fast flat Drive on low shuttles.'
+      title: 'STEP 5/7 • SMASH / DRIVE + AIM',
+      mobile: 'Hold SMASH → drag cross-court → release.',
+      pc: 'Hold L → WASD aim cross-court → release.',
+      tipMobile: 'Low shuttle auto-switches to Drive.',
+      tip: 'Low shuttle auto-switches to Drive.'
     }
   },
   {
@@ -104,18 +104,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.jump', '.circle-btn.smash', '.circle-btn.drop'],
     highlightPc: ['.pc-key.jump', '.pc-key.smash', '.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 6/7 • NHẢY + KÉO KỸ NĂNG & AIM TRÊN KHÔNG',
-      mobile: 'Bấm GIỮ nút ⬆ NHẢY để bật lên trước → KÉO sang ▲ ĐẬP (thanh lực bắt đầu nạp & khóa kỹ năng!) → di tay tiếp để AIM điểm rơi → thả!',
-      pc: 'Bấm SPACE nhảy lên trước (lúc này vẫn di chuyển được!) → bấm giữ L (Nhảy Đập) / K (Chém-Xoa) / J (Nhảy Phông) → aim bằng W A S D → thả!',
-      tipMobile: 'Đã kéo sang kỹ năng nào sẽ KHÔNG bị đổi nhầm sang kỹ năng khác; chỉ di chuyển vòng tròn điểm rơi!',
-      tip: 'SPACE bật nhảy tự do; khi bấm J/K/L trên không thì khóa đứng yên để bạn aim điểm rơi chuẩn xác.'
+      title: 'BƯỚC 6/7 • NHẢY + KÉO KỸ NĂNG + AIM',
+      mobile: '1. Giữ NHẢY → 2. Kéo sang ĐẬP/CHÉM → 3. Kéo Aim → 4. Thả.',
+      pc: '1. SPACE (nhảy) → 2. Giữ L/K/J → 3. WASD Aim → 4. Thả.',
+      tipMobile: 'Chạm ĐẬP xong là khóa skill, kéo tiếp chỉ chỉnh hướng!',
+      tip: 'L = Nhảy đập • K = Chém/Xoa • J = Nhảy phông.'
     },
     en: {
-      title: 'STEP 6/7 • JUMP + DRAG SKILL & MID-AIR AIM',
-      mobile: 'HOLD ⬆ JUMP to leap first → DRAG onto ▲ SMASH (locks skill & charges power!) → keep dragging to AIM → release!',
-      pc: 'Press SPACE to leap (still free to adjust!) → hold L (Jump Smash) / K (Slice Drop) / J (Jump Clear) → aim with WASD → release!',
-      tipMobile: 'Once locked onto a skill while dragging, moving your thumb only steers the aim reticle!',
-      tip: 'SPACE leaps freely; holding J/K/L mid-air locks onto that skill so WASD steers your aim!'
+      title: 'STEP 6/7 • JUMP + COMBO + AIM',
+      mobile: '1. Hold JUMP → 2. Drag to SMASH/SLICE → 3. Aim → 4. Release.',
+      pc: '1. SPACE (jump) → 2. Hold L/K/J → 3. WASD Aim → 4. Release.',
+      tipMobile: 'Locks skill once entered; keep dragging to aim!',
+      tip: 'L = Jump Smash • K = Slice Drop • J = Jump Clear.'
     }
   },
   {
@@ -123,18 +123,18 @@ export const TUTORIAL_STEPS = [
     highlight: ['.circle-btn.clear', '.circle-btn.drop'],
     highlightPc: ['.pc-key.clear', '.pc-key.drop'],
     vi: {
-      title: 'BƯỚC 7/7 • TRÁI TAY TỰ ĐỘNG (BACKHAND)',
-      mobile: 'Cầu bay sang phía tay không thuận! Chạy đón & bấm giữ PHÔNG / BỎ NHỎ + kéo AIM để tự xoay đánh Trái tay!',
-      pc: 'Cầu sang phía tay không thuận! Chạy tới & bấm giữ J / K + W A S D để tự xoay lưng đánh Trái tay!',
-      tipMobile: 'Hoàn thành bước này nhận ngay +1.000 XU và mở khóa toàn bộ chế độ chơi!',
-      tip: 'Hoàn thành bước này nhận ngay +1.000 XU và mở khóa toàn bộ chế độ chơi!'
+      title: 'BƯỚC 7/7 • TRÁI TAY TỰ ĐỘNG',
+      mobile: 'Cầu sang trái → giữ PHÔNG/BỎ NHỎ → kéo Aim → thả.',
+      pc: 'Cầu sang trái → giữ J/K → WASD Aim → thả.',
+      tipMobile: 'Tự quay lưng đánh trái tay • Xong nhận +1.000 Xu!',
+      tip: 'Tự quay lưng đánh trái tay • Xong nhận +1.000 Xu!'
     },
     en: {
       title: 'STEP 7/7 • AUTO BACKHAND',
-      mobile: 'Shuttle fed to your non-dominant side! Tap/hold CLEAR or DROP + drag AIM for automatic Backhand!',
-      pc: 'Shuttle fed to your non-dominant side! Hold J/K + WASD to auto-turn and hit a clean Backhand!',
-      tipMobile: 'Finish this final step to earn +1,000 COINS & unlock all game modes!',
-      tip: 'Finish this final step to earn +1,000 COINS & unlock all game modes!'
+      mobile: 'Shuttle on left → hold CLEAR/DROP → drag aim → release.',
+      pc: 'Shuttle on left → hold J/K → WASD aim → release.',
+      tipMobile: 'Auto back-to-net pivot • Finish for +1,000 Coins!',
+      tip: 'Auto back-to-net pivot • Finish for +1,000 Coins!'
     }
   }
 ];
@@ -284,6 +284,117 @@ export class TutorialManager {
     g.refreshScoreboard();
   }
 
+  buildVisualHtml(step, isTouch, en) {
+    const lbl = (vi, enT) => en ? enT : vi;
+    const wasd = `<span class="tut-wasd-mini"><b class="empty"></b><b>W</b><b class="empty"></b><b>A</b><b>S</b><b>D</b></span>`;
+    const arr = `<span class="tut-arrow">➜</span>`;
+    const rel = `<span class="tut-phase"><span class="tut-release-pill anim-p4">${lbl('THẢ', 'RELEASE')}</span><span class="tut-phase-lbl">${lbl('Đánh!', 'Hit!')}</span></span>`;
+    const aimPc = `<span class="tut-phase"><span class="tut-key-pair anim-p3">${wasd}<span class="tut-reticle-mini"></span></span><span class="tut-phase-lbl">${lbl('AIM điểm rơi', 'Aim spot')}</span></span>`;
+
+    if (!isTouch) {
+      if (step.id === 'move') {
+        return `<div class="tut-seq">
+          <span class="tut-phase"><span class="anim-p1">${wasd}</span><span class="tut-phase-lbl">${lbl('Di chuyển', 'Move')}</span></span>
+          ${arr}
+          <span class="tut-phase"><span class="tut-reticle-mini"></span><span class="tut-phase-lbl">${lbl('Vào vòng vàng', 'Golden ring')}</span></span>
+        </div>`;
+      }
+      if (step.id === 'serve') {
+        return `<div class="tut-seq">
+          <span class="tut-phase"><span class="tut-key-pair"><span class="tut-keycap k-green anim-hold">K</span><span class="tut-keycap k-blue anim-hold">J</span></span><span class="tut-phase-lbl">${lbl('1. Giữ giao', '1. Hold')}</span></span>
+          ${arr}${aimPc}${arr}${rel}
+        </div>`;
+      }
+      if (step.id === 'clear') {
+        return `<div class="tut-seq">
+          <span class="tut-phase"><span class="tut-keycap k-blue anim-hold">J</span><span class="tut-phase-lbl">${lbl('1. Giữ Phông', '1. Hold Clear')}</span></span>
+          ${arr}${aimPc}${arr}${rel}
+        </div>`;
+      }
+      if (step.id === 'drop') {
+        return `<div class="tut-seq">
+          <span class="tut-phase"><span class="tut-keycap k-green anim-hold">K</span><span class="tut-phase-lbl">${lbl('1. Giữ Bỏ nhỏ', '1. Hold Drop')}</span></span>
+          ${arr}${aimPc}${arr}${rel}
+        </div>`;
+      }
+      if (step.id === 'ground_smash') {
+        return `<div class="tut-seq">
+          <span class="tut-phase"><span class="tut-keycap k-red anim-hold">L</span><span class="tut-phase-lbl">${lbl('1. Giữ Đập/Tạt', '1. Hold Smash')}</span></span>
+          ${arr}${aimPc}${arr}${rel}
+        </div>`;
+      }
+      if (step.id === 'smash') {
+        return `<div class="tut-seq">
+          <span class="tut-phase"><span class="tut-keycap k-orange k-wide anim-p1">SPACE</span><span class="tut-phase-lbl">${lbl('1. Nhảy', '1. Jump')}</span></span>
+          ${arr}
+          <span class="tut-phase"><span class="tut-key-pair"><span class="tut-keycap k-red anim-p2">L</span><span class="tut-keycap k-green anim-p2">K</span><span class="tut-keycap k-blue anim-p2">J</span></span><span class="tut-phase-lbl">${lbl('2. Giữ skill', '2. Hold')}</span></span>
+          ${arr}${aimPc}${arr}${rel}
+        </div>`;
+      }
+      // backhand
+      return `<div class="tut-seq">
+        <span class="tut-phase"><span class="tut-shuttle-chip">🏸 ⬅ ${lbl('TRÁI', 'LEFT')}</span><span class="tut-phase-lbl">${lbl('Cầu ép trái', 'Left side')}</span></span>
+        ${arr}
+        <span class="tut-phase"><span class="tut-key-pair"><span class="tut-keycap k-blue anim-hold">J</span><span class="tut-keycap k-green anim-hold">K</span></span><span class="tut-phase-lbl">${lbl('1. Giữ', '1. Hold')}</span></span>
+        ${arr}${aimPc}${arr}
+        <span class="tut-phase"><span class="tut-release-pill anim-p4">↺ ${lbl('TRÁI TAY', 'BACKHAND')}</span><span class="tut-phase-lbl">${lbl('Tự xoay', 'Auto pivot')}</span></span>
+      </div>`;
+    }
+
+    // MOBILE TOUCH ANIMATED GESTURE STAGES
+    if (step.id === 'move') {
+      return `<div class="tut-seq">
+        <div class="tut-touch-stage">
+          <div class="tut-mini-joy"></div>
+          <div class="tut-drag-trail" style="left:33px;width:62px;"></div>
+          <div class="tut-mini-goal"></div>
+          <div class="tut-finger f-joy"></div>
+        </div>
+        <span class="tut-phase"><span class="tut-release-pill">${lbl('KÉO JOYSTICK', 'DRAG JOYSTICK')}</span><span class="tut-phase-lbl">${lbl('Chạy vào vòng vàng', 'Go to gold ring')}</span></span>
+      </div>`;
+    }
+    if (step.id === 'smash') {
+      return `<div class="tut-seq">
+        <div class="tut-touch-stage" style="width:152px;">
+          <div class="tut-demo-btn orange jump-pulse" style="left:10px;top:10px;">⬆<br>${lbl('NHẢY','JMP')}</div>
+          <div class="tut-drag-trail" style="left:42px;width:20px;"></div>
+          <div class="tut-demo-btn red lock-pulse" style="left:56px;top:10px;">▲<br>${lbl('ĐẬP','SMH')}</div>
+          <div class="tut-drag-trail" style="left:88px;width:30px;"></div>
+          <div class="tut-mini-reticle" style="right:8px;top:13px;"></div>
+          <div class="tut-finger f-jump-drag"></div>
+        </div>
+        <span class="tut-phase">
+          <span class="tut-key-pair" style="font-size:9px;font-weight:900;color:#ffe49c;">
+            <span>1.${lbl('GIỮ','HLD')}</span>➜<span>2.${lbl('KÉO','DRG')}</span>➜<span>3.AIM</span>➜<span>4.${lbl('THẢ','REL')}</span>
+          </span>
+          <span class="tut-phase-lbl">${lbl('Chạm Đập = khóa skill', 'Locks skill on drag')}</span>
+        </span>
+      </div>`;
+    }
+    const btnMap = {
+      serve: { cls: 'green', txt: lbl('GIAO','SRV') },
+      clear: { cls: 'blue',  txt: lbl('PHÔNG','CLR') },
+      drop:  { cls: 'green', txt: lbl('NHỎ','DRP') },
+      ground_smash: { cls: 'red', txt: lbl('ĐẬP','SMH') },
+      backhand: { cls: 'blue', txt: lbl('TRÁI','BH') },
+    };
+    const b = btnMap[step.id] || btnMap.clear;
+    return `<div class="tut-seq">
+      <div class="tut-touch-stage">
+        <div class="tut-demo-btn ${b.cls}" style="left:14px;top:10px;">${b.txt}</div>
+        <div class="tut-drag-trail" style="left:46px;width:62px;"></div>
+        <div class="tut-mini-reticle" style="right:14px;top:13px;"></div>
+        <div class="tut-finger f-hold-aim"></div>
+      </div>
+      <span class="tut-phase">
+        <span class="tut-key-pair" style="font-size:9px;font-weight:900;color:#ffe49c;">
+          <span>1.${lbl('GIỮ','HLD')}</span>➜<span>2.${lbl('KÉO AIM','DRAG AIM')}</span>➜<span>3.${lbl('THẢ','REL')}</span>
+        </span>
+        <span class="tut-phase-lbl">${step.id === 'backhand' ? lbl('Cầu trái → tự xoay lưng', 'Left → auto backhand') : lbl('Đứng yên để aim chuẩn', 'Feet lock to aim')}</span>
+      </span>
+    </div>`;
+  }
+
   renderBar(overrideMsg = null, isSuccess = false) {
     const step = this.currentStep;
     if (!step) return;
@@ -293,12 +404,14 @@ export class TutorialManager {
     const isTouch = this.isTouchUI();
 
     const titleEl = document.getElementById('tut-step-title');
+    const visEl = document.getElementById('tut-visual');
     const descEl = document.getElementById('tut-step-desc');
     const tipEl = document.getElementById('tut-step-tip');
     const pipsEl = document.getElementById('tut-pips');
     const bar = document.getElementById('tutorial-bar');
 
     if (titleEl) titleEl.textContent = copy.title;
+    if (visEl) visEl.innerHTML = isSuccess ? `<div class="tut-release-pill" style="font-size:12px;padding:6px 14px;">✔ ${en ? 'AWESOME!' : 'CHUẨN XÁC!'}</div>` : this.buildVisualHtml(step, isTouch, en);
     if (descEl) descEl.textContent = overrideMsg || (isTouch ? copy.mobile : copy.pc);
     if (tipEl) tipEl.textContent = (isTouch && copy.tipMobile) ? copy.tipMobile : copy.tip;
     if (bar) bar.classList.toggle('tut-ok', !!isSuccess);
