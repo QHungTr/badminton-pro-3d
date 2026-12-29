@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=123';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=123';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=123';
-import { SoundBank } from './audio.js?v=123';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=123';
-import { AthleteActor } from './athlete.js?v=123';
-import { SocialMultiManager } from './multiplayer.js?v=123';
-import { getLang, setLang, t } from './i18n.js?v=123';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=123';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=123';
+} from './constants.js?v=124';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=124';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=124';
+import { SoundBank } from './audio.js?v=124';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=124';
+import { AthleteActor } from './athlete.js?v=124';
+import { SocialMultiManager } from './multiplayer.js?v=124';
+import { getLang, setLang, t } from './i18n.js?v=124';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=124';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=124';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=123';
-import { TutorialManager } from './tutorial.js?v=123';
-import { AuthCloud } from './auth.js?v=123';
+} from './gacha.js?v=124';
+import { TutorialManager } from './tutorial.js?v=124';
+import { AuthCloud } from './auth.js?v=124';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -7586,22 +7586,76 @@ class BadmintonGame {
         const oppAtNet = Math.abs(oz) < 2.65;
         const oppDeep = Math.abs(oz) > 4.55;
         let shot = 'Clear', tz = 5.75 * oppSide;
-        if (this.shuttlePos.y < 1.15) {
-          // Player hugging net -> deep defensive Lift over head; Player deep -> tight Net Hairpin!
+        if (this.mode === 'Doubles' && !this.isMenuDemo) {
+          // Authentic BWF 2v2 Doubles rally mix: alternate Drop/NetShot, Drive, Clear/Lift, and Smash
+          // so a front-net human ALWAYS stays actively engaged (NEVER spamming 80-100% deep clears to the AI partner!)
+          const r = Math.random();
+          if (this.shuttlePos.y < 1.15) {
+            if (Math.abs(this.shuttlePos.z) < 2.65) {
+              if (r < 0.38) {
+                shot = 'NetShot'; tz = (0.95 + Math.random() * 0.65) * oppSide;
+              } else if (r < 0.68) {
+                shot = 'Drive'; tz = (2.25 + Math.random() * 1.45) * oppSide;
+              } else {
+                shot = 'Lift'; tz = (5.45 + Math.random() * 0.70) * oppSide;
+              }
+            } else if (r < 0.44) {
+              shot = 'Drive'; tz = (2.40 + Math.random() * 1.55) * oppSide;
+            } else if (r < 0.68) {
+              shot = 'Drop'; tz = (1.15 + Math.random() * 0.75) * oppSide;
+            } else {
+              shot = 'Lift'; tz = (5.50 + Math.random() * 0.65) * oppSide;
+            }
+          } else if (this.shuttlePos.y > 2.08 && Math.abs(this.shuttlePos.z) < 5.4 && r < Math.min(0.46, smashChance * 0.62)) {
+            shot = (this.difficulty >= 2) ? 'JumpSmash' : 'Smash';
+            tz = (2.15 + Math.random() * 2.15) * oppSide;
+          } else if (oppAtNet) {
+            // Human guarding front net: mix flat Drives, soft Drops/NetShots, occasional Clear & Smash (NO Clear spam!)
+            const r2 = Math.random();
+            if (r2 < 0.36) {
+              shot = 'Drive'; tz = (2.15 + Math.random() * 1.65) * oppSide;
+            } else if (r2 < 0.66) {
+              shot = Math.abs(this.shuttlePos.z) < 2.4 ? 'NetShot' : 'Drop';
+              tz = (1.05 + Math.random() * 0.75) * oppSide;
+            } else if (r2 < 0.88) {
+              shot = this.difficulty >= 1 ? 'AttackClear' : 'Clear';
+              tz = (5.55 + Math.random() * 0.65) * oppSide;
+            } else if (this.shuttlePos.y >= 1.80) {
+              shot = 'Smash'; tz = (2.55 + Math.random() * 1.65) * oppSide;
+            } else {
+              shot = 'Drive'; tz = (2.40 + Math.random() * 1.40) * oppSide;
+            }
+          } else {
+            // Human in mid/backcourt: lively mix of Drop, Drive, Clear, and Smash
+            const r2 = Math.random();
+            if (r2 < 0.32) {
+              shot = 'Drop'; tz = (1.10 + Math.random() * 0.75) * oppSide;
+            } else if (r2 < 0.64) {
+              shot = 'Drive'; tz = (2.80 + Math.random() * 1.65) * oppSide;
+            } else if (r2 < 0.82 && this.shuttlePos.y >= 1.85) {
+              shot = this.difficulty >= 2 ? 'JumpSmash' : 'Smash';
+              tz = (3.00 + Math.random() * 1.65) * oppSide;
+            } else {
+              shot = this.difficulty >= 1 ? 'AttackClear' : 'Clear';
+              tz = (5.50 + Math.random() * 0.65) * oppSide;
+            }
+          }
+        } else if (this.shuttlePos.y < 1.15) {
+          // Singles: Player hugging net -> deep defensive Lift over head; Player deep -> tight Net Hairpin!
           if (!oppAtNet && Math.abs(this.shuttlePos.z) < 2.35 && oppDeep && Math.random() < 0.58) {
             shot = 'NetShot'; tz = (0.95 + Math.random() * 0.55) * oppSide;
           } else {
             shot = 'Lift'; tz = (5.75 + Math.random() * 0.65) * oppSide;
           }
         } else if (oppAtNet && Math.random() < 0.78) {
-          // Player stands close to net -> AI prioritizes deep attacking Clear to back baseline!
+          // Singles: Player stands close to net -> AI prioritizes deep attacking Clear to back baseline!
           shot = this.difficulty >= 1 ? 'AttackClear' : 'Clear';
           tz = (5.85 + Math.random() * 0.55) * oppSide;
         } else if (this.shuttlePos.y > 2.08 && Math.abs(this.shuttlePos.z) < 5.4 && Math.random() < smashChance) {
           shot = (this.isMenuDemo || this.difficulty >= 2) ? 'JumpSmash' : 'Smash';
           tz = (3.1 + Math.random() * 1.6) * oppSide;
         } else if (oppDeep && Math.random() < 0.65) {
-          // Player stuck deep at baseline -> AI punishes with tight Drop shot!
+          // Singles: Player stuck deep at baseline -> AI punishes with tight Drop shot!
           shot = 'Drop'; tz = (1.10 + Math.random() * 0.75) * oppSide;
         } else if (Math.random() < 0.35) {
           shot = 'Drive'; tz = (4.1 + Math.random() * 1.2) * oppSide;
