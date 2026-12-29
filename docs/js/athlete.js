@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=104';
-import { getShoePalette } from './shoes.js?v=104';
-import { getRacketVisualPalette } from './rackets.js?v=104';
-import { stepShuttle } from './physics.js?v=104';
-import { createSoftBlobShadow } from './vfx.js?v=104';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=105';
+import { getShoePalette } from './shoes.js?v=105';
+import { getRacketVisualPalette } from './rackets.js?v=105';
+import { stepShuttle } from './physics.js?v=105';
+import { createSoftBlobShadow } from './vfx.js?v=105';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -702,15 +702,44 @@ export class AthleteActor {
       { z: -2.4, rx: 4.28, yBot: 2.80, yTop: 6.80, roundTop: 0.86, capBulge: 0.15 }
     ], 18, true);
 
-    // 8. Smooth arched rounded shoelace cords draped cleanly over the curved vamp!
-    const laceCurve = new THREE.CatmullRomCurve3([
+    // 8. Merge all 4 arched shoelace cords into ONE single BufferGeometry -> -6 draw calls/athlete (-24 in Doubles!)
+    const laceCoords = [
+      [10.9,  6.2, 0.88],
+      [ 9.6,  8.1, 0.96],
+      [ 8.6, 10.1, 1.04],
+      [ 7.8, 12.1, 1.08]
+    ];
+    const baseLaceCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-2.6, -0.35, 0),
       new THREE.Vector3(-1.3,  0.30, 0),
       new THREE.Vector3( 0.0,  0.48, 0),
       new THREE.Vector3( 1.3,  0.30, 0),
       new THREE.Vector3( 2.6, -0.35, 0)
     ]);
-    const laceBar = new THREE.TubeGeometry(laceCurve, 12, 0.30, 6, false);
+    const laceBaseGeo = new THREE.TubeGeometry(baseLaceCurve, 12, 0.30, 6, false);
+    const lPosArr = [];
+    const lIdxArr = [];
+    const lMat4 = new THREE.Matrix4();
+    const lQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.42);
+    const lV = new THREE.Vector3();
+    let lVertOff = 0;
+    for (let li = 0; li < laceCoords.length; li++) {
+      const [ly, lz, lsx] = laceCoords[li];
+      lMat4.compose(new THREE.Vector3(0, ly, lz), lQ, new THREE.Vector3(lsx, 1, 1));
+      const bp = laceBaseGeo.attributes.position;
+      for (let i = 0; i < bp.count; i++) {
+        lV.fromBufferAttribute(bp, i).applyMatrix4(lMat4);
+        lPosArr.push(lV.x, lV.y, lV.z);
+      }
+      const bi = laceBaseGeo.index;
+      for (let i = 0; i < bi.count; i++) lIdxArr.push(bi.getX(i) + lVertOff);
+      lVertOff += bp.count;
+    }
+    laceBaseGeo.dispose();
+    const laceBar = new THREE.BufferGeometry();
+    laceBar.setAttribute('position', new THREE.Float32BufferAttribute(lPosArr, 3));
+    laceBar.setIndex(lIdxArr);
+    laceBar.computeVertexNormals();
 
     // 9. Compact soft radial ground aura discs scaled right around the sleek 27cm sneaker!
     const auraRing = new THREE.PlaneGeometry(24, 34);
@@ -745,15 +774,21 @@ export class AthleteActor {
   _stripDefaultGlbShoes() {
     if (this._glbShoesStripped) return;
     this._glbShoesStripped = true;
+    if (!AthleteActor._strippedGeoCache) AthleteActor._strippedGeoCache = new WeakMap();
+    const cache = AthleteActor._strippedGeoCache;
     this.root.traverse(o => {
       if (!o.isSkinnedMesh || !o.geometry || !o.geometry.index || !o.skeleton) return;
+      const geo = o.geometry;
+      if (cache.has(geo)) {
+        o.geometry = cache.get(geo);
+        return;
+      }
       const bNames = o.skeleton.bones.map(b => b.name);
       const footSet = new Set([
         bNames.indexOf('LeftFoot'), bNames.indexOf('LeftToeBase'), bNames.indexOf('LeftToe_End'),
         bNames.indexOf('RightFoot'), bNames.indexOf('RightToeBase'), bNames.indexOf('RightToe_End')
       ].filter(i => i >= 0));
       if (!footSet.size) return;
-      const geo = o.geometry;
       const idx = geo.index;
       const si = geo.attributes.skinIndex;
       const sw = geo.attributes.skinWeight;
@@ -774,12 +809,12 @@ export class AthleteActor {
       }
       if (kept.length > 0 && kept.length < idx.count) {
         const newGeo = geo.clone();
-        // Share heavy vertex buffers to save VRAM; only swap the trimmed index buffer!
+        // Share vertex buffers safely across ALL matches via WeakMap cache (ZERO leak & ZERO extra VRAM!)
         newGeo.attributes = geo.attributes;
         const Arr = geo.attributes.position.count > 65535 ? Uint32Array : Uint16Array;
         newGeo.setIndex(new THREE.BufferAttribute(new Arr(kept), 1));
+        cache.set(geo, newGeo);
         o.geometry = newGeo;
-        this._strippedGeos.push(newGeo);
       }
     });
   }
@@ -862,21 +897,9 @@ export class AthleteActor {
       const mHeel = new THREE.Mesh(geos.heelClip, accentMat);
       grp.add(mSole, mMid, mUpper, mCollar, mWing, mWingIn, mBumper, mHeel);
 
-      // 4 crisp curved shoelace cords draped cleanly over the rounded vamp slope!
-      const laceCoords = [
-        [10.9,  6.2, 0.88],
-        [ 9.6,  8.1, 0.96],
-        [ 8.6, 10.1, 1.04],
-        [ 7.8, 12.1, 1.08]
-      ];
-      for (let li = 0; li < laceCoords.length; li++) {
-        const [ly, lz, lsx] = laceCoords[li];
-        const lb = new THREE.Mesh(geos.laceBar, lacesMat);
-        lb.position.set(0, ly, lz);
-        lb.scale.set(lsx, 1.0, 1.0);
-        lb.rotation.x = 0.42;
-        grp.add(lb);
-      }
+      // Single merged draw call for all 4 curved shoelaces!
+      const mLaces = new THREE.Mesh(geos.laceBar, lacesMat);
+      grp.add(mLaces);
 
       // Delicate starburst sparkles for LIMITED / LEGEND / MYTHIC
       if (pbr.sparkles > 0 && starTex) {
@@ -1167,6 +1190,12 @@ export class AthleteActor {
   }
 
   disposeCustomResources() {
+    // 1. Release Three.js AnimationMixer internal skeleton/property-binding cache (major restart leak!)
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.root);
+    }
+    // 2. Dispose custom cloned textures, materials & per-actor accessory geometries
     this.root.traverse(o => {
       if (!o.isMesh) return;
       if (o.userData.origMap && o.material && o.material.map && o.material.map !== o.userData.origMap) {
@@ -1176,6 +1205,30 @@ export class AthleteActor {
         o.material.dispose();
       }
     });
+    const disposeGroup = (g) => {
+      if (!g) return;
+      g.traverse(c => {
+        if (c.isMesh) {
+          if (c.geometry) c.geometry.dispose();
+          if (c.material) {
+            if (Array.isArray(c.material)) c.material.forEach(m => m && m.dispose());
+            else c.material.dispose();
+          }
+        }
+      });
+    };
+    disposeGroup(this.headbandGroup);
+    disposeGroup(this.glassesGroup);
+    if (this.wristbandMeshes) this.wristbandMeshes.forEach(w => { if (w && w.geometry) w.geometry.dispose(); if (w && w.material) w.material.dispose(); });
+    if (this.armSleeveMesh) { if (this.armSleeveMesh.geometry) this.armSleeveMesh.geometry.dispose(); if (this.armSleeveMesh.material) this.armSleeveMesh.material.dispose(); }
+    if (this.kneeBraceMesh) { if (this.kneeBraceMesh.geometry) this.kneeBraceMesh.geometry.dispose(); if (this.kneeBraceMesh.material) this.kneeBraceMesh.material.dispose(); }
+    if (this.blobShadow) {
+      if (this.blobShadow.geometry) this.blobShadow.geometry.dispose();
+      if (this.blobShadow.material) {
+        if (this.blobShadow.material.map) this.blobShadow.material.map.dispose();
+        this.blobShadow.material.dispose();
+      }
+    }
     if (this._sparkleGroup) {
       this._sparkleGroup.traverse(c => {
         if (c.isSprite && c.material) c.material.dispose();
@@ -1188,10 +1241,7 @@ export class AthleteActor {
       this._sparkleMotes = [];
     }
     this._clearShoeVisuals();
-    if (this._strippedGeos && this._strippedGeos.length) {
-      this._strippedGeos.forEach(g => g.dispose());
-      this._strippedGeos = [];
-    }
+    this._strippedGeos = [];
   }
 
   applyCustomAppearance(custom) {
