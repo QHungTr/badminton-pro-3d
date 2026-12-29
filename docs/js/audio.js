@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ASSET_VERSION } from './constants.js?v=124';
+import { ASSET_VERSION } from './constants.js?v=125';
 
 // ============================================================================
 // HYBRID PURE BADMINTON AUDIO ENGINE

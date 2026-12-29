@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=124';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=124';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=124';
-import { SoundBank } from './audio.js?v=124';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=124';
-import { AthleteActor } from './athlete.js?v=124';
-import { SocialMultiManager } from './multiplayer.js?v=124';
-import { getLang, setLang, t } from './i18n.js?v=124';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=124';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=124';
+} from './constants.js?v=125';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=125';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=125';
+import { SoundBank } from './audio.js?v=125';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=125';
+import { AthleteActor } from './athlete.js?v=125';
+import { SocialMultiManager } from './multiplayer.js?v=125';
+import { getLang, setLang, t } from './i18n.js?v=125';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=125';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=125';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=124';
-import { TutorialManager } from './tutorial.js?v=124';
-import { AuthCloud } from './auth.js?v=124';
+} from './gacha.js?v=125';
+import { TutorialManager } from './tutorial.js?v=125';
+import { AuthCloud } from './auth.js?v=125';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2677,8 +2677,11 @@ class BadmintonGame {
     if (this.isOnlineMatch) {
       if (this.onlineIsHost) {
         const sSlot = srvInfo.slot;
-        if (this.social) this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: sSlot });
         this.startUmpireShuttleSwap(srvInfo.actor || this.human, null);
+        if (this.social) {
+          this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: sSlot });
+          this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
+        }
       } else {
         // Guest asks Host authoritatively so BOTH players watch the exact same swap animation & reset to 100%!
         const stick = this.getScreenStick();
@@ -2732,9 +2735,11 @@ class BadmintonGame {
     const tTop = this.shuttleTubePos || new THREE.Vector3(-3.40, 2.00, 0.24);
     this.umpireToss = {
       serverActor,
+      serverSlot: serverActor === this.partnerActor ? 1 : (serverActor === this.opp1 ? 2 : (serverActor === this.opp2 ? 3 : 0)),
       onComplete,
       elapsed: 0,
       dur: 2.55,
+      lastNetSync: 0,
       pulledSound: false,
       tossedSound: false,
       caughtSound: false,
@@ -5359,6 +5364,10 @@ class BadmintonGame {
         snap.w = [+this.arenaWind.x.toFixed(4), +this.arenaWind.z.toFixed(4)];
       }
     }
+    if (this.umpireToss) {
+      snap.us = this.umpireToss.serverSlot ?? 0;
+      snap.ue = +this.umpireToss.elapsed.toFixed(2);
+    }
     if (ev) snap.ev = ev;
     return snap;
   }
@@ -5935,8 +5944,9 @@ class BadmintonGame {
         this.social.sendReliableMatchEvent({ kind: 'REPLAY_SKIP' });
         this.finishPointReplay(true);
       }
-      this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: slot });
       this.startUmpireShuttleSwap(sender, null);
+      this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: slot });
+      this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
       return;
     }
     const actor = this._getActorBySlot(slot);
@@ -6098,6 +6108,18 @@ class BadmintonGame {
     }
     if (typeof snap.sr === 'number') this._netServeRight = snap.sr === 1;
     if (typeof snap.ss === 'number') this._netServerSlot = snap.ss;
+    // Backup snapshot sync for shuttle swap animation (works even if a reliable NET_EVENT dropped!)
+    if (typeof snap.us === 'number') {
+      if (this.isPaused) this.setPaused(false);
+      if (this.replayActive) this.finishPointReplay(true);
+      if (!this.umpireToss) {
+        const srvActSnap = this._getActorBySlot(snap.us) || this.human;
+        this.startUmpireShuttleSwap(srvActSnap, null);
+        if (this.umpireToss && typeof snap.ue === 'number') {
+          this.umpireToss.elapsed = Math.min(this.umpireToss.dur - 0.15, Math.max(0, snap.ue));
+        }
+      }
+    }
     // Keep shuttle wear & 3D feather skirt 100% synced between Host and Guest (never 100% vs 10%!)
     if (typeof snap.wear === 'number' && !this.umpireToss) {
       const nextWear = THREE.MathUtils.clamp(snap.wear, 10, 100);
@@ -8564,6 +8586,11 @@ class BadmintonGame {
       const srv = ut.serverActor || this.human;
       const utDt = Math.min(rawDt, 0.033); // clamp dt so mobile frame spikes NEVER stutter!
       ut.elapsed += utDt;
+      // Heartbeat snapshot every ~220ms during swap so BOTH peers stay locked to the animation even over packet loss!
+      if (this.isOnlineMatch && this.onlineIsHost && this.social && (ut.elapsed - (ut.lastNetSync || 0)) >= 0.22 && ut.elapsed < ut.dur) {
+        ut.lastNetSync = ut.elapsed;
+        this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
+      }
       const t = Math.min(1, ut.elapsed / ut.dur);
       const isPortrait = this.camera.aspect < 0.95;
       const smooth = (u) => u * u * (3 - 2 * u);
