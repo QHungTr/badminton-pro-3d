@@ -12,21 +12,21 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=73';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=73';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=73';
-import { SoundBank } from './audio.js?v=73';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=73';
-import { AthleteActor } from './athlete.js?v=73';
-import { SocialMultiManager } from './multiplayer.js?v=73';
-import { getLang, setLang, t } from './i18n.js?v=73';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=73';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=73';
+} from './constants.js?v=74';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=74';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=74';
+import { SoundBank } from './audio.js?v=74';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=74';
+import { AthleteActor } from './athlete.js?v=74';
+import { SocialMultiManager } from './multiplayer.js?v=74';
+import { getLang, setLang, t } from './i18n.js?v=74';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=74';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=74';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=73';
-import { TutorialManager } from './tutorial.js?v=73';
+} from './gacha.js?v=74';
+import { TutorialManager } from './tutorial.js?v=74';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1803,12 +1803,13 @@ class BadmintonGame {
             const r = sb.getBoundingClientRect();
             const scx = r.left + r.width * 0.5;
             const scy = r.top + r.height * 0.5;
-            const rad = Math.max(r.width, r.height) * 0.5 + 16; // generous thumb-drag magnet!
+            const rad = Math.max(r.width, r.height) * 0.5 + 4; // tight hit-zone prevents grabbing neighbor button!
             const d = Math.hypot(cx - scx, cy - scy);
             if (d <= rad && d < bestD) { best = sb; bestD = d; }
           }
           return best;
         };
+        let lockOriginX = 0, lockOriginY = 0;
         btn.addEventListener('pointerdown', e => {
           e.preventDefault(); e.stopPropagation();
           jPid = e.pointerId;
@@ -1817,12 +1818,14 @@ class BadmintonGame {
           jCx = br.left + br.width * 0.5;
           jCy = br.top + br.height * 0.5;
           hoveredBtn = null;
+          lockOriginX = 0; lockOriginY = 0;
+          this.dragAimBias.set(0, 0);
           try { btn.setPointerCapture(e.pointerId); } catch {}
           btn.classList.add('charging');
           if (this.waitingPlayerServe && !this.umpireToss) {
-            this.vibrate(14);
-            this.onPlayerCircularShot('Smash', true, null);
-            jPid = null;
+            // Unified Serve Drag-to-Aim: hold & slide this button just like standing shots!
+            this.lastPreviewShot = 'ServeFlick';
+            this.powerGauge.startCharge('Smash', this.human ? this.human.stamina : 100, this.easyTouchMode, true);
             return;
           }
           // HOLD-TO-JUMP FIRST: launch athlete UP into coiled JumpPrepCoil immediately while holding NHẢY!
@@ -1841,41 +1844,59 @@ class BadmintonGame {
         btn.addEventListener('pointermove', e => {
           if (jPid !== e.pointerId) return;
           e.preventDefault(); e.stopPropagation();
+          if (this.waitingPlayerServe && !this.umpireToss) {
+            // Unified Serve Drag-to-Aim directly on right thumb!
+            const dx = e.clientX - jStartX;
+            const dy = e.clientY - jStartY;
+            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+              this.dragAimBias.set(THREE.MathUtils.clamp(dx / 62, -1, 1), THREE.MathUtils.clamp(-dy / 70, -0.85, 0.85));
+            } else {
+              this.dragAimBias.set(0, 0);
+            }
+            return;
+          }
           if (dragLine && dragDot) {
             dragLine.setAttribute('x2', e.clientX); dragLine.setAttribute('y2', e.clientY);
             dragDot.setAttribute('cx', e.clientX); dragDot.setAttribute('cy', e.clientY);
           }
+          // ONCE LOCKED ONTO A JUMP SKILL, NEVER SWITCH TO ANOTHER SKILL!
+          // Every further thumb movement strictly aims the shuttle direction (left/right/short/deep)!
+          if (hoveredBtn) {
+            const dx = e.clientX - lockOriginX;
+            const dy = e.clientY - lockOriginY;
+            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+              this.dragAimBias.set(THREE.MathUtils.clamp(dx / 62, -1, 1), THREE.MathUtils.clamp(-dy / 70, -0.85, 0.85));
+            } else {
+              this.dragAimBias.set(0, 0);
+            }
+            return;
+          }
           const moved = Math.hypot(e.clientX - jStartX, e.clientY - jStartY);
           const next = moved >= 20 ? hitTestSkill(e.clientX, e.clientY) : null;
-          if (next !== hoveredBtn) {
+          if (next) {
             skillBtns.forEach(sb => sb.classList.remove('jump-hover-target'));
             hoveredBtn = next;
+            lockOriginX = e.clientX;
+            lockOriginY = e.clientY;
+            this.dragAimBias.set(0, 0);
             const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
-            if (hoveredBtn) {
-              hoveredBtn.classList.add('jump-hover-target');
-              this.vibrate(16);
-              if (dragHint) {
-                dragHint.textContent = `⬆ ${hoveredBtn.dataset.jumpLabel || 'NHẢY ĐÁNH!'}`;
-                dragHint.style.display = 'block';
-              }
-              // START charging the live Power Gauge right when thumb drags INTO the airborne skill button!
-              const hShot = hoveredBtn.dataset.shot;
-              this.touchChargeBtn = hShot;
-              this.touchChargeDrag = true;
-              this.lastPreviewShot = this._resolveShotType(hShot, false, true);
-              // ONLY tuck both knees aggressively when Jump-Smashing RIGHT AT the shuttle landing spot!
-              if (localA) localA.isJumpSmashCoil = (hShot === 'Smash') && this.isAtJumpSmashSpot(localA);
-              if (localA && this.isRallyActive) {
-                // Start filling power bar IMMEDIATELY when thumb enters airborne skill button!
-                this.powerGauge.startCharge(hShot, localA.stamina, this.easyTouchMode, true);
-              }
-            } else {
-              if (dragHint) dragHint.style.display = 'none';
-              // Dragged back out of skill button -> cancel charge & relax jump legs back to normal hop!
-              if (localA) localA.isJumpSmashCoil = false;
-              this.powerGauge.cancel();
-              this.touchChargeBtn = null;
-              this.touchChargeDrag = false;
+            hoveredBtn.classList.add('jump-hover-target');
+            this.vibrate(16);
+            if (dragHint) {
+              const en = this.lang === 'en';
+              dragHint.textContent = en
+                ? `🔒 LOCKED: ${hoveredBtn.dataset.jumpLabel || 'SKILL'} • DRAG AIM`
+                : `🔒 ĐÃ KHÓA: ${hoveredBtn.dataset.jumpLabel || 'KỸ NĂNG'} • KÉO HƯỚNG`;
+              dragHint.style.display = 'block';
+            }
+            // LOCK & START charging live Power Gauge right when thumb enters airborne skill button!
+            const hShot = hoveredBtn.dataset.shot;
+            this.touchChargeBtn = hShot;
+            this.touchChargeDrag = true;
+            this.lastPreviewShot = this._resolveShotType(hShot, false, true);
+            if (localA) localA.isJumpSmashCoil = (hShot === 'Smash') && this.isAtJumpSmashSpot(localA);
+            if (localA && this.isRallyActive) {
+              this.powerGauge.startCharge(hShot, localA.stamina, this.easyTouchMode, true);
             }
           }
         });
@@ -1886,11 +1907,18 @@ class BadmintonGame {
           const chosen = hoveredBtn;
           clearHover();
           const localA = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
+          if (this.waitingPlayerServe && !this.umpireToss) {
+            const srvP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, this.footworkAssist);
+            this.vibrate(14);
+            this.onPlayerCircularShot('Smash', true, srvP);
+            this.dragAimBias.set(0, 0);
+            return;
+          }
           if (localA) localA.isHoldJump = false;
           this.touchChargeBtn = null;
           this.touchChargeDrag = false;
           if (chosen) {
-            // Release over ĐẬP / PHÔNG / BỎ NHỎ -> fire JUMP + SKILL using the LIVE drag-charged power!
+            // Release -> fire the LOCKED skill using LIVE charged power & exact dragAimBias direction!
             const shot = chosen.dataset.shot;
             if (localA) localA.isJumpSmashCoil = (shot === 'Smash') && this.isAtJumpSmashSpot(localA);
             if (localA && !localA.isJumping && localA.verticalY <= 0.08) this.triggerPlayerJump(false);
@@ -1898,10 +1926,10 @@ class BadmintonGame {
             const liveP = this.powerGauge.releaseCharge(localA ? localA.stamina : 100, this.footworkAssist);
             this.onPlayerCircularShot(shot, false, liveP, true);
           } else {
-            // Released without dragging onto a skill -> cancel charge & land smoothly with zero wasted shot!
             if (localA) localA.isJumpSmashCoil = false;
             this.powerGauge.cancel();
           }
+          this.dragAimBias.set(0, 0);
         };
         btn.addEventListener('pointerup', relJump);
         btn.addEventListener('pointercancel', relJump);
@@ -1939,8 +1967,8 @@ class BadmintonGame {
         e.stopPropagation();
         const dx = e.clientX - sx;
         const dy = e.clientY - sy;
-        if (Math.abs(dx) > 16 || Math.abs(dy) > 18) {
-          this.dragAimBias.set(THREE.MathUtils.clamp(dx / 65, -1, 1), THREE.MathUtils.clamp(-dy / 75, -0.65, 0.65));
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+          this.dragAimBias.set(THREE.MathUtils.clamp(dx / 62, -1, 1), THREE.MathUtils.clamp(-dy / 70, -0.85, 0.85));
         } else {
           this.dragAimBias.set(0, 0);
         }
@@ -5048,8 +5076,10 @@ class BadmintonGame {
     const minZ = COURT.SHORT_SRV_Z + 0.14;
     const maxZ = (doubles ? COURT.DOUBLES_LONG_SRV_Z : COURT.HALF_L) - 0.20;
     const diagSignX = rightBox ? 1 : -1;
-    const ax = THREE.MathUtils.clamp(this.serveAimCursor.x, -1, 1);
-    const ay = THREE.MathUtils.clamp(this.serveAimCursor.y, -1, 1);
+    // Unified aim model: right-thumb drag on Serve button overrides joystick seamlessly!
+    const useDrag = this.dragAimBias && this.dragAimBias.lengthSq() > 0.012;
+    const ax = THREE.MathUtils.clamp(useDrag ? this.dragAimBias.x : this.serveAimCursor.x, -1, 1);
+    const ay = THREE.MathUtils.clamp(useDrag ? this.dragAimBias.y : this.serveAimCursor.y, -1, 1);
     // Horizontal sweep spans across the opponent's LEGAL diagonal service box!
     const tX = THREE.MathUtils.clamp(0.5 + (-ax * diagSignX) * 0.48, 0.04, 0.96);
     const tx = diagSignX * THREE.MathUtils.lerp(0.24, maxW, tX);
@@ -5058,7 +5088,7 @@ class BadmintonGame {
     if (srvType === 'ServeHigh') baseZ = THREE.MathUtils.lerp(maxZ - 1.35, maxZ, pNorm);
     else if (srvType === 'ServeFlick') baseZ = THREE.MathUtils.lerp(maxZ - 1.85, maxZ - 0.12, pNorm);
     else baseZ = THREE.MathUtils.lerp(minZ + 0.06, minZ + 0.95, pNorm);
-    const tz = THREE.MathUtils.clamp(baseZ + ay * 0.72, minZ, maxZ);
+    const tz = THREE.MathUtils.clamp(baseZ + ay * 0.85, minZ, maxZ);
     return new THREE.Vector3(tx, 0, tz);
   }
 
