@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=79';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=79';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=79';
-import { SoundBank } from './audio.js?v=79';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=79';
-import { AthleteActor } from './athlete.js?v=79';
-import { SocialMultiManager } from './multiplayer.js?v=79';
-import { getLang, setLang, t } from './i18n.js?v=79';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=79';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=79';
+} from './constants.js?v=80';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=80';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=80';
+import { SoundBank } from './audio.js?v=80';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=80';
+import { AthleteActor } from './athlete.js?v=80';
+import { SocialMultiManager } from './multiplayer.js?v=80';
+import { getLang, setLang, t } from './i18n.js?v=80';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=80';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=80';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=79';
-import { TutorialManager } from './tutorial.js?v=79';
-import { AuthCloud } from './auth.js?v=79';
+} from './gacha.js?v=80';
+import { TutorialManager } from './tutorial.js?v=80';
+import { AuthCloud } from './auth.js?v=80';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1181,12 +1181,13 @@ class BadmintonGame {
     ctx.textBaseline = 'middle';
     ctx.fillText(`BWF WORLD TOUR  •  ${theme.label}`, w / 2, 50);
 
-    const p1Lbl = (document.querySelector('.bwf-team.p1 .team-code')?.textContent || 'YOU').slice(0, 12);
-    const p2Lbl = (document.getElementById('label-opp')?.textContent || 'OPP').slice(0, 12);
-    const s1 = this.isMenuDemo ? 18 : (this.playerScore || 0);
-    const s2 = this.isMenuDemo ? 16 : (this.oppScore || 0);
-    const set1 = this.isMenuDemo ? 1 : (this.playerSets || 0);
-    const set2 = this.isMenuDemo ? 1 : (this.oppSets || 0);
+    const p1Lbl = (document.querySelector('.bwf-team.p1 .team-code')?.textContent || 'YOU').slice(0, 14);
+    const p2Lbl = (document.getElementById('label-opp')?.textContent || 'OPP').slice(0, 14);
+    const flipView = this.isOnlineMatch && !this.onlineIsHost && this.onlineSlot >= 2;
+    const s1 = this.isMenuDemo ? 18 : ((flipView ? this.oppScore : this.playerScore) || 0);
+    const s2 = this.isMenuDemo ? 16 : ((flipView ? this.playerScore : this.oppScore) || 0);
+    const set1 = this.isMenuDemo ? 1 : ((flipView ? this.oppSets : this.playerSets) || 0);
+    const set2 = this.isMenuDemo ? 1 : ((flipView ? this.playerSets : this.oppSets) || 0);
 
     // Left Team Card
     ctx.fillStyle = 'rgba(22, 163, 74, 0.22)';
@@ -2414,7 +2415,11 @@ class BadmintonGame {
         : `${custForHud.flag || ''} ${t('you', l)}`.trim();
     }
     const oppLbl = document.getElementById('label-opp');
-    if (oppLbl && (oppLbl.textContent === 'ĐỐI THỦ' || oppLbl.textContent === 'OPP')) oppLbl.textContent = t('opp', l);
+    if (this.isOnlineMatch) {
+      this._applyOnlineScoreboardNames?.();
+    } else if (oppLbl && (oppLbl.textContent === 'ĐỐI THỦ' || oppLbl.textContent === 'OPP')) {
+      oppLbl.textContent = t('opp', l);
+    }
     const shLbl = document.querySelectorAll('.micro-meter span')[1];
     if (shLbl && shLbl.firstChild) shLbl.firstChild.nodeValue = t('shuttleLbl', l) + ' ';
     setT('#btn-change-shuttle', 'changeShuttle');
@@ -4272,9 +4277,14 @@ class BadmintonGame {
       const insEl = document.getElementById('set-break-insight');
       const btnNext = document.getElementById('btn-next-set');
       if (kicker) kicker.textContent = en ? `SET ${eventData.setNum} COMPLETE` : `KẾT THÚC SET ${eventData.setNum}`;
-      if (scEl) scEl.textContent = `${eventData.pScore} - ${eventData.oScore}`;
-      if (pillEl) pillEl.textContent = en ? `SETS: ${this.playerSets} - ${this.oppSets}` : `TỈ SỐ SET: ${this.playerSets} - ${this.oppSets}`;
-      if (insEl) insEl.textContent = this._buildInsightText(eventData.stats, eventData.pScore > eventData.oScore, false, en);
+      const flipSB = this.isOnlineMatch && !this.onlineIsHost && this.onlineSlot >= 2;
+      const mySb = flipSB ? eventData.oScore : eventData.pScore;
+      const oppSb = flipSB ? eventData.pScore : eventData.oScore;
+      const mySetsSb = flipSB ? this.oppSets : this.playerSets;
+      const oppSetsSb = flipSB ? this.playerSets : this.oppSets;
+      if (scEl) scEl.textContent = `${mySb} - ${oppSb}`;
+      if (pillEl) pillEl.textContent = en ? `SETS: ${mySetsSb} - ${oppSetsSb}` : `TỈ SỐ SET: ${mySetsSb} - ${oppSetsSb}`;
+      if (insEl) insEl.textContent = this._buildInsightText(eventData.stats, mySb > oppSb, false, en);
       if (btnNext) btnNext.textContent = en ? 'WAITING FOR HOST...' : 'CHỜ CHỦ PHÒNG TIẾP TỤC...';
       this._renderStatsGrid('set-break-stats', eventData.stats, en);
       const sbEl = document.getElementById('set-break-screen');
@@ -4553,22 +4563,51 @@ class BadmintonGame {
     if (this.opp1) this.opp1.primaryOpp = this.human;
     if (this.partnerActor) this.partnerActor.primaryOpp = this.opp1;
     if (this.opp2) { this.opp2.primaryOpp = this.human; this.opp2.partner = this.opp1; if (this.opp1) this.opp1.partner = this.opp2; }
-    // Ensure scoreboard displays custom names & flags cleanly for both Host and Guest!
-    const p1CodeEl = document.querySelector('.bwf-team.p1 .team-code');
-    const slot0 = room.slots.find(s => s.slot === 0);
-    if (p1CodeEl && slot0) {
-      const c0 = (mySlot === 0) ? myCustomLocal : slot0.custom;
-      const nm0 = (c0 && c0.name) ? `${c0.flag || ''} ${c0.name}`.trim() : (slot0.name || 'P1');
-      p1CodeEl.textContent = nm0.slice(0, 14).toUpperCase();
-    }
-    const oppNames = room.slots.filter(s => s.team > 0 && s.id).map(s => {
-      const cs = (s.slot === mySlot) ? myCustomLocal : s.custom;
-      return (cs && cs.name) ? `${cs.flag || ''} ${cs.name}`.trim() : s.name;
-    });
-    const lblOpp = document.getElementById('label-opp');
-    if (lblOpp) lblOpp.textContent = oppNames.length ? oppNames.join('/').slice(0, 14).toUpperCase() : (room.mode === 'coop2v2' ? 'BWF AI 2v2' : 'ĐỐI THỦ');
+    // Always display REAL player names with the local player's OWN team FIRST (left/top slot)!
+    this._applyOnlineScoreboardNames();
+    this.refreshScoreboard();
     const tag = room.mode === 'coop2v2' ? '🤝 CO-OP 2v2 ONLINE' : (isDoubles ? '🏆 ĐÁNH ĐÔI 2v2 ONLINE' : '⚔ ĐẤU 1v1 ONLINE');
     this.showBanner(`${tag} • PHÒNG ${room.code}`, '#4ee6ff');
+  }
+
+  _getOnlineTeamNames() {
+    const room = this.onlineRoom;
+    if (!room || !Array.isArray(room.slots)) return { myName: 'P1', oppName: 'P2', myTeam: -1 };
+    const mySlot = this.onlineSlot || 0;
+    const myTeam = mySlot >= 2 ? 1 : -1;
+    const myCustomLocal = Save.customAthlete;
+    const mySocialName = (this.social && this.social.myName) ? this.social.myName.trim() : '';
+    const myAuthName = (typeof AuthCloud !== 'undefined' && AuthCloud.profile?.displayName) ? AuthCloud.profile.displayName.trim() : '';
+
+    const fmtSlot = (s) => {
+      const isMe = s.slot === mySlot;
+      const cs = isMe ? myCustomLocal : s.custom;
+      const rawName = (isMe
+        ? (mySocialName || (cs && cs.name) || myAuthName || s.name)
+        : ((cs && cs.name) || s.name)
+      ) || `P${s.slot + 1}`;
+      const flag = (cs && cs.flag) ? `${cs.flag} ` : '';
+      return `${flag}${String(rawName).trim()}`.trim();
+    };
+
+    const myTeamSlots = room.slots.filter(s => (s.slot >= 2 ? 1 : -1) === myTeam && (s.id || s.isAI || s.slot === mySlot));
+    const oppTeamSlots = room.slots.filter(s => (s.slot >= 2 ? 1 : -1) !== myTeam && (s.id || s.isAI));
+    const myLabel = myTeamSlots.length ? myTeamSlots.map(fmtSlot).join(' / ') : (mySocialName || 'P1');
+    const oppLabel = oppTeamSlots.length ? oppTeamSlots.map(fmtSlot).join(' / ') : (room.mode === 'coop2v2' ? 'BWF AI' : 'P2');
+    return {
+      myTeam,
+      myName: myLabel.slice(0, 22).toUpperCase(),
+      oppName: oppLabel.slice(0, 22).toUpperCase()
+    };
+  }
+
+  _applyOnlineScoreboardNames() {
+    if (!this.isOnlineMatch || !this.onlineRoom) return;
+    const { myName, oppName } = this._getOnlineTeamNames();
+    const p1CodeEl = document.querySelector('.bwf-team.p1 .team-code');
+    const lblOpp = document.getElementById('label-opp');
+    if (p1CodeEl) p1CodeEl.textContent = myName;
+    if (lblOpp) lblOpp.textContent = oppName;
   }
 
   _getActorBySlot(slot) {
@@ -4716,8 +4755,10 @@ class BadmintonGame {
       this.shuttleLastTeam = snap.lt ?? this.shuttleLastTeam;
     }
 
+    // Prefer ultra-stable 5-sample min RTT/2 on fast P2P links so clock-sync jitter never pops shuttle back & forth!
+    const isFastP2P = this.social && (this.social.transportMode === 'P2P' || this.social.transportMode === 'LOCAL') && this.social.pingMs != null && this.social.pingMs < 65;
     let ageMs = this.social.pingMs != null ? (this.social.pingMs * 0.5) : 0;
-    if (snap.t != null && this.social.isClockSynced()) {
+    if (!isFastP2P && snap.t != null && this.social.isClockSynced()) {
       ageMs = this.social.getHostTimeNow() - snap.t;
     }
     const ageSec = THREE.MathUtils.clamp(ageMs / 1000, 0, NET_SHUTTLE_MAX_EXTRAP_SEC);
@@ -4750,9 +4791,14 @@ class BadmintonGame {
           this._shuttleVisualOffset.set(0, 0, 0);
         }
       } else if (err > NET_SHUTTLE_SOFT_ERR) {
-        // Gentle mid-flight drift correction preserves glass-smooth 60 FPS trajectory
-        this.shuttlePos.lerp(this._tmpProj, 0.14);
-        this.shuttleVel.lerp(this._tmpDir.set(projV.x, projV.y, projV.z), 0.14);
+        // Glass-smooth visual offset decay eliminates 30Hz micro-pops during live flight!
+        this.shuttlePos.copy(this._tmpProj);
+        this.shuttleVel.lerp(this._tmpDir.set(projV.x, projV.y, projV.z), 0.35);
+        this._shuttleVisualOffset.set(
+          THREE.MathUtils.clamp(dispX - projP.x, -0.85, 0.85),
+          THREE.MathUtils.clamp(dispY - projP.y, -0.85, 0.85),
+          THREE.MathUtils.clamp(dispZ - projP.z, -0.85, 0.85)
+        );
       }
     }
 
@@ -6706,13 +6752,16 @@ class BadmintonGame {
       document.getElementById('score-opp').textContent = this.mode === 'Tutorial' ? 6 : this.trainAttempts;
       return;
     }
-    document.getElementById('score-player').textContent = this.playerScore;
-    document.getElementById('score-opp').textContent = this.oppScore;
-    document.getElementById('sets-player').textContent = this.playerSets;
-    document.getElementById('sets-opp').textContent = this.oppSets;
+    // Online perspective: ALWAYS show the local player's OWN team score & name FIRST (left/top slot)!
+    const flipView = this.isOnlineMatch && !this.onlineIsHost && this.onlineSlot >= 2;
+    document.getElementById('score-player').textContent = flipView ? this.oppScore : this.playerScore;
+    document.getElementById('score-opp').textContent = flipView ? this.playerScore : this.oppScore;
+    document.getElementById('sets-player').textContent = flipView ? this.oppSets : this.playerSets;
+    document.getElementById('sets-opp').textContent = flipView ? this.playerSets : this.oppSets;
     document.getElementById('score-sets').textContent = `SET ${this.playerSets + this.oppSets + 1}`;
-    document.getElementById('srv-player').classList.toggle('on', this.servingTeam < 0);
-    document.getElementById('srv-opp').classList.toggle('on', this.servingTeam > 0);
+    document.getElementById('srv-player').classList.toggle('on', flipView ? (this.servingTeam > 0) : (this.servingTeam < 0));
+    document.getElementById('srv-opp').classList.toggle('on', flipView ? (this.servingTeam < 0) : (this.servingTeam > 0));
+    if (this.isOnlineMatch) this._applyOnlineScoreboardNames();
     this.updateJumbotronScore();
   }
 
@@ -7321,6 +7370,10 @@ class BadmintonGame {
         // Local position authority for Guest: zero-lag 60 FPS movement at any ping
         if (myAct) {
           myAct.stepKinematics(gx, gz, dt, this.sound, false);
+          if (this.isRallyActive && this.shuttleInFlight) {
+            myAct.updatePreSwingGrip(this.shuttlePos);
+            if (!myAct.isSwinging) myAct.resetBodyOrientation(this.shuttlePos);
+          }
           // ONLY clamp Guest to serve box during genuine pre-serve prep (NEVER during rally, hit, or point-end!)
           if (this._netWaitingServe && !this.isRallyActive && !this.shuttleInFlight) {
             this.clampActorToServeBox(myAct, myAct.teamSide);
@@ -7339,22 +7392,27 @@ class BadmintonGame {
           if (sentSeq != null) this._lastGuestInputSentSeq = sentSeq;
         }
 
-        // Local-clock adaptive snapshot interpolation buffer for remote athletes
+        // Local-clock adaptive snapshot interpolation buffer for remote athletes (exponentially damped velocity prevents leg twitch!)
         const interpDelay = this._getGuestInterpDelayMs();
         const renderTime = nowPerf - interpDelay;
+        const velSmoothA = 1 - Math.exp(-14 * dt);
         this.athletes.forEach(a => {
           if (a === myAct) return;
           const sample = this._sampleRemoteInterp(a, renderTime);
           if (sample) {
             const dx = sample.x - a.root.position.x;
             const dz = sample.z - a.root.position.z;
-            const invDt = 1 / Math.max(0.008, dt);
-            a.vel.set(dx * invDt, 0, dz * invDt);
+            const invDt = 1 / Math.max(0.012, dt);
+            const rawVx = THREE.MathUtils.clamp(dx * invDt, -9.5, 9.5);
+            const rawVz = THREE.MathUtils.clamp(dz * invDt, -9.5, 9.5);
+            a.vel.x = THREE.MathUtils.lerp(a.vel.x, rawVx, velSmoothA);
+            a.vel.z = THREE.MathUtils.lerp(a.vel.z, rawVz, velSmoothA);
             const moveSpd = Math.hypot(a.vel.x, a.vel.z);
             a.root.position.set(sample.x, sample.y, sample.z);
-            a.root.rotation.y = sample.rotY;
+            a.root.rotation.y = this._shortestAngleLerp(a.root.rotation.y, sample.rotY, 1 - Math.exp(-18 * dt));
             a.updateLocomotionBlendTree(dt, moveSpd / Math.max(0.1, a.attrs.moveSpeed));
           }
+          if (this.isRallyActive && this.shuttleInFlight) a.updatePreSwingGrip(this.shuttlePos);
           if (a.mixer) a.mixer.update(dt);
           a.closeRightHandFingers();
           if (this.shuttleInFlight) a.updateHeadTracking(this.shuttlePos);
@@ -7381,7 +7439,9 @@ class BadmintonGame {
         } else {
           this._shuttleVisualOffset.set(0, 0, 0);
         }
-        this.shuttleTrail.update(this.shuttlePos, this.camera.position, this.shuttleInFlight);
+        // Pass visual shuttle position so trail never detaches during smooth offset decay!
+        this._tmpProj.copy(this.shuttlePos).add(this._shuttleVisualOffset);
+        this.shuttleTrail.update(this._tmpProj, this.camera.position, this.shuttleInFlight);
       } else if (this.isOnlineMatch && this.onlineIsHost) {
         // Host online path: tracks bounded Guest position smoothly and runs authoritative shuttle
         const nowPerf = performance.now();

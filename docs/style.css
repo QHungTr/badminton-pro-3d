@@ -444,7 +444,7 @@ button, input, select, textarea {
 .team-stripe { width: 4px; height: 22px; border-radius: 3px; }
 .bwf-team.p1 .team-stripe { background: linear-gradient(180deg, #35f5c6, #0ea87a); }
 .bwf-team.p2 .team-stripe { background: linear-gradient(180deg, #ff7b47, #d9381e); }
-.team-code { font-size: clamp(11px, 1.4vw, 14px); letter-spacing: 0.4px; }
+.team-code { font-size: clamp(11px, 1.35vw, 13.5px); letter-spacing: 0.3px; white-space: nowrap; max-width: 165px; overflow: hidden; text-overflow: ellipsis; }
 .bwf-team.p1 .team-code { color: #35f5c6; }
 .bwf-team.p2 .team-code { color: #ff9a6b; }
 .srv-ind { width: 8px; height: 8px; border-radius: 50%; background: transparent; transition: background 0.15s; }

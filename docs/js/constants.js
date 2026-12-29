@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=79';
+export const ASSET_VERSION = 'v=80';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -221,13 +221,13 @@ export const NET_HISTORY_MS = 420;
 export const NET_MAX_REWIND_MS = 260;
 export const NET_MAX_SHOT_AGE_MS = 650;
 export const NET_INPUT_TIMEOUT_MS = 480;
-export const NET_INTERP_DELAY_P2P_MS = 50;
-export const NET_INTERP_DELAY_HIGH_P2P_MS = 75;
-export const NET_INTERP_DELAY_CLOUD_MS = 95;
-export const NET_REMOTE_MAX_EXTRAP_MS = 60;
-export const NET_SHUTTLE_SNAP_ERR = 0.95;
-export const NET_SHUTTLE_SOFT_ERR = 0.16;
-export const NET_VISUAL_DECAY_RATE = 16;
+export const NET_INTERP_DELAY_P2P_MS = 72;
+export const NET_INTERP_DELAY_HIGH_P2P_MS = 96;
+export const NET_INTERP_DELAY_CLOUD_MS = 115;
+export const NET_REMOTE_MAX_EXTRAP_MS = 85;
+export const NET_SHUTTLE_SNAP_ERR = 1.15;
+export const NET_SHUTTLE_SOFT_ERR = 0.08;
+export const NET_VISUAL_DECAY_RATE = 14;
 export const NET_REMOTE_MAX_BUF = 24;
 export const NET_REMOTE_BUF_MAX_AGE_MS = 700;
 export const NET_SHUTTLE_MAX_EXTRAP_SEC = 0.24;
