@@ -144,12 +144,25 @@ export class TutorialManager {
     this.game = game;
     this.active = false;
     this.stepIdx = 0;
+    this.phase = 'demo'; // 'demo' = show animated card (rally paused) | 'play' = card hidden, 100% clear court!
+    this.repsDone = 0;
+    this.repsGoal = 3;
     this.feedTimer = 0;
     this.stepAdvanceTimer = 0;
     this.stepCompleted = false;
     this.moveTarget = new THREE.Vector3(-1.35, 0.02, -2.65);
     this.missCount = 0;
     this._highlightedEls = [];
+    this._bound = false;
+  }
+
+  _bindButtons() {
+    if (this._bound) return;
+    this._bound = true;
+    const prac = document.getElementById('btn-tut-practice');
+    if (prac) prac.onclick = (e) => { e.stopPropagation(); this.startPracticePhase(); };
+    const reopen = document.getElementById('btn-tut-reopen');
+    if (reopen) reopen.onclick = (e) => { e.stopPropagation(); this.showDemoCard(); };
   }
 
   get currentStep() {
@@ -158,6 +171,7 @@ export class TutorialManager {
 
   start() {
     const g = this.game;
+    this._bindButtons();
     this.active = true;
     this.stepIdx = 0;
     this.stepCompleted = false;
@@ -166,8 +180,6 @@ export class TutorialManager {
 
     // Launch a clean Training-like match setup in Tutorial mode
     g.startMatch('Tutorial', 0, 0);
-    const bar = document.getElementById('tutorial-bar');
-    if (bar) bar.classList.add('active');
     const isMandatory = !localStorage.getItem('bp_tut_done');
     const skipBtn = document.getElementById('btn-tut-skip');
     const exitBtn = document.getElementById('btn-tut-exit');
@@ -183,10 +195,46 @@ export class TutorialManager {
     this.clearHighlights();
     const bar = document.getElementById('tutorial-bar');
     if (bar) bar.classList.remove('active');
+    const pill = document.getElementById('tut-mini-pill');
+    if (pill) pill.classList.remove('active', 'ok');
     const doneEl = document.getElementById('tutorial-complete-screen');
     if (doneEl) doneEl.classList.remove('active');
     if (this.game.trainingRing) this.game.trainingRing.visible = false;
     if (returnToMenu) this.game.showMenu();
+  }
+
+  showDemoCard() {
+    if (!this.active) return;
+    this.phase = 'demo';
+    const bar = document.getElementById('tutorial-bar');
+    const pill = document.getElementById('tut-mini-pill');
+    if (bar) bar.classList.add('active');
+    if (pill) pill.classList.remove('active');
+    this.renderBar();
+    this.applyHighlights(this.currentStep);
+  }
+
+  startPracticePhase() {
+    if (!this.active) return;
+    const g = this.game;
+    this.phase = 'play';
+    this.feedTimer = 0.45;
+    if (g.sound) g.sound.play('click');
+    const bar = document.getElementById('tutorial-bar');
+    const pill = document.getElementById('tut-mini-pill');
+    if (bar) bar.classList.remove('active');
+    if (pill) { pill.classList.add('active'); pill.classList.remove('ok'); }
+    this.renderMiniPill();
+    // Re-open serve ball immediately on step 'serve'
+    const step = this.currentStep;
+    if (step && step.id === 'serve') {
+      g.waitingPlayerServe = true;
+      g.shuttlePos.set(-1.31, 1.02, -2.02);
+      g.human.resetPos(-1.15, -2.35);
+      g.opp1.resetPos(1.15, 3.75);
+      g.human.setGrip('serve');
+    }
+    this.applyHighlights(step);
   }
 
   clearHighlights() {
@@ -225,9 +273,10 @@ export class TutorialManager {
     this.stepCompleted = false;
     this.stepAdvanceTimer = 0;
     this.missCount = 0;
-    this.feedTimer = 0.65;
-
+    this.repsDone = 0;
     const step = this.currentStep;
+    this.repsGoal = (step.id === 'move') ? 1 : 3;
+    this.feedTimer = 0.55;
     g.pendingImpacts = [];
     g.queuedShot = null;
     g.shuttleInFlight = false;
@@ -279,9 +328,30 @@ export class TutorialManager {
       g.opp1.resetPos(-0.3, 4.5);
     }
 
-    this.applyHighlights(step);
-    this.renderBar();
+    // Phase A: Show animated demo card FIRST (rally paused so court stays calm!)
+    this.showDemoCard();
     g.refreshScoreboard();
+  }
+
+  renderMiniPill(overrideMsg = null, isOk = false) {
+    const step = this.currentStep;
+    if (!step) return;
+    const en = this.game.lang === 'en';
+    const shortNames = {
+      move:         en ? 'MOVE' : 'DI CHUYỂN',
+      serve:        en ? 'SERVE' : 'GIAO CẦU',
+      clear:        en ? 'CLEAR' : 'PHÔNG',
+      drop:         en ? 'DROP' : 'BỎ NHỎ',
+      ground_smash: en ? 'SMASH/DRIVE' : 'ĐẬP/TẠT',
+      smash:        en ? 'JUMP+SKILL' : 'NHẢY+SKILL',
+      backhand:     en ? 'BACKHAND' : 'TRÁI TAY',
+    };
+    const pill = document.getElementById('tut-mini-pill');
+    const txt = document.getElementById('tut-mini-text');
+    const reps = document.getElementById('tut-mini-reps');
+    if (pill) pill.classList.toggle('ok', !!isOk);
+    if (txt) txt.textContent = overrideMsg || `${en ? 'STEP' : 'BƯỚC'} ${this.stepIdx + 1}/${TUTORIAL_STEPS.length} • ${shortNames[step.id] || ''}`;
+    if (reps) reps.textContent = `${this.repsDone}/${this.repsGoal}`;
   }
 
   buildVisualHtml(step, isTouch, en) {
@@ -414,6 +484,12 @@ export class TutorialManager {
     if (visEl) visEl.innerHTML = isSuccess ? `<div class="tut-release-pill" style="font-size:12px;padding:6px 14px;">✔ ${en ? 'AWESOME!' : 'CHUẨN XÁC!'}</div>` : this.buildVisualHtml(step, isTouch, en);
     if (descEl) descEl.textContent = overrideMsg || (isTouch ? copy.mobile : copy.pc);
     if (tipEl) tipEl.textContent = (isTouch && copy.tipMobile) ? copy.tipMobile : copy.tip;
+    const pracBtn = document.getElementById('btn-tut-practice');
+    if (pracBtn) {
+      pracBtn.textContent = this.repsGoal === 1
+        ? (en ? '▶ START (MOVE TO RING)' : '▶ BẮT ĐẦU (CHẠY VÀO VÒNG)')
+        : (en ? `▶ PRACTICE (${this.repsGoal} SHOTS)` : `▶ THỰC HÀNH (${this.repsGoal} QUẢ)`);
+    }
     if (bar) bar.classList.toggle('tut-ok', !!isSuccess);
     if (pipsEl) {
       pipsEl.innerHTML = TUTORIAL_STEPS.map((_, i) =>
@@ -458,88 +534,113 @@ export class TutorialManager {
     g.launchShuttle(fStart, fTgt, 1, fShot, g.opp1, false, 1.0);
   }
 
+  registerRep(hitMsg) {
+    if (!this.active || this.stepCompleted) return;
+    const en = this.game.lang === 'en';
+    this.repsDone = Math.min(this.repsGoal, this.repsDone + 1);
+    const step = this.currentStep;
+    if (this.repsDone >= this.repsGoal) {
+      this.markStepDone(hitMsg || (en ? '✔ Step complete!' : '✔ Hoàn thành bước!'));
+      return;
+    }
+    this.game.sound.play('win', 0.45);
+    if (this.game.showTimingFeedback) {
+      this.game.showTimingFeedback(`${this.repsDone}/${this.repsGoal} ✔`, '#2ef59d');
+    }
+    this.renderMiniPill(null, true);
+    setTimeout(() => {
+      if (this.active && !this.stepCompleted && this.phase === 'play') this.renderMiniPill(null, false);
+    }, 550);
+    // Reset serve ball neatly for the next serve rep!
+    if (step && step.id === 'serve') {
+      const g = this.game;
+      setTimeout(() => {
+        if (!this.active || this.stepCompleted || !step || this.currentStep.id !== 'serve') return;
+        g.shuttleInFlight = false;
+        g.isRallyActive = false;
+        g.pendingImpacts = [];
+        g.waitingPlayerServe = true;
+        g.human.resetPos(-1.15, -2.35);
+        g.opp1.resetPos(1.15, 3.75);
+        g.shuttlePos.set(-1.31, 1.02, -2.02);
+        g.human.setGrip('serve');
+      }, 950);
+    } else {
+      this.feedTimer = 1.15;
+    }
+  }
+
   markStepDone(successMsg) {
     if (this.stepCompleted) return;
     this.stepCompleted = true;
     this.stepAdvanceTimer = 1.25;
     this.clearHighlights();
     this.game.sound.play('win', 0.85);
-    this.renderBar(successMsg, true);
+    // Keep court clean during celebration — show green mini pill!
+    const bar = document.getElementById('tutorial-bar');
+    const pill = document.getElementById('tut-mini-pill');
+    if (bar) bar.classList.remove('active');
+    if (pill) pill.classList.add('active', 'ok');
+    this.renderMiniPill(successMsg, true);
   }
 
   onPlayerServe() {
-    if (!this.active || this.stepCompleted) return;
+    if (!this.active || this.stepCompleted || this.phase !== 'play') return;
     const step = this.currentStep;
     if (step && step.id === 'serve') {
       const en = this.game.lang === 'en';
-      this.markStepDone(en ? '✔ Great serve! Moving to next drill...' : '✔ Giao cầu chuẩn xác! Sang bước tiếp theo...');
+      this.registerRep(en ? '✔ 3/3 Serves done!' : '✔ Đủ 3 quả giao cầu!');
     }
   }
 
   onPlayerStroke(shotType, isBackhand) {
-    if (!this.active || this.stepCompleted) return;
+    if (!this.active || this.stepCompleted || this.phase !== 'play') return;
     const step = this.currentStep;
     if (!step) return;
     const en = this.game.lang === 'en';
 
     if (step.id === 'clear') {
       if (shotType === 'Clear' || shotType === 'AttackClear' || shotType === 'Lift' || this.missCount >= 1) {
-        this.markStepDone(en ? '✔ Clean deep Clear!' : '✔ Tuyệt vời! Quả Phông cầu rất sâu và đẹp!');
+        this.registerRep(en ? '✔ 3/3 Clears done!' : '✔ Đủ 3 quả Phông!');
       } else {
-        this.renderBar(en ? 'Try tapping the blue CLEAR button!' : 'Hãy thử bấm nút PHÔNG (xanh dương) nhé!');
+        this.renderMiniPill(en ? 'Hold CLEAR (blue / J)!' : 'Giữ nút PHÔNG (xanh / J)!');
       }
     } else if (step.id === 'drop') {
       if (shotType === 'Drop' || shotType === 'NetShot' || this.missCount >= 1) {
-        this.markStepDone(en ? '✔ Silky Drop shot right over the net!' : '✔ Quá mượt! Bỏ nhỏ sát mép lưới cực chuẩn!');
+        this.registerRep(en ? '✔ 3/3 Drops done!' : '✔ Đủ 3 quả Bỏ nhỏ!');
       } else {
-        this.renderBar(en ? 'Hold DROP (green), drag aim near the net and release!' : 'Giữ nút BỎ NHỎ (xanh lá), kéo aim sát lưới rồi thả!');
+        this.renderMiniPill(en ? 'Hold DROP (green / K)!' : 'Giữ BỎ NHỎ (xanh lá / K)!');
       }
     } else if (step.id === 'ground_smash') {
       if (shotType === 'Smash' || shotType === 'Drive' || shotType === 'JumpSmash' || this.missCount >= 1) {
-        this.markStepDone(en ? '✔ Crisp ground Smash/Drive! Next: Jump + Drag!' : '✔ Đập/Tạt dưới đất cực chuẩn! Giờ học Nhảy + Kéo kỹ năng!');
+        this.registerRep(en ? '✔ 3/3 Smashes done!' : '✔ Đủ 3 quả Đập/Tạt!');
       } else {
-        this.renderBar(en ? 'Hold SMASH (red / L) on the ground, aim cross-court & release!' : 'Đứng dưới đất, giữ nút ĐẬP (đỏ / L), kéo aim chéo sân rồi thả!');
+        this.renderMiniPill(en ? 'Hold SMASH (red / L)!' : 'Giữ nút ĐẬP (đỏ / L)!');
       }
     } else if (step.id === 'smash') {
-      const touch = this.isTouchUI();
-      if (shotType === 'JumpSmash' || shotType === 'JumpDrop' || shotType === 'JumpClear' || shotType === 'JumpDrive') {
-        const isFake = shotType === 'JumpDrop' || shotType === 'JumpClear';
-        this.markStepDone(en
-          ? (isFake ? '✔🔥 Masterful 2-Beat Mid-Air Deception!' : '✔🔥 Explosive Mid-Air JUMP SMASH!')
-          : (isFake ? '✔🔥 Quá đẳng cấp! Cú NHẢY LỪA 2 NHỊP chuẩn Taufik!' : '✔🔥 Quá cháy! Cú NHẢY ĐẬP trên không uy lực!'));
-      } else if (shotType === 'Smash' || this.missCount >= 1) {
-        this.markStepDone(en
-          ? (touch ? '✔ Powerful Smash! (Hold ⬆ JUMP then drag into ▲ SMASH to charge & jump-smash!)' : '✔ Powerful Smash! (Hold SPACE then press L for Jump Smash!)')
-          : (touch ? '✔ Đập cầu mạnh! (Mẹo: giữ ⬆ NHẢY rồi kéo vào ▲ ĐẬP để nạp lực nhảy đập!)' : '✔ Đập cầu mạnh! (Mẹo: giữ SPACE rồi bấm L để nhảy đập!)'));
+      if (shotType === 'JumpSmash' || shotType === 'JumpDrop' || shotType === 'JumpClear' || shotType === 'JumpDrive' || shotType === 'Smash' || this.missCount >= 1) {
+        this.registerRep(en ? '✔ 3/3 Jump combos done!' : '✔ Đủ 3 quả Nhảy + Skill!');
       } else {
-        this.renderBar(en
-          ? (touch ? 'Hold ⬆ JUMP first, then drag onto ▲ SMASH and release!' : 'Hold SPACE then press L (Jump Smash) or K (Slice Drop)!')
-          : (touch ? 'Bấm GIỮ nút ⬆ NHẢY trước, rồi kéo sang nút ▲ ĐẬP và thả tay!' : 'Giữ phím SPACE rồi bấm L (Nhảy Đập) hoặc K (Chém/Xoa)!'));
+        this.renderMiniPill(en ? 'Hold JUMP → drag SMASH!' : 'Giữ NHẢY → kéo sang ĐẬP!');
       }
     } else if (step.id === 'backhand') {
-      if (isBackhand) {
-        this.markStepDone(en ? '✔⚡ Clean Auto-Backhand!' : '✔⚡ Quá đỉnh! Nhân vật đã tự đánh Trái tay (Backhand)!');
+      if (isBackhand || this.missCount >= 2) {
+        this.registerRep(en ? '✔ 3/3 Backhands done!' : '✔ Đủ 3 quả Trái tay!');
       } else {
         this.missCount++;
-        if (this.missCount >= 2) {
-          this.markStepDone(en ? '✔ Great return! Whenever the shuttle is on your left, Backhand triggers automatically.' : '✔ Đánh trả tốt! Cứ để cầu nằm bên TRÁI người là game tự ra đòn Trái tay!');
-        } else {
-          this.renderBar(en ? 'Keep the shuttle on your LEFT side (stand slightly right of the ring) for Auto Backhand!' : 'Đứng hơi lệch phải vòng tròn để cầu nằm bên TRÁI người, rồi bấm PHÔNG / BỎ NHỎ nhé!');
-        }
+        this.renderMiniPill(en ? 'Hit shuttle on LEFT side!' : 'Để cầu bên TRÁI người!');
       }
     }
   }
 
   onShuttleLanded() {
-    if (!this.active || this.stepCompleted) return;
+    if (!this.active || this.stepCompleted || this.phase !== 'play') return;
     const step = this.currentStep;
     if (!step || step.id === 'move' || step.id === 'serve') return;
     this.missCount++;
     this.feedTimer = 0.85;
     const en = this.game.lang === 'en';
-    this.renderBar(en
-      ? 'Almost! Move into the ring and tap as soon as it turns GREEN!'
-      : 'Suýt trúng! Chạy vào vòng tròn và bấm nút ngay khi vòng tròn hóa XANH LÁ nhé!');
+    this.renderMiniPill(en ? 'Try again — shuttle fed!' : 'Đánh lại nhé — đang thả cầu!');
   }
 
   skipStep() {
@@ -561,6 +662,9 @@ export class TutorialManager {
       }
       return;
     }
+
+    // While Phase A (Demo Card) is displayed, keep the court calm (don't feed shuttles yet!)
+    if (this.phase === 'demo') return;
 
     if (step.id === 'move') {
       if (g.trainingRing) {
@@ -598,6 +702,8 @@ export class TutorialManager {
     localStorage.setItem('bp_tut_done', '1');
     const bar = document.getElementById('tutorial-bar');
     if (bar) bar.classList.remove('active');
+    const pill = document.getElementById('tut-mini-pill');
+    if (pill) pill.classList.remove('active', 'ok');
     if (g.trainingRing) g.trainingRing.visible = false;
 
     const firstTime = !localStorage.getItem('bp_tut_rewarded');

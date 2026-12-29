@@ -2393,10 +2393,89 @@ body.is-pc .bh-indicator {
   14%, 38% { transform: scale(1.1); box-shadow: 0 0 14px rgba(255,180,60,1); border-color: #fff; }
   46%, 100% { transform: scale(1); }
 }
+/* ===== 2-PHASE PRACTICE BUTTON & CLEAR-COURT MINI PILL ===== */
+.tut-cta-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+.tut-practice-btn {
+  border: none;
+  border-radius: 99px;
+  padding: 7px 22px;
+  background: linear-gradient(90deg, #10b981, #2ef59d);
+  color: #062118;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(46, 245, 157, 0.45);
+  animation: tutSpotPulse 0.85s infinite alternate ease-in-out;
+}
+.tut-practice-btn:active { transform: scale(0.96); }
+
+.tut-mini-pill {
+  position: fixed;
+  top: calc(12px + var(--sat));
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 13px;
+  border-radius: 99px;
+  background: rgba(7, 16, 32, 0.86);
+  border: 1.5px solid rgba(53, 245, 198, 0.78);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  color: #e8f7ff;
+  font-size: 11px;
+  font-weight: 800;
+  z-index: 62;
+  white-space: nowrap;
+}
+.tut-mini-pill.active { display: inline-flex; }
+.tut-mini-pill.ok {
+  border-color: #2ef59d;
+  background: rgba(8, 42, 34, 0.94);
+  box-shadow: 0 0 18px rgba(46, 245, 157, 0.7);
+}
+.tut-mini-reps {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #ffd65a;
+  color: #081222;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+.tut-mini-pill.ok .tut-mini-reps { background: #2ef59d; }
+.tut-reopen-btn {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
 @media (max-height: 460px) {
   .tut-visual { padding: 4px 7px; min-height: 44px; margin: 2px 0; }
   .tut-touch-stage { transform: scale(0.86); transform-origin: center; margin: -3px -10px; }
   .tut-seq { gap: 4px; }
+  .tut-practice-btn { padding: 5px 18px; font-size: 11px; }
+  .tut-mini-pill {
+    top: calc(7px + var(--sat));
+    font-size: 9.5px;
+    padding: 3px 7px 3px 10px;
+    gap: 5px;
+  }
+  .tut-mini-reps { font-size: 9.5px; padding: 1px 6px; }
+  .tut-reopen-btn { width: 17px; height: 17px; font-size: 10px; }
 }
 @keyframes swipeBounce {
   0% { transform: translate(-50%, 4px); }
@@ -2407,7 +2486,13 @@ body.is-pc .bh-indicator {
 }
 #hud-screen:has(#tutorial-bar.active) .bwf-speed-box { display: none; }
 @media (max-height: 460px) {
-  .tutorial-bar { top: calc(56px + var(--sat)); width: min(500px, 72vw); padding: 5px 10px; }
+  .tutorial-bar {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(440px, 74vw);
+    padding: 7px 11px;
+    z-index: 75;
+  }
   .tut-pip { width: 8px; }
   .tut-step-title { font-size: 9.5px; }
   .tut-mini-btn { font-size: 9px; padding: 2px 6px; }

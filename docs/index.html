@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Badminton Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#08101f" />
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=117" />
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=117" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=117" />
-  <link rel="manifest" href="manifest.json?v=117" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=118" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=118" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=118" />
+  <link rel="manifest" href="manifest.json?v=118" />
   <title>Badminton Pro 3D • BWF World Tour</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=117" />
+  <link rel="stylesheet" href="style.css?v=118" />
   <script type="importmap">
     {
       "imports": {
@@ -616,19 +616,27 @@
       </div>
     </div>
 
-    <!-- Interactive 7-Step Visual Animated Coach Guide Bar (Shown during Tutorial mode only) -->
+    <!-- Interactive 7-Step Visual Animated Coach Guide (Phase A: Demo Card -> Phase B: Clear Court Mini-Pill!) -->
     <div id="tutorial-bar" class="tutorial-bar">
       <div class="tut-top-row">
         <span id="tut-step-title" class="tut-step-title">BƯỚC 1/7 • DI CHUYỂN</span>
         <div id="tut-pips" class="tut-pips"></div>
         <div class="tut-btn-row">
-          <button class="tut-mini-btn" id="btn-tut-skip">Bỏ qua bước ›</button>
+          <button class="tut-mini-btn" id="btn-tut-skip">Bỏ qua ›</button>
           <button class="tut-mini-btn danger" id="btn-tut-exit">✕ Thoát</button>
         </div>
       </div>
       <div id="tut-visual" class="tut-visual" aria-hidden="true"></div>
       <div id="tut-step-desc" class="tut-step-desc"></div>
       <div id="tut-step-tip" class="tut-step-tip"></div>
+      <div class="tut-cta-row">
+        <button id="btn-tut-practice" class="tut-practice-btn">▶ THỰC HÀNH (3 QUẢ)</button>
+      </div>
+    </div>
+    <div id="tut-mini-pill" class="tut-mini-pill">
+      <span id="tut-mini-text">BƯỚC 1/7</span>
+      <span id="tut-mini-reps" class="tut-mini-reps">0/3</span>
+      <button id="btn-tut-reopen" class="tut-reopen-btn" title="Xem lại hướng dẫn">?</button>
     </div>
   </div>
 
@@ -739,7 +747,7 @@
     <div class="auth-card">
       <div class="auth-head">
         <button class="auth-lang-btn" id="btn-auth-lang" type="button" title="VI / EN">🌐 VI</button>
-        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=117" alt="Badminton Pro 3D" width="52" height="52" />
+        <img class="auth-app-icon" src="assets/icons/icon-192.png?v=118" alt="Badminton Pro 3D" width="52" height="52" />
         <h1 class="auth-title">BADMINTON PRO 3D</h1>
         <div class="auth-subtitle">BWF WORLD TOUR</div>
         <p class="auth-tagline" id="auth-tagline">Đấu cầu lông 3D chân thực · miễn phí trên máy tính &amp; điện thoại</p>
@@ -859,6 +867,6 @@
 
   <div id="mp-invite-popup" class="mp-invite-popup" aria-live="polite"></div>
   <div id="toast-msg" class="toast-msg"></div>
-  <script type="module" src="js/main.js?v=117"></script>
+  <script type="module" src="js/main.js?v=118"></script>
 </body>
 </html>
