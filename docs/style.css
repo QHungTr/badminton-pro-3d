@@ -1448,14 +1448,19 @@ body:has(#menu-screen.active) .mp-invite-popup {
   box-shadow: 0 6px 20px rgba(0,0,0,0.62); display: none;
 }
 
-.challenge-btn {
-  position: absolute; top: 44%; left: 50%; transform: translateX(-50%);
-  pointer-events: auto; touch-action: manipulation; z-index: 38;
-  border: 2px solid #fff;
-  background: linear-gradient(135deg, #f58a1f, #d94c14);
-  color: #fff; font-weight: 800; font-size: 15px; padding: 11px 22px;
-  border-radius: 99px; cursor: pointer; box-shadow: 0 8px 25px rgba(0,0,0,0.65);
-  animation: pulseShuttle 0.85s infinite alternate;
+/* Compact Hawk-Eye Challenge pill seated right beside Swap Shuttle button */
+.util-btn.challenge-pill {
+  background: linear-gradient(135deg, rgba(245, 138, 31, 0.94), rgba(217, 76, 20, 0.94)) !important;
+  border: 1.5px solid #ffd65a !important;
+  color: #fff !important;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(245, 138, 31, 0.45);
+  animation: pulseShuttle 0.75s infinite alternate;
+}
+.util-btn.challenge-pill.urgent {
+  background: linear-gradient(135deg, #ef4444, #b91c1c) !important;
+  border-color: #fff !important;
 }
 
 .replay-overlay {
