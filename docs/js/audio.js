@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ASSET_VERSION } from './constants.js?v=113';
+import { ASSET_VERSION } from './constants.js?v=114';
 
 // ============================================================================
 // HYBRID PURE BADMINTON AUDIO ENGINE
@@ -48,6 +48,11 @@ export class SoundBank {
       drop_2: 'assets/audio/sfx_drop_2.wav' + V,
       net: 'assets/audio/sfx_net_hit.wav' + V,
       squeak: 'assets/audio/sfx_shoe_squeak.wav' + V,
+      squeak_2: 'assets/audio/sfx_shoe_squeak_2.wav' + V,
+      squeak_3: 'assets/audio/sfx_shoe_squeak_3.wav' + V,
+      jump_takeoff: 'assets/audio/sfx_jump_takeoff.wav' + V,
+      jump_land: 'assets/audio/sfx_jump_land.wav' + V,
+      jump_land_2: 'assets/audio/sfx_jump_land_2.wav' + V,
       cheer: 'assets/audio/sfx_crowd_cheer.wav' + V,
       win: 'assets/audio/sfx_point_win.wav' + V,
       lose: 'assets/audio/sfx_point_lose.wav' + V,
@@ -256,11 +261,47 @@ export class SoundBank {
       cSrc.start(t0); cSrc.stop(t0 + len + 0.01);
     }
   }
-  playSqueak(worldX = 0, isMenuDemo = false) {
+  playSqueak(worldX = 0, isMenuDemo = false, intensity = 1.0) {
     const now = performance.now();
-    if (now - this.lastSqueak < 380) return;
+    if (now - this.lastSqueak < 320) return;
     this.lastSqueak = now;
+    const pool = ['squeak', 'squeak_2', 'squeak_3'].filter(k => this.buffers[k]);
+    if (pool.length === 0) return;
+    const prev = this.lastVariant && this.lastVariant._sq;
+    const avail = pool.length > 1 ? pool.filter(k => k !== prev) : pool;
+    const key = avail[Math.floor(Math.random() * avail.length)];
+    if (this.lastVariant) this.lastVariant._sq = key;
     const pan = THREE.MathUtils.clamp(-worldX / 3.8, -0.6, 0.6);
-    this.play('squeak', isMenuDemo ? 0.10 : 0.28, 0.92 + Math.random() * 0.16, pan, 'court');
+    const vol = (isMenuDemo ? 0.06 : (0.20 + 0.09 * Math.min(1.2, intensity)));
+    const rate = 0.91 + Math.random() * 0.20;
+    // Soften high-end slightly (7200Hz LP) so rubber squeak sits naturally in an indoor BWF hall!
+    this.play(key, vol, rate, pan, 'court', 7200);
+  }
+  playJumpTakeoff(worldX = 0, isMenuDemo = false) {
+    const now = performance.now();
+    if (now - (this.lastJump || 0) < 220) return;
+    this.lastJump = now;
+    const pan = THREE.MathUtils.clamp(-worldX / 3.8, -0.6, 0.6);
+    const vol = isMenuDemo ? 0.12 : 0.36;
+    const rate = 0.94 + Math.random() * 0.14;
+    if (this.buffers.jump_takeoff) {
+      this.play('jump_takeoff', vol, rate, pan, 'court', 5600);
+    }
+    // Subtle quick sneaker grip chirp (only 45% of takeoffs so it feels organic, never plastic!)
+    if (this.buffers.squeak_3 && Math.random() < 0.45 && !isMenuDemo) {
+      this.play('squeak_3', 0.11, 0.96 + Math.random() * 0.14, pan, 'court', 6800);
+    }
+  }
+  playJumpLand(worldX = 0, isMenuDemo = false, intensity = 1.0) {
+    const now = performance.now();
+    if (now - (this.lastLand || 0) < 180) return;
+    this.lastLand = now;
+    const pool = ['jump_land', 'jump_land_2'].filter(k => this.buffers[k]);
+    if (pool.length === 0) return;
+    const key = pool[Math.floor(Math.random() * pool.length)];
+    const pan = THREE.MathUtils.clamp(-worldX / 3.8, -0.6, 0.6);
+    const vol = (isMenuDemo ? 0.14 : 0.42) * THREE.MathUtils.clamp(intensity, 0.55, 1.25);
+    const rate = 0.93 + Math.random() * 0.15;
+    this.play(key, vol, rate, pan, 'court', 5200);
   }
 }

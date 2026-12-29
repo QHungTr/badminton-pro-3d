@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=113';
-import { getShoePalette } from './shoes.js?v=113';
-import { getRacketVisualPalette } from './rackets.js?v=113';
-import { stepShuttle } from './physics.js?v=113';
-import { createSoftBlobShadow } from './vfx.js?v=113';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=114';
+import { getShoePalette } from './shoes.js?v=114';
+import { getRacketVisualPalette } from './rackets.js?v=114';
+import { stepShuttle } from './physics.js?v=114';
+import { createSoftBlobShadow } from './vfx.js?v=114';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -2130,9 +2130,13 @@ export class AthleteActor {
       this.verticalVel -= gEff * dt;
       this.verticalY += this.verticalVel * dt;
       if (this.verticalY <= 0) {
+        const impactVel = Math.abs(this.verticalVel);
         this.verticalY = 0;
         this.verticalVel = 0;
         this.isJumping = false;
+        if (soundBank && soundBank.playJumpLand && impactVel > 1.2) {
+          soundBank.playJumpLand(this.root.position.x, isMenuDemo, Math.min(1.2, impactVel / 4.2));
+        }
         this.isHoldJump = false;
         this.holdHangTime = 0;
         this.isJumpSmashCoil = false;

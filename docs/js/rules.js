@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COURT, SHUTTLE_RADIUS } from './constants.js?v=113';
-import { getLang } from './i18n.js?v=113';
+import { COURT, SHUTTLE_RADIUS } from './constants.js?v=114';
+import { getLang } from './i18n.js?v=114';
 
 // ============================================================================
 // OFFICIAL BWF 2v2 DOUBLES SERVE & POSITION MANAGER
