@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=88';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=88';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=88';
-import { SoundBank } from './audio.js?v=88';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=88';
-import { AthleteActor } from './athlete.js?v=88';
-import { SocialMultiManager } from './multiplayer.js?v=88';
-import { getLang, setLang, t } from './i18n.js?v=88';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=88';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=88';
+} from './constants.js?v=89';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=89';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=89';
+import { SoundBank } from './audio.js?v=89';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=89';
+import { AthleteActor } from './athlete.js?v=89';
+import { SocialMultiManager } from './multiplayer.js?v=89';
+import { getLang, setLang, t } from './i18n.js?v=89';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=89';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=89';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=88';
-import { TutorialManager } from './tutorial.js?v=88';
-import { AuthCloud } from './auth.js?v=88';
+} from './gacha.js?v=89';
+import { TutorialManager } from './tutorial.js?v=89';
+import { AuthCloud } from './auth.js?v=89';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -1534,6 +1534,17 @@ class BadmintonGame {
       if ($('input-server-url')) $('input-server-url').value = '';
       this.social.setDedicatedServer('');
     };
+    if ($('mp-invite-popup')) $('mp-invite-popup').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.joinInvite) {
+        this.sound.play('click');
+        this.social.joinRoom(btn.dataset.joinInvite, btn.dataset.host || null);
+      } else if (btn.dataset.dismissInvite) {
+        this.sound.play('click');
+        this.social.dismissInvite(btn.dataset.dismissInvite);
+      }
+    });
     // Delegated clicks for Friend Requests, Invites, Friend List & In-Room Kick/Add Friend actions
     if ($('mp-lobby-screen')) $('mp-lobby-screen').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
@@ -2172,6 +2183,7 @@ class BadmintonGame {
             this.kbChargeAir = true;
             this.kbChargePcCode = pcKeyCode;
             this.lastPreviewShot = this._resolveShotType(btnType, false, true);
+            if (localA) localA.isJumpSmashCoil = (btnType === 'Smash') && this.isAtJumpSmashSpot(localA);
             if (localA && this.isRallyActive) this.powerGauge.startCharge(btnType, localA.stamina, this.easyTouchMode, true);
             return;
           }
@@ -5535,8 +5547,8 @@ class BadmintonGame {
     act.stamina = Math.max(0, act.stamina - 10);
     act.isJumping = true;
     act.isHoldJump = !!isHold;
-    // Coil/tuck BOTH knees immediately when leaping RIGHT FROM the landing circle; relaxed hop elsewhere!
-    act.isJumpSmashCoil = this.isAtJumpSmashSpot(act);
+    // ONLY Jump Smash at the landing spot tucks knees — plain Jump & other jump shots stay straight!
+    act.isJumpSmashCoil = false;
     act.holdHangTime = 0;
     act.verticalVel = 4.25;
     act.isAirborneCoiling = true;
@@ -5798,6 +5810,7 @@ class BadmintonGame {
     } else if (shot === 'JumpDrop') {
       // UNIVERSAL MID-AIR JUMP DROP (2-Beat Fake-Smash Deception!)
       animName = isBackhand ? 'JumpBackhand' : 'JumpDrop';
+      actor.isJumpSmashCoil = false;
       fullBody = true;
       startFromAirApex = alreadyAirborne;
       impactDelay = 0.085;
@@ -5806,6 +5819,7 @@ class BadmintonGame {
     } else if (shot === 'JumpClear') {
       // UNIVERSAL MID-AIR JUMP PUNCH CLEAR (2-Beat Deception over net-rushers!)
       animName = isBackhand ? 'JumpBackhand' : 'JumpClear';
+      actor.isJumpSmashCoil = false;
       fullBody = true;
       startFromAirApex = alreadyAirborne;
       impactDelay = 0.09;
@@ -5814,6 +5828,7 @@ class BadmintonGame {
     } else if (shot === 'JumpDrive') {
       // UNIVERSAL MID-AIR JUMP DRIVE (High flat intercept!)
       animName = isBackhand ? 'JumpBackhand' : 'JumpDrive';
+      actor.isJumpSmashCoil = false;
       fullBody = true;
       startFromAirApex = alreadyAirborne;
       impactDelay = 0.08;
@@ -5822,6 +5837,7 @@ class BadmintonGame {
     } else if (shot === 'JumpSmash') {
       if (isBackhand && (sPos.y >= 1.38 || alreadyAirborne)) {
         animName = 'JumpBackhand';
+        actor.isJumpSmashCoil = false;
         fullBody = true;
         startFromAirApex = alreadyAirborne;
         impactDelay = 0.09;
@@ -5831,6 +5847,7 @@ class BadmintonGame {
         // Airborne low/mid ball on Smash -> Jump Drive!
         shot = 'JumpDrive';
         animName = 'JumpDrive';
+        actor.isJumpSmashCoil = false;
         fullBody = true;
         startFromAirApex = true;
         impactDelay = 0.08;

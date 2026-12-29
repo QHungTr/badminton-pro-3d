@@ -12,7 +12,7 @@
 //   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=88';
+import { t, getLang } from './i18n.js?v=89';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
@@ -1352,6 +1352,7 @@ export class SocialMultiManager {
     this._clearJoinTimers();
     this._closeAllRTC();
     this.incomingInvites = this.incomingInvites.filter(iv => iv.roomCode !== code);
+    this.renderInvitePopups();
     this._subscribeRoomRole(code, 'GUEST');
 
       const sendJoin = () => {
@@ -1717,9 +1718,13 @@ export class SocialMultiManager {
       this.incomingInvites = this.incomingInvites.filter(i => i.roomCode !== msg.roomCode);
       this.incomingInvites.unshift({ roomCode: msg.roomCode, mode: msg.mode, fromId, fromName: fromName || fromId, ts: Date.now() });
       this.renderUI();
-      this.game.showToast(en
-        ? `🏸 ${fromName || fromId} invited you to ${this._modeLabel(msg.mode)} (${msg.roomCode})!`
-        : `🏸 ${fromName || fromId} mời bạn chơi ${this._modeLabel(msg.mode)} (${msg.roomCode})!`);
+      this.renderInvitePopups();
+      if (this.game && this.game.sound && typeof this.game.sound.play === 'function') {
+        try { this.game.sound.play('click'); } catch {}
+      }
+      // Auto-expire popup banner after 25s (invite stays in Friends list if ignored)
+      clearTimeout(this._invPopupTimer);
+      this._invPopupTimer = setTimeout(() => this.renderInvitePopups(), 25500);
       return;
     }
     if (type === 'ROOM_JOIN') {
@@ -1879,7 +1884,40 @@ export class SocialMultiManager {
     });
   }
 
+  dismissInvite(roomCode) {
+    this.incomingInvites = this.incomingInvites.filter(iv => iv.roomCode !== roomCode);
+    this.renderUI();
+    this.renderInvitePopups();
+  }
+
+  renderInvitePopups() {
+    const wrap = document.getElementById('mp-invite-popup');
+    if (!wrap) return;
+    const en = getLang() === 'en';
+    const now = Date.now();
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const active = this.incomingInvites.filter(iv => (now - (iv.ts || 0)) < 25000).slice(0, 3);
+    const html = active.map(iv => `
+      <div class="mp-inv-card">
+        <div class="mp-inv-icon">🏸</div>
+        <div class="mp-inv-body">
+          <div class="mp-inv-title">${esc(iv.fromName || iv.fromId)}</div>
+          <div class="mp-inv-sub">${en ? 'Invited you •' : 'Mời chơi'} ${esc(this._modeLabel(iv.mode))} • <b>${esc(iv.roomCode)}</b></div>
+        </div>
+        <div class="mp-inv-actions">
+          <button type="button" class="mp-inv-join" data-join-invite="${esc(iv.roomCode)}" data-host="${esc(iv.fromId)}">${en ? 'JOIN' : 'VÀO'}</button>
+          <button type="button" class="mp-inv-close" data-dismiss-invite="${esc(iv.roomCode)}" aria-label="Close">✕</button>
+        </div>
+      </div>
+    `).join('');
+    if (wrap._lastHtml !== html) {
+      wrap.innerHTML = html;
+      wrap._lastHtml = html;
+    }
+  }
+
   renderUI() {
+    this.renderInvitePopups();
     const en = getLang() === 'en';
     const idEl = document.getElementById('my-friend-id');
     if (idEl) idEl.textContent = this.myId;

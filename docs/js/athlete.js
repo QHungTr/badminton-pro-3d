@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=88';
-import { stepShuttle } from './physics.js?v=88';
-import { createSoftBlobShadow } from './vfx.js?v=88';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=89';
+import { stepShuttle } from './physics.js?v=89';
+import { createSoftBlobShadow } from './vfx.js?v=89';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -41,6 +41,8 @@ export class AthleteActor {
     this.rightArmBone = null;
     this.rightForeArmBone = null;
     this.rightHandBone = null;
+    this.leftArmBone = null;
+    this.leftForeArmBone = null;
     this.leftHandBone = null;
     this.spine1Bone = null;
     this.fingerBones = [];
@@ -65,6 +67,8 @@ export class AthleteActor {
       if (b.name === 'RightArm') this.rightArmBone = b;
       else if (b.name === 'RightForeArm') this.rightForeArmBone = b;
       else if (b.name === 'RightHand') { rightHand = b; this.rightHandBone = b; }
+      else if (b.name === 'LeftArm') this.leftArmBone = b;
+      else if (b.name === 'LeftForeArm') this.leftForeArmBone = b;
       else if (b.name === 'LeftHand') {
         this.leftHandBone = b;
         this.leftPinchNode = new THREE.Object3D();
@@ -1061,11 +1065,16 @@ export class AthleteActor {
     };
 
     if (tw > 0.01) {
-      // Textbook BWF bow-and-arrow trophy pose:
-      // Right upper arm abducted cleanly out-right & slightly back (no shoulder jam)
-      // Right forearm angled UP & slightly back above shoulder (no backwards chicken-wing snap)
-      aimDir(rA, rF, -0.88, 0.42, -0.22, tw);
-      aimDir(rF, rH, -0.18, 0.90, -0.38, tw);
+      // Iconic BWF jump trophy pose (Lee Chong Wei / Viktor Axelsen / Tago):
+      // Right upper arm wide out to the side (~shoulder height, crisp open 90° "L")
+      // Right forearm tall straight UP beside right shoulder (racket completely clear of head/ear)
+      aimDir(rA, rF, -0.95, -0.14, -0.22, tw);
+      aimDir(rF, rH, -0.14, 0.96, -0.16, tw);
+      // Left non-racket balance arm swept wide out-left & UP-forward (open chest bow!)
+      if (this.isJumping && this.leftArmBone && this.leftForeArmBone && this.leftHandBone) {
+        aimDir(this.leftArmBone, this.leftForeArmBone, 0.80, 0.48, 0.24, tw * 0.95);
+        aimDir(this.leftForeArmBone, this.leftHandBone, 0.68, 0.68, 0.22, tw * 0.95);
+      }
     }
 
     // Smoothly eliminate impossible axial forearm twist & hyperextension across the whole overhead clip
@@ -1074,15 +1083,19 @@ export class AthleteActor {
       const maxForeY = THREE.MathUtils.degToRad(22);
       const clampedY = THREE.MathUtils.clamp(rF.rotation.y, -maxForeY, maxForeY);
       rF.rotation.y = THREE.MathUtils.lerp(rF.rotation.y, clampedY, cw);
+      if (this.leftForeArmBone) {
+        const lClampedY = THREE.MathUtils.clamp(this.leftForeArmBone.rotation.y, -maxForeY, maxForeY);
+        this.leftForeArmBone.rotation.y = THREE.MathUtils.lerp(this.leftForeArmBone.rotation.y, lClampedY, cw);
+      }
       if (nm !== 'JumpPrepCoil' && f >= 0.45) {
         const minZ = THREE.MathUtils.degToRad(-68);
         const maxZ = THREE.MathUtils.degToRad(-8);
         const clampedZ = THREE.MathUtils.clamp(rF.rotation.z, minZ, maxZ);
         rF.rotation.z = THREE.MathUtils.lerp(rF.rotation.z, clampedZ, cw);
       }
-      rH.rotation.x = THREE.MathUtils.lerp(rH.rotation.x, THREE.MathUtils.clamp(rH.rotation.x, -0.26, 0.26), cw);
-      rH.rotation.y = THREE.MathUtils.lerp(rH.rotation.y, THREE.MathUtils.clamp(rH.rotation.y, -0.28, 0.28), cw);
-      rH.rotation.z = THREE.MathUtils.lerp(rH.rotation.z, THREE.MathUtils.clamp(rH.rotation.z, -0.20, 0.20), cw);
+      rH.rotation.x = THREE.MathUtils.lerp(rH.rotation.x, THREE.MathUtils.clamp(rH.rotation.x, -0.22, 0.22), cw);
+      rH.rotation.y = THREE.MathUtils.lerp(rH.rotation.y, THREE.MathUtils.clamp(rH.rotation.y, -0.22, 0.22), cw);
+      rH.rotation.z = THREE.MathUtils.lerp(rH.rotation.z, THREE.MathUtils.clamp(rH.rotation.z, -0.18, 0.18), cw);
     }
   }
 
@@ -1189,14 +1202,21 @@ export class AthleteActor {
       return;
     }
 
-    // Normal non-smash jump: relaxed athletic hop (soft ~34° knees, NO exaggerated tuck!)
+    // Non-smash jumps (plain Jump, JumpClear, JumpDrop, JumpDrive, JumpBackhand, off-spot JumpSmash):
+    // Keep legs STRAIGHT & relaxed (remove baked GLB knee bend — ONLY Jump Smash tucks legs!).
     if (this.isJumping) {
-      const ensureSoftKnee = (kneeBone, minRad) => {
+      const straightenKnee = (kneeBone, maxDeg = 8) => {
         const curBend = -2 * Math.atan2(kneeBone.quaternion.x, kneeBone.quaternion.w);
-        if (curBend < minRad) addLocalX(kneeBone, -(minRad - curBend) * 0.65);
+        const maxRad = deg(maxDeg);
+        if (Math.abs(curBend) > maxRad) {
+          const targetRad = Math.sign(curBend) * maxRad;
+          addLocalX(kneeBone, (curBend - targetRad) * 0.92);
+        }
       };
-      ensureSoftKnee(this.leftLegBone, deg(32));
-      ensureSoftKnee(this.rightLegBone, deg(34));
+      straightenKnee(this.leftLegBone, 8);
+      straightenKnee(this.rightLegBone, 8);
+      if (this.leftUpLegBone) this.leftUpLegBone.rotation.x *= 0.25;
+      if (this.rightUpLegBone) this.rightUpLegBone.rotation.x *= 0.25;
       return;
     }
 

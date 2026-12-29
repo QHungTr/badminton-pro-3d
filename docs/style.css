@@ -1112,6 +1112,108 @@ button, input, select, textarea {
   text-overflow: ellipsis;
 }
 
+/* TOP-RIGHT MULTIPLAYER INVITE POP-UP NOTIFICATION */
+.mp-invite-popup {
+  position: fixed;
+  top: calc(14px + var(--sat));
+  right: calc(14px + var(--sar));
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(380px, 90vw);
+  pointer-events: none;
+}
+body:has(#hud-screen.active) .mp-invite-popup,
+body:has(#menu-screen.active) .mp-invite-popup {
+  top: calc(62px + var(--sat));
+}
+.mp-inv-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: rgba(8, 16, 32, 0.98);
+  backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(53, 245, 198, 0.80);
+  box-shadow: 0 14px 36px rgba(0,0,0,0.72), 0 0 20px rgba(53, 245, 198, 0.20);
+  color: #f0f9ff;
+  animation: mpInvSlideIn 0.20s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes mpInvSlideIn {
+  from { opacity: 0.9; transform: translateX(22px) scale(0.97); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+.mp-inv-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  background: linear-gradient(135deg, rgba(53,245,198,0.22), rgba(255,214,90,0.18));
+  border: 1px solid rgba(53,245,198,0.45);
+}
+.mp-inv-body {
+  flex: 1;
+  min-width: 0;
+}
+.mp-inv-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-inv-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #93c5fd;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-inv-sub b { color: #ffd65a; }
+.mp-inv-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.mp-inv-join {
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 10px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(16,185,129,0.35);
+}
+.mp-inv-close {
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(148,163,184,0.35);
+  border-radius: 8px;
+  background: rgba(30,41,59,0.85);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mp-inv-close:hover { color: #fff; border-color: #f87171; background: rgba(239,68,68,0.28); }
+
 /* FLOATING BROADCAST CALLOUTS (Hidden per user preference: clean court, all stroke tags beside power gauge!) */
 .umpire-call,
 .banner-msg,
