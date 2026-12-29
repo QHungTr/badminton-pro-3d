@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=126';
-import { getShoePalette } from './shoes.js?v=126';
-import { getRacketVisualPalette } from './rackets.js?v=126';
-import { stepShuttle } from './physics.js?v=126';
-import { createSoftBlobShadow } from './vfx.js?v=126';
+import { COURT, CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=127';
+import { getShoePalette } from './shoes.js?v=127';
+import { getRacketVisualPalette } from './rackets.js?v=127';
+import { stepShuttle } from './physics.js?v=127';
+import { createSoftBlobShadow } from './vfx.js?v=127';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -2144,8 +2144,15 @@ export class AthleteActor {
       nz = THREE.MathUtils.lerp(this.swingAssistStart.z, this.swingAssistTarget.z, easeOut);
       if (tA >= 1) this.swingAssistActive = false;
     }
-    nx = THREE.MathUtils.clamp(nx, -3.95, 3.95);
-    nz = this.teamSide < 0 ? THREE.MathUtils.clamp(nz, -8.35, -0.38) : THREE.MathUtils.clamp(nz, 0.38, 8.35);
+    const maxX = COURT.HALF_W_DOUBLES;
+    const minZ = this.teamSide < 0 ? -COURT.HALF_L : 0.40;
+    const maxZ = this.teamSide < 0 ? -0.40 : COURT.HALF_L;
+    const cx = THREE.MathUtils.clamp(nx, -maxX, maxX);
+    const cz = THREE.MathUtils.clamp(nz, minZ, maxZ);
+    if (cx !== nx) this.vel.x = 0;
+    if (cz !== nz) this.vel.z = 0;
+    nx = cx;
+    nz = cz;
 
     if (this.isJumping) {
       let gEff = Math.abs(this.verticalVel) < 1.55 ? 9.8 : 15.8;

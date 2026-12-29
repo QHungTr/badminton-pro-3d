@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=126';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=126';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=126';
-import { SoundBank } from './audio.js?v=126';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=126';
-import { AthleteActor } from './athlete.js?v=126';
-import { SocialMultiManager } from './multiplayer.js?v=126';
-import { getLang, setLang, t } from './i18n.js?v=126';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=126';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=126';
+} from './constants.js?v=127';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=127';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=127';
+import { SoundBank } from './audio.js?v=127';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=127';
+import { AthleteActor } from './athlete.js?v=127';
+import { SocialMultiManager } from './multiplayer.js?v=127';
+import { getLang, setLang, t } from './i18n.js?v=127';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=127';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=127';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=126';
-import { TutorialManager } from './tutorial.js?v=126';
-import { AuthCloud } from './auth.js?v=126';
+} from './gacha.js?v=127';
+import { TutorialManager } from './tutorial.js?v=127';
+import { AuthCloud } from './auth.js?v=127';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -5712,8 +5712,8 @@ class BadmintonGame {
       const deadReckonSec = Math.min(0.12, Math.max(0, ageMs / 1000));
       let tx = gi.x + (gi.vx || 0) * deadReckonSec;
       let tz = gi.z + (gi.vz || 0) * deadReckonSec;
-      tx = THREE.MathUtils.clamp(tx, -3.95, 3.95);
-      tz = remAct.teamSide < 0 ? THREE.MathUtils.clamp(tz, -8.35, -0.38) : THREE.MathUtils.clamp(tz, 0.38, 8.35);
+      tx = THREE.MathUtils.clamp(tx, -COURT.HALF_W_DOUBLES, COURT.HALF_W_DOUBLES);
+      tz = remAct.teamSide < 0 ? THREE.MathUtils.clamp(tz, -COURT.HALF_L, -0.40) : THREE.MathUtils.clamp(tz, 0.40, COURT.HALF_L);
       const dx = tx - remAct.root.position.x;
       const dz = tz - remAct.root.position.z;
       const dist = Math.hypot(dx, dz);
@@ -5790,10 +5790,10 @@ class BadmintonGame {
       // Short bounded dead-reckoning avoids opponent freeze during high-ping packet jitter
       const overSec = Math.min(NET_REMOTE_MAX_EXTRAP_MS, renderTime - last.t) / 1000;
       if (overSec > 0.001 && (last.vx || last.vz)) {
-        const ex = THREE.MathUtils.clamp(last.x + last.vx * overSec, -3.95, 3.95);
+        const ex = THREE.MathUtils.clamp(last.x + last.vx * overSec, -COURT.HALF_W_DOUBLES, COURT.HALF_W_DOUBLES);
         const ez = act.teamSide < 0
-          ? THREE.MathUtils.clamp(last.z + last.vz * overSec, -8.35, -0.38)
-          : THREE.MathUtils.clamp(last.z + last.vz * overSec, 0.38, 8.35);
+          ? THREE.MathUtils.clamp(last.z + last.vz * overSec, -COURT.HALF_L, -0.40)
+          : THREE.MathUtils.clamp(last.z + last.vz * overSec, 0.40, COURT.HALF_L);
         return { x: ex, y: last.y, z: ez, rotY: last.rotY };
       }
       return last;
@@ -6057,10 +6057,14 @@ class BadmintonGame {
     if (!hitChk) { sendReject(); return; }
     // Sync Host's Guest actor to validated contact pose so shuttle launch origin matches Guest's screen 1:1!
     if (repPose && Math.hypot(repPose.x - actor.root.position.x, repPose.z - actor.root.position.z) <= repTol) {
-      actor.root.position.x = repPose.x;
-      actor.root.position.z = repPose.z;
-      actor._physX = repPose.x;
-      actor._physZ = repPose.z;
+      const clampedRx = THREE.MathUtils.clamp(repPose.x, -COURT.HALF_W_DOUBLES, COURT.HALF_W_DOUBLES);
+      const clampedRz = actor.teamSide < 0
+        ? THREE.MathUtils.clamp(repPose.z, -COURT.HALF_L, -0.40)
+        : THREE.MathUtils.clamp(repPose.z, 0.40, COURT.HALF_L);
+      actor.root.position.x = clampedRx;
+      actor.root.position.z = clampedRz;
+      actor._physX = clampedRx;
+      actor._physZ = clampedRz;
       if (isAirCmd && repPose.y > 0.05) {
         actor.verticalY = THREE.MathUtils.clamp(repPose.y, 0, 1.35);
         actor.root.position.y = actor.verticalY;
@@ -7549,11 +7553,11 @@ class BadmintonGame {
         const ang = Math.random() * Math.PI * 2;
         const off = Math.random() * errRad;
         actor.aiLockedTarget.set(
-          THREE.MathUtils.clamp(simInit.pos.x + Math.cos(ang) * off, -3.75, 3.75),
+          THREE.MathUtils.clamp(simInit.pos.x + Math.cos(ang) * off, -COURT.HALF_W_DOUBLES, COURT.HALF_W_DOUBLES),
           0,
           actor.teamSide > 0
-            ? THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, 0.48, 7.35)
-            : THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, -7.35, -0.48)
+            ? THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, 0.48, COURT.HALF_L)
+            : THREE.MathUtils.clamp(simInit.pos.z + Math.sin(ang) * off, -COURT.HALF_L, -0.48)
         );
         // 2. Human-like AI Reaction + Wrong-Foot / Front↔Back Deception Penalty + Fatigue!
         const aiStamRatio = actor.stamina / Math.max(1, actor.attrs.maxStamina);
@@ -9017,8 +9021,8 @@ class BadmintonGame {
         const hs = localAct.dominantHand === 'L' ? -1 : 1;
         const idealX = predSim.pos.x + 0.14 * localFlip * hs;
         const idealZ = localTeam < 0
-          ? THREE.MathUtils.clamp(predSim.pos.z - 0.24, -7.8, -0.65)
-          : THREE.MathUtils.clamp(predSim.pos.z + 0.24, 0.65, 7.8);
+          ? THREE.MathUtils.clamp(predSim.pos.z - 0.24, -COURT.HALF_L, -0.65)
+          : THREE.MathUtils.clamp(predSim.pos.z + 0.24, 0.65, COURT.HALF_L);
         const dx = (idealX - localAct.root.position.x) * localFlip;
         const dz = (idealZ - localAct.root.position.z) * localFlip;
         const d = Math.hypot(dx, dz);
