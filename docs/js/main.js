@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=78';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=78';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=78';
-import { SoundBank } from './audio.js?v=78';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=78';
-import { AthleteActor } from './athlete.js?v=78';
-import { SocialMultiManager } from './multiplayer.js?v=78';
-import { getLang, setLang, t } from './i18n.js?v=78';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=78';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=78';
+} from './constants.js?v=79';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=79';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=79';
+import { SoundBank } from './audio.js?v=79';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=79';
+import { AthleteActor } from './athlete.js?v=79';
+import { SocialMultiManager } from './multiplayer.js?v=79';
+import { getLang, setLang, t } from './i18n.js?v=79';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=79';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=79';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=78';
-import { TutorialManager } from './tutorial.js?v=78';
-import { AuthCloud } from './auth.js?v=78';
+} from './gacha.js?v=79';
+import { TutorialManager } from './tutorial.js?v=79';
+import { AuthCloud } from './auth.js?v=79';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -556,9 +556,8 @@ class BadmintonGame {
         e.stopPropagation();
         this._ogBrowserBypass = true;
         try { sessionStorage.setItem('bp_og_bypass', '1'); } catch {}
-        this._orientationBlocked = false;
-        gate.classList.remove('active', 'mode-ios', 'mode-rotate');
-        gate.setAttribute('aria-hidden', 'true');
+        // Re-evaluate immediately: if still in portrait, switch straight to mandatory Rotate gate!
+        this.updateOrientationGate();
         this.updateViewportAndCamera();
       });
     }
@@ -568,6 +567,7 @@ class BadmintonGame {
       try { this._ogBrowserBypass = sessionStorage.getItem('bp_og_bypass') === '1'; } catch { this._ogBrowserBypass = false; }
     }
 
+    // 1. iPhone Safari (not installed to Home Screen): show Add-to-Home-Screen guide + "Continue in browser"
     if (isIPhone && !isStandalone && !this._ogBrowserBypass) {
       this._orientationBlocked = true;
       gate.classList.add('active', 'mode-ios');
@@ -576,13 +576,15 @@ class BadmintonGame {
       if (titleEl) titleEl.textContent = t('iosTitle', l);
       if (subEl) subEl.textContent = t('iosSub', l);
       if (stepsEl) stepsEl.style.display = 'flex';
+      if (contBtn) contBtn.style.display = '';
       if (s1) s1.textContent = t('iosStep1', l);
       if (s2) s2.textContent = t('iosStep2', l);
       if (s3) s3.textContent = t('iosStep3', l);
       return;
     }
 
-    if ((isIPhone || isAndroidPhone || isPhoneSize) && isPortrait && !this._ogBrowserBypass) {
+    // 2. Mandatory Landscape Rotate gate for ALL phones in portrait (even in browser after bypassing iOS guide!)
+    if ((isIPhone || isAndroidPhone || isPhoneSize) && isPortrait) {
       this._orientationBlocked = true;
       gate.classList.add('active', 'mode-rotate');
       gate.classList.remove('mode-ios');
@@ -590,12 +592,14 @@ class BadmintonGame {
       if (titleEl) titleEl.textContent = t('rotTitle', l);
       if (subEl) subEl.textContent = t('rotSub', l);
       if (stepsEl) stepsEl.style.display = 'none';
+      if (contBtn) contBtn.style.display = 'none';
       return;
     }
 
     this._orientationBlocked = false;
     gate.classList.remove('active', 'mode-ios', 'mode-rotate');
     gate.setAttribute('aria-hidden', 'true');
+    if (contBtn) contBtn.style.display = 'none';
   }
 
   showToast(msg, ms = 2200) {
