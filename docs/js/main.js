@@ -12,22 +12,22 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=90';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=90';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=90';
-import { SoundBank } from './audio.js?v=90';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=90';
-import { AthleteActor } from './athlete.js?v=90';
-import { SocialMultiManager } from './multiplayer.js?v=90';
-import { getLang, setLang, t } from './i18n.js?v=90';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=90';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=90';
+} from './constants.js?v=91';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=91';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=91';
+import { SoundBank } from './audio.js?v=91';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=91';
+import { AthleteActor } from './athlete.js?v=91';
+import { SocialMultiManager } from './multiplayer.js?v=91';
+import { getLang, setLang, t } from './i18n.js?v=91';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=91';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=91';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=90';
-import { TutorialManager } from './tutorial.js?v=90';
-import { AuthCloud } from './auth.js?v=90';
+} from './gacha.js?v=91';
+import { TutorialManager } from './tutorial.js?v=91';
+import { AuthCloud } from './auth.js?v=91';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -280,17 +280,22 @@ class BadmintonGame {
 
   getDprBounds() {
     const nativeDpr = Math.max(1, window.devicePixelRatio || 1);
+    const isMob = this.isTouchDevice || Math.min(window.innerWidth || 800, window.innerHeight || 600) <= 560 || /Mobi|Android/i.test(navigator.userAgent);
     if (this.gfxQuality === 'eco') {
-      return { base: Math.min(nativeDpr, 1.25), min: 1.0, max: Math.min(nativeDpr, 1.35) };
+      return isMob
+        ? { base: 1.0, min: 0.85, max: 1.15 }
+        : { base: Math.min(nativeDpr, 1.25), min: 1.0, max: Math.min(nativeDpr, 1.35) };
     }
     if (this.gfxQuality === 'balanced') {
-      return { base: Math.min(nativeDpr, 2.0), min: Math.min(nativeDpr, 1.35), max: Math.min(nativeDpr, 2.0) };
+      return isMob
+        ? { base: Math.min(nativeDpr, 1.45), min: 1.05, max: Math.min(nativeDpr, 1.65) }
+        : { base: Math.min(nativeDpr, 2.0), min: Math.min(nativeDpr, 1.35), max: Math.min(nativeDpr, 2.0) };
     }
-    // Crisp native sharpness on phones (never drop below 1.85x on Retina screens!)
-    const isMob = this.isTouchDevice || Math.min(window.innerWidth || 800, window.innerHeight || 600) <= 560;
-    const cap = isMob ? Math.min(nativeDpr, 2.5) : Math.min(nativeDpr, 2.5);
-    const minMob = isMob ? Math.min(nativeDpr, 1.85) : Math.min(nativeDpr, 1.75);
-    return { base: cap, min: minMob, max: cap };
+    // Crisp HD on phones without overloading mobile tile-GPUs at 2.5x+ (steps down cleanly to 1.25x if FPS dips!)
+    if (isMob) {
+      return { base: Math.min(nativeDpr, 1.85), min: Math.min(nativeDpr, 1.25), max: Math.min(nativeDpr, 2.0) };
+    }
+    return { base: Math.min(nativeDpr, 2.5), min: Math.min(nativeDpr, 1.75), max: Math.min(nativeDpr, 2.5) };
   }
 
   toggleGfxQuality() {
@@ -344,8 +349,8 @@ class BadmintonGame {
     const { w, h } = this.getViewportSize();
     const isMobile = Math.min(w, h) < 760 || /Mobi|Android/i.test(navigator.userAgent);
     this.isMobile = isMobile;
-    // Enable crisp antialiasing + full native DPR on phones & desktop (keep heavy shadowMap off on mobile for smooth FPS!)
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false });
+    // Mobile tile-GPU fast-path: disable heavy 4x MSAA resolve (high DPR keeps edges crisp!) & shadowMap!
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !isMobile, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false });
     this.renderer.shadowMap.enabled = !isMobile;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -372,13 +377,15 @@ class BadmintonGame {
     this._lastReplayIdx = -1;
     this.dom = {};
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
     this.scene = new THREE.Scene();
-    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-    roomEnv.dispose();
-    pmrem.dispose();
-    if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.28;
+    if (!this.isMobile) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.28;
+    }
     this.scene.background = new THREE.Color(0x090c12);
     this.scene.fog = new THREE.FogExp2(0x090c12, 0.025);
 
@@ -394,11 +401,11 @@ class BadmintonGame {
     this.camera.position.copy(this._camBasePos);
     this.camera.lookAt(this._camLook);
 
-    // Authentic BWF Theater Lighting + Warm Face Sculpting Rim Light (prevents flat/waxy character faces!)
-    this.hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x16141a, 0.62);
+    // Authentic BWF Theater Lighting (3 crisp lights on mobile, 5 lights + SpotLight on desktop!)
+    this.hemiLight = new THREE.HemisphereLight(0xdce8ff, isMobile ? 0x201c2c : 0x16141a, isMobile ? 0.96 : 0.62);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfffaf2, 1.52);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf2, isMobile ? 1.65 : 1.52);
     this.keyLight.position.set(3.5, 14.5, -5.5);
     this.keyLight.castShadow = !isMobile;
     const shRes = isMobile ? 512 : 1024;
@@ -408,17 +415,19 @@ class BadmintonGame {
     this.keyLight.shadow.camera.top = 9.0; this.keyLight.shadow.camera.bottom = -9.0;
     this.scene.add(this.keyLight);
 
-    this.courtSpot = new THREE.SpotLight(0xffffff, 2.2, 34, Math.PI / 3.2, 0.55, 1.1);
-    this.courtSpot.position.set(0, 12.5, 0);
-    this.courtSpot.target.position.set(0, 0, 0);
-    this.scene.add(this.courtSpot, this.courtSpot.target);
+    if (!isMobile) {
+      this.courtSpot = new THREE.SpotLight(0xffffff, 2.2, 34, Math.PI / 3.2, 0.55, 1.1);
+      this.courtSpot.position.set(0, 12.5, 0);
+      this.courtSpot.target.position.set(0, 0, 0);
+      this.scene.add(this.courtSpot, this.courtSpot.target);
 
-    // Warm rim/fill light to give natural cheekbone & facial depth on MPFB/athlete models!
-    const warmRim = new THREE.DirectionalLight(0xffe0c0, 0.56);
-    warmRim.position.set(4.5, 4.8, -6.5);
-    this.scene.add(warmRim);
+      // Warm rim/fill light to give natural cheekbone & facial depth on desktop!
+      const warmRim = new THREE.DirectionalLight(0xffe0c0, 0.56);
+      warmRim.position.set(4.5, 4.8, -6.5);
+      this.scene.add(warmRim);
+    }
 
-    const coolRim = new THREE.DirectionalLight(0x6fb8ff, 0.45);
+    const coolRim = new THREE.DirectionalLight(0x7cc4ff, isMobile ? 0.62 : 0.45);
     coolRim.position.set(-5, 8, 9);
     this.scene.add(coolRim);
 
@@ -730,10 +739,21 @@ class BadmintonGame {
       model.traverse(o => {
         if (o.isMesh) {
           o.castShadow = false;
-          o.receiveShadow = true;
+          o.receiveShadow = !this.isMobile;
           if (o.material) {
-            o.material.metalness = 0.0;
-            o.material.roughness = Math.max(0.70, o.material.roughness ?? 0.78);
+            if (this.isMobile && (o.material.isMeshPhysicalMaterial || o.material.isMeshStandardMaterial)) {
+              const old = o.material;
+              o.material = new THREE.MeshLambertMaterial({
+                name: old.name,
+                color: old.color ? old.color.clone() : new THREE.Color(0xffffff),
+                map: old.map || null,
+                emissive: old.emissive ? old.emissive.clone() : new THREE.Color(0x000000),
+                side: old.side
+              });
+            } else {
+              o.material.metalness = 0.0;
+              o.material.roughness = Math.max(0.70, o.material.roughness ?? 0.78);
+            }
           }
         }
       });
@@ -775,18 +795,33 @@ class BadmintonGame {
     spawnOfficial(2.9, 0.0, 7.65, Math.PI, 'StandLineJudge', false);
     this.scene.add(officialsGroup);
 
-    // 4. 320+ Meshy-style Expressive Seated Spectators across Side & Far Stands (5 InstancedMesh draw calls!)
-    if (!this.assets.spectator) return;
     let bodyGeo = null, pantsGeo = null, headGeo = null, hairGeo = null, seatGeo = null;
-    this.assets.spectator.scene.traverse(o => {
-      if (!o.isMesh) return;
-      const n = o.name.toLowerCase();
-      if (n.includes('body')) bodyGeo = o.geometry.clone();
-      else if (n.includes('pants')) pantsGeo = o.geometry.clone();
-      else if (n.includes('head')) headGeo = o.geometry.clone();
-      else if (n.includes('hair')) hairGeo = o.geometry.clone();
-      else if (n.includes('seat')) seatGeo = o.geometry.clone();
-    });
+    if (this.isMobile) {
+      // Mobile GPU Fast-Path: natural low-poly seated human silhouettes (~216 tris/seat vs 5,456 tris GLB = 25x fewer triangles!)
+      // Exact same seat positions, color palette, theater bowl & cheer bounce!
+      bodyGeo = new THREE.CylinderGeometry(0.21, 0.16, 0.46, 8, 1);
+      bodyGeo.scale(1.12, 1.0, 0.66);
+      bodyGeo.translate(0, 0.52, -0.02);
+      pantsGeo = new THREE.BoxGeometry(0.38, 0.26, 0.36);
+      pantsGeo.translate(0, 0.22, 0.08);
+      headGeo = new THREE.SphereGeometry(0.11, 8, 6);
+      headGeo.scale(0.94, 1.08, 0.96);
+      headGeo.translate(0, 0.85, -0.01);
+      hairGeo = new THREE.SphereGeometry(0.116, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.58);
+      hairGeo.translate(0, 0.87, -0.02);
+      seatGeo = new THREE.BoxGeometry(0.50, 0.12, 0.44);
+      seatGeo.translate(0, 0.08, -0.02);
+    } else if (this.assets.spectator) {
+      this.assets.spectator.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const n = o.name.toLowerCase();
+        if (n.includes('body')) bodyGeo = o.geometry.clone();
+        else if (n.includes('pants')) pantsGeo = o.geometry.clone();
+        else if (n.includes('head')) headGeo = o.geometry.clone();
+        else if (n.includes('hair')) hairGeo = o.geometry.clone();
+        else if (n.includes('seat')) seatGeo = o.geometry.clone();
+      });
+    }
     if (!bodyGeo || !headGeo || !hairGeo) return;
 
     const seats = [];
@@ -810,12 +845,13 @@ class BadmintonGame {
     }
 
     const count = seats.length;
-    const bodyMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.0 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x141d2e, roughness: 0.92, metalness: 0.0 });
-    const headMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.0 });
-    const hairMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0 });
+    const MatCtor = this.isMobile ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial;
+    const bodyMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.90, metalness: 0.0 });
+    const pantsMat = new MatCtor(this.isMobile ? { color: 0x141d2e } : { color: 0x141d2e, roughness: 0.92, metalness: 0.0 });
+    const headMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.78, metalness: 0.0 });
+    const hairMat  = new MatCtor(this.isMobile ? { color: 0xffffff } : { color: 0xffffff, roughness: 0.85, metalness: 0.0 });
     // Sleek dark BWF theater seats (inspired by Badminton 27 dark arena bowl — never bright plastic!)
-    const seatMat  = new THREE.MeshStandardMaterial({ color: 0x151e30, roughness: 0.72, metalness: 0.04 });
+    const seatMat  = new MatCtor(this.isMobile ? { color: 0x151e30 } : { color: 0x151e30, roughness: 0.72, metalness: 0.04 });
     const bodyInst  = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
     const pantsInst = pantsGeo ? new THREE.InstancedMesh(pantsGeo, pantsMat, count) : null;
     const headInst  = new THREE.InstancedMesh(headGeo, headMat, count);
@@ -1264,7 +1300,7 @@ class BadmintonGame {
 
     this.ensureArenaBackdrop();
     const tid = theme.id;
-    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
+    const maxAniso = this.isMobile ? Math.min(2, this.renderer.capabilities.getMaxAnisotropy() || 1) : Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
     if (this._arenaBgTextures[tid]) {
       this.arenaBackdropMesh.material.map = this._arenaBgTextures[tid];
       this.arenaBackdropMesh.material.needsUpdate = true;
@@ -6909,21 +6945,22 @@ class BadmintonGame {
       this._fpsFrames++;
       this._fpsAccum += rawDt;
       this._dprCooldown = Math.max(0, (this._dprCooldown || 0) - rawDt);
-      if (this._fpsAccum >= 2.0 && this._dprCooldown <= 0) {
+      if (this._fpsAccum >= 1.5 && this._dprCooldown <= 0) {
         const avgFps = this._fpsFrames / this._fpsAccum;
         this._fpsFrames = 0;
         this._fpsAccum = 0;
         let nextDpr = this.curDpr;
-        // Conservative thermal floor: only step down when sustained FPS dips below 38 (keeps phones crisp!)
-        if (avgFps < 38 && this.curDpr > this.minDpr) {
-          nextDpr = Math.max(this.minDpr, +(this.curDpr - 0.20).toFixed(2));
-        } else if (avgFps >= 55 && this.curDpr < this.maxDpr) {
+        // Proactive mobile thermal scaling: drop smoothly if sustained FPS dips below 46 (keeps gameplay silky 55-60 FPS!)
+        const downThresh = this.isMobile ? 46 : 38;
+        if (avgFps < downThresh && this.curDpr > this.minDpr) {
+          nextDpr = Math.max(this.minDpr, +(this.curDpr - (this.isMobile ? 0.25 : 0.20)).toFixed(2));
+        } else if (avgFps >= 56 && this.curDpr < this.maxDpr) {
           nextDpr = Math.min(this.maxDpr, +(this.curDpr + 0.15).toFixed(2));
         }
         if (Math.abs(nextDpr - this.curDpr) >= 0.05) {
           this.curDpr = nextDpr;
           this.renderer.setPixelRatio(this.curDpr);
-          this._dprCooldown = avgFps < 46 ? 3.5 : 10.0;
+          this._dprCooldown = avgFps < 46 ? 3.0 : 10.0;
         }
       }
     }
@@ -7080,7 +7117,7 @@ class BadmintonGame {
     }
     if (this.crowdData && this.crowdCheerTimer > 0) {
       this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - rawDt);
-      this._crowdTick = ((this._crowdTick || 0) + 1) % (this.isMobile ? 4 : 1);
+      this._crowdTick = ((this._crowdTick || 0) + 1) % (this.isMobile ? 6 : 1);
       if (this._crowdTick === 0) {
         const { bodyInst, pantsInst, headInst, hairInst, seats, dummy } = this.crowdData;
         const amp = Math.min(1, this.crowdCheerTimer / 0.8) * 0.12;

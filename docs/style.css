@@ -2056,7 +2056,10 @@ body.is-pc .bh-indicator {
   .power-gauge-wrap,
   .tutorial-bar,
   .glass-card,
-  .modal-backdrop {
+  .modal-backdrop,
+  .mp-inv-card,
+  .replay-pill,
+  .auth-card {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }

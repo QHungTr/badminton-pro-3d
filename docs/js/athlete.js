@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=90';
-import { stepShuttle } from './physics.js?v=90';
-import { createSoftBlobShadow } from './vfx.js?v=90';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=91';
+import { stepShuttle } from './physics.js?v=91';
+import { createSoftBlobShadow } from './vfx.js?v=91';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -18,13 +18,36 @@ export class AthleteActor {
 
     this.root = SkeletonUtils.clone(gltfAsset.scene);
     this.morphMeshes = [];
+    const _isMobGpu = (typeof window !== 'undefined') && (Math.min(window.innerWidth || 999, window.innerHeight || 999) < 760 || /Mobi|Android/i.test(navigator.userAgent));
     this.root.traverse(o => {
       if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
+        o.castShadow = !_isMobGpu;
+        o.receiveShadow = !_isMobGpu;
         if (o.material) {
-          o.material.metalness = 0.0;
-          o.material.roughness = Math.max(0.70, o.material.roughness ?? 0.72);
+          // Demote heavy MeshPhysicalMaterial -> lighter MeshStandardMaterial on mobile (zero visual loss for matte skin/jerseys!)
+          if (_isMobGpu && o.material.isMeshPhysicalMaterial) {
+            const old = o.material;
+            o.material = new THREE.MeshStandardMaterial({
+              name: old.name,
+              color: old.color ? old.color.clone() : new THREE.Color(0xffffff),
+              map: old.map || null,
+              normalMap: old.normalMap || null,
+              normalScale: old.normalScale ? old.normalScale.clone() : new THREE.Vector2(1, 1),
+              roughness: Math.max(0.70, old.roughness ?? 0.72),
+              metalness: 0.0,
+              emissive: old.emissive ? old.emissive.clone() : new THREE.Color(0x000000),
+              emissiveMap: old.emissiveMap || null,
+              emissiveIntensity: old.emissiveIntensity ?? 0,
+              side: old.side,
+              transparent: old.transparent,
+              opacity: old.opacity,
+              alphaTest: old.alphaTest,
+              vertexColors: old.vertexColors
+            });
+          } else {
+            o.material.metalness = 0.0;
+            o.material.roughness = Math.max(0.70, o.material.roughness ?? 0.72);
+          }
         }
         if (o.morphTargetDictionary && o.morphTargetInfluences) {
           this.morphMeshes.push(o);
