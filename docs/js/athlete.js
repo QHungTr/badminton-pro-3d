@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=118';
-import { getShoePalette } from './shoes.js?v=118';
-import { getRacketVisualPalette } from './rackets.js?v=118';
-import { stepShuttle } from './physics.js?v=118';
-import { createSoftBlobShadow } from './vfx.js?v=118';
+import { CUSTOM_SKINS, GRAVITY, SWING_TIMING } from './constants.js?v=119';
+import { getShoePalette } from './shoes.js?v=119';
+import { getRacketVisualPalette } from './rackets.js?v=119';
+import { stepShuttle } from './physics.js?v=119';
+import { createSoftBlobShadow } from './vfx.js?v=119';
 
 // ============================================================================
 // ATHLETE ACTOR WITH IN-PLACE ROOT-MOTION LOCK
@@ -2034,7 +2034,7 @@ export class AthleteActor {
     return dist2D <= maxRadius && sPos.y <= 3.10 && sPos.y >= 0.04;
   }
 
-  checkPreciseHitboxAt(actorPos, actorRotY, shuttleWorldPos, requestedShot, reachScale = 1.0) {
+  checkPreciseHitboxAt(actorPos, actorRotY, shuttleWorldPos, requestedShot, reachScale = 1.0, isAirborneOverride = null) {
     const dx = shuttleWorldPos.x - actorPos.x;
     const dz = shuttleWorldPos.z - actorPos.z;
     const cosY = Math.cos(actorRotY);
@@ -2048,15 +2048,16 @@ export class AthleteActor {
     // Realistic close-body / hip-depth reach (still hittable near torso, no free 2.5m teleport!)
     const maxBackZ = -0.46 * reachScale;
     const withinXZ = Math.abs(lx) <= maxSideX && lz <= maxFrontZ && lz >= maxBackZ;
-    // Standing overhead reach ≈ 2.65m; airborne Jump reach ≈ 3.35m (enables JumpSmash, JumpDrop, JumpClear, JumpDrive, JumpBackhand!)
-    const maxHitY = this.isJumping ? 3.35 : 2.62;
-    if (!withinXZ || shuttleWorldPos.y < 0.12 || shuttleWorldPos.y > maxHitY) {
+    // Standing overhead reach ≈ 2.65m; airborne Jump reach ≈ 3.38m (enables JumpSmash, JumpDrop, JumpClear, JumpDrive, JumpBackhand!)
+    const isAir = isAirborneOverride !== null ? !!isAirborneOverride : !!(this.isJumping || this.verticalY > 0.14);
+    const maxHitY = isAir ? 3.38 : 2.64;
+    if (!withinXZ || shuttleWorldPos.y < 0.08 || shuttleWorldPos.y > maxHitY) {
       return { canHit: false, resolvedShot: requestedShot, localOffset };
     }
     let finalShot = requestedShot;
     if (requestedShot === 'Smash' || requestedShot === 'JumpSmash') {
       const isLeftBH = lx > 0.14;
-      const minSmashY = this.isJumping ? 1.35 : (isLeftBH ? 1.45 : 1.62);
+      const minSmashY = isAir ? 1.35 : (isLeftBH ? 1.45 : 1.62);
       if (shuttleWorldPos.y < minSmashY) {
         finalShot = shuttleWorldPos.y < 0.85 ? 'Lift' : 'Drive';
       }
@@ -2064,8 +2065,8 @@ export class AthleteActor {
     return { canHit: true, resolvedShot: finalShot, localOffset };
   }
 
-  checkPreciseHitbox(shuttleWorldPos, requestedShot, reachScale = 1.0) {
-    return this.checkPreciseHitboxAt(this.root.position, this.root.rotation.y, shuttleWorldPos, requestedShot, reachScale);
+  checkPreciseHitbox(shuttleWorldPos, requestedShot, reachScale = 1.0, isAirborneOverride = null) {
+    return this.checkPreciseHitboxAt(this.root.position, this.root.rotation.y, shuttleWorldPos, requestedShot, reachScale, isAirborneOverride);
   }
 
   updateHeadTracking(shuttleWorldPos) {

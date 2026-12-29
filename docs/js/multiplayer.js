@@ -12,7 +12,7 @@
 //   + Clock offset sync, per-peer RTT tracking & shot deduplication
 // ============================================================================
 
-import { t, getLang } from './i18n.js?v=118';
+import { t, getLang } from './i18n.js?v=119';
 
 const TOPIC_USER = 'bp3d/v4/u/';
 const TOPIC_ROOM = 'bp3d/v4/r/';
@@ -1434,7 +1434,12 @@ export class SocialMultiManager {
     const stopTransition = wasMoving && !isMoving;
     const startTransition = !wasMoving && isMoving;
     const changed = Math.abs(mx - this._lastGuestVec.mx) > INPUT_CHANGE_EPS || Math.abs(mz - this._lastGuestVec.mz) > INPUT_CHANGE_EPS;
-    const posMoved = !!(posState && this._lastGuestVec.x != null && (Math.abs(posState.x - this._lastGuestVec.x) > 0.04 || Math.abs(posState.z - this._lastGuestVec.z) > 0.04));
+    const posMoved = !!(posState && this._lastGuestVec.x != null && (
+      Math.abs(posState.x - this._lastGuestVec.x) > 0.04 ||
+      Math.abs(posState.z - this._lastGuestVec.z) > 0.04 ||
+      (posState.y != null && Math.abs((posState.y || 0) - (this._lastGuestVec.y || 0)) > 0.05) ||
+      (!!posState.jmp !== !!this._lastGuestVec.jmp)
+    ));
     const keepAliveDue = (now - this._lastGuestVec.ts) > INPUT_KEEPALIVE_MS;
 
     if (!shotCmd && !stopTransition && !startTransition) {
@@ -1448,7 +1453,9 @@ export class SocialMultiManager {
       mz,
       ts: now,
       x: posState ? posState.x : this._lastGuestVec.x,
-      z: posState ? posState.z : this._lastGuestVec.z
+      y: posState && posState.y != null ? posState.y : (this._lastGuestVec.y || 0),
+      z: posState ? posState.z : this._lastGuestVec.z,
+      jmp: posState ? !!posState.jmp : !!this._lastGuestVec.jmp
     };
     const seq = seqOverride != null ? seqOverride : this.nextInputSeq();
     const topic = TOPIC_ROOM + this.room.code + '/i';
@@ -1463,10 +1470,12 @@ export class SocialMultiManager {
     };
     if (posState) {
       msg.x = +posState.x.toFixed(2);
+      if (typeof posState.y === 'number') msg.y = +posState.y.toFixed(2);
       msg.z = +posState.z.toFixed(2);
       msg.vx = +posState.vx.toFixed(2);
       msg.vz = +posState.vz.toFixed(2);
       msg.rY = +posState.rotY.toFixed(2);
+      if (posState.jmp) msg.jmp = 1;
       if (posState.rid != null) msg.rid = posState.rid;
     }
     if (shotCmd) {
@@ -1502,7 +1511,19 @@ export class SocialMultiManager {
     const msg = { type: 'NET_STATE', fromId: this.myId, toId: '*', snap };
     this._sendFast('*', TOPIC_ROOM + this.room.code + '/s', msg);
     if (snap.ev && snap.ev.kind !== 'serve') {
-      this.sendReliableMatchEvent({ kind: 'HIT', rid: snap.rid, svId: snap.svId, sp: snap.sp, sv: snap.sv, vt: snap.vt, ev: snap.ev, sc: snap.sc });
+      this.sendReliableMatchEvent({
+        kind: snap.ev.kind === 'net' ? 'NET_CORD' : 'HIT',
+        rid: snap.rid,
+        svId: snap.svId,
+        lt: snap.lt,
+        sp: snap.sp,
+        sv: snap.sv,
+        vt: snap.vt,
+        w: snap.w || null,
+        t: snap.t,
+        ev: snap.ev,
+        sc: snap.sc
+      });
     }
   }
 
@@ -1616,10 +1637,12 @@ export class SocialMultiManager {
           mx: msg.mx,
           mz: msg.mz,
           x: typeof msg.x === 'number' ? msg.x : null,
+          y: typeof msg.y === 'number' ? msg.y : 0,
           z: typeof msg.z === 'number' ? msg.z : null,
           vx: typeof msg.vx === 'number' ? msg.vx : 0,
           vz: typeof msg.vz === 'number' ? msg.vz : 0,
           rY: typeof msg.rY === 'number' ? msg.rY : null,
+          jmp: !!msg.jmp,
           rid: typeof msg.rid === 'number' ? msg.rid : null,
           seq: incomingSeq,
           ts: performance.now()

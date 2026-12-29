@@ -1,5 +1,5 @@
 // Shared cache-busting version for dynamic assets
-export const ASSET_VERSION = 'v=118';
+export const ASSET_VERSION = 'v=119';
 
 // ============================================================================
 // BWF OFFICIAL COURT CONSTANTS & LAWS OF BADMINTON
@@ -218,21 +218,21 @@ export const AI_PROFILES = [
 // Online multiplayer physics and synchronization constants
 export const NET_PHYSICS_DT = 1 / 60;
 export const NET_MAX_SUBSTEPS = 4;
-export const NET_HISTORY_MS = 420;
-export const NET_MAX_REWIND_MS = 260;
-export const NET_MAX_SHOT_AGE_MS = 650;
+export const NET_HISTORY_MS = 480;
+export const NET_MAX_REWIND_MS = 320;
+export const NET_MAX_SHOT_AGE_MS = 780;
 export const NET_INPUT_TIMEOUT_MS = 480;
 export const NET_INTERP_DELAY_P2P_MS = 72;
 export const NET_INTERP_DELAY_HIGH_P2P_MS = 96;
 export const NET_INTERP_DELAY_CLOUD_MS = 115;
 export const NET_REMOTE_MAX_EXTRAP_MS = 85;
-export const NET_SHUTTLE_SNAP_ERR = 1.15;
-export const NET_SHUTTLE_SOFT_ERR = 0.08;
-export const NET_VISUAL_DECAY_RATE = 14;
+export const NET_SHUTTLE_SNAP_ERR = 2.85;
+export const NET_SHUTTLE_SOFT_ERR = 0.55;
+export const NET_VISUAL_DECAY_RATE = 12;
 export const NET_REMOTE_MAX_BUF = 24;
 export const NET_REMOTE_BUF_MAX_AGE_MS = 700;
 export const NET_SHUTTLE_MAX_EXTRAP_SEC = 0.24;
-export const NET_REMOTE_POS_REPORT_TOLERANCE = 1.35;
+export const NET_REMOTE_POS_REPORT_TOLERANCE = 1.65;
 export const NET_ONLINE_PLAYER_STATS = {
   moveSpeed: 6.35,
   smashPower: 1.08,
