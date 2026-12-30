@@ -13,27 +13,27 @@ import {
   NET_SHUTTLE_SNAP_ERR, NET_SHUTTLE_SOFT_ERR, NET_VISUAL_DECAY_RATE,
   NET_REMOTE_MAX_BUF, NET_REMOTE_BUF_MAX_AGE_MS, NET_SHUTTLE_MAX_EXTRAP_SEC,
   NET_REMOTE_POS_REPORT_TOLERANCE, NET_ONLINE_PLAYER_STATS
-} from './constants.js?v=129';
+} from './constants.js?v=130';
 import {
   ORIGIN_STORIES, CAREER_ARCHETYPES, BWF_RIVALS, BWF_CALENDAR,
   ROUND_LABELS, SEASON_OBJECTIVES, calcOVR, calcWorldRankFromPts,
   createRookieCareer, createTournamentDraw, getActiveMatchInfo
-} from './career.js?v=129';
-import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=129';
-import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=129';
-import { SoundBank } from './audio.js?v=129';
-import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=129';
-import { AthleteActor } from './athlete.js?v=129';
-import { SocialMultiManager } from './multiplayer.js?v=129';
-import { getLang, setLang, t } from './i18n.js?v=129';
-import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=129';
-import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=129';
+} from './career.js?v=130';
+import { stepShuttle, simulateLanding, solveShotVelocity } from './physics.js?v=130';
+import { DoublesServeManager, ShotPowerGauge, HawkEyeSystem } from './rules.js?v=130';
+import { SoundBank } from './audio.js?v=130';
+import { createSoftBlobShadow, FeatherBurstFX, SmashShockwaveEffect, ShuttleTrailRenderer, attachDestructibleFeathers, applyShuttleFeatherWear } from './vfx.js?v=130';
+import { AthleteActor } from './athlete.js?v=130';
+import { SocialMultiManager } from './multiplayer.js?v=130';
+import { getLang, setLang, t } from './i18n.js?v=130';
+import { RACKET_TIERS, RACKET_TIER_META, RACKET_TIER_ORDER, getRacketPreviewSrc } from './rackets.js?v=130';
+import { SHOE_TIERS, SHOE_TIER_META, SHOE_TIER_ORDER, getShoePreviewSrc } from './shoes.js?v=130';
 import {
   GACHA_RATE_TABLE, GACHA_CRATES, getCrateById, tierRank,
   rollCrateItem, loadGachaStats, recordGachaPulls
-} from './gacha.js?v=129';
-import { TutorialManager } from './tutorial.js?v=129';
-import { AuthCloud } from './auth.js?v=129';
+} from './gacha.js?v=130';
+import { TutorialManager } from './tutorial.js?v=130';
+import { AuthCloud } from './auth.js?v=130';
 
 const Save = {
   get coins() { return +(localStorage.getItem('bp_coins') ?? 500); },
@@ -2802,9 +2802,12 @@ class BadmintonGame {
     }
     const localActToast = (this.isOnlineMatch && !this.onlineIsHost) ? (this._getActorBySlot(this.onlineSlot) || this.human) : this.human;
     const isHumanSrv = (serverActor === localActToast);
+    const isTeammateSrv = !isHumanSrv && localActToast && serverActor.teamSide === localActToast.teamSide;
     this.showToast(isHumanSrv
       ? (en ? '🏸 Play paused — Umpire handing you a fresh shuttlecock...' : '🏸 Tạm dừng đổi cầu — Trọng tài đang đưa cầu mới cho bạn...')
-      : (en ? '🏸 Opponent server requested a fresh shuttlecock...' : '🏸 Đối thủ đang giao cầu xin đổi cầu mới...'), 2100);
+      : (isTeammateSrv
+        ? (en ? '🏸 Partner requested a fresh shuttlecock (worn)...' : '🏸 Đồng đội xin đổi cầu mới (cầu nát)...')
+        : (en ? '🏸 Opponent requested a fresh shuttlecock (worn)...' : '🏸 Đối thủ xin đổi cầu mới (cầu nát)...')), 2100);
 
     const pPos = serverActor.root.position;
     const tTop = this.shuttleTubePos || new THREE.Vector3(-3.40, 2.00, 0.24);
@@ -3916,7 +3919,7 @@ class BadmintonGame {
             : (en ? `+${xpRes.gain} XP to ${d.key.toUpperCase()}` : `+${xpRes.gain} XP cho ${d.key.toUpperCase()}!`));
           this.renderCareer();
         };
-        card.querySelector('[data-ltrain]').onclick = () => { this.sound.play('click'); this.startTraining(d.train); };
+        card.querySelector('[data-ltrain]').onclick = () => { this.sound.play('click'); this.trainType = d.train; this.startMatch('Training', this.defaultDifficulty, 0); };
         grid.appendChild(card);
       });
       body.appendChild(grid);
@@ -6676,6 +6679,25 @@ class BadmintonGame {
     this.social.sendHostSnapshot(this._buildOnlineSnapshot({ kind: 'serve' }), true);
   }
 
+  // All AI bots (Singles, Career, Knockout, 2v2 Partner/Opps offline & online, Training) auto-swap worn shuttles (≤ 45%)!
+  _triggerBotShuttleSwapIfNeeded(serverActor, onAfter) {
+    if (!serverActor || serverActor.isHuman || serverActor.isRemoteHuman || this.isMenuDemo || this.isMatchOver || this.umpireToss) {
+      if (onAfter) onAfter();
+      return false;
+    }
+    if (this.shuttleWear > 45) {
+      if (onAfter) onAfter();
+      return false;
+    }
+    const sSlot = serverActor === this.partnerActor ? 1 : (serverActor === this.opp1 ? 2 : (serverActor === this.opp2 ? 3 : 0));
+    this.startUmpireShuttleSwap(serverActor, onAfter);
+    if (this.isOnlineMatch && this.onlineIsHost && this.social) {
+      this.social.sendReliableMatchEvent({ kind: 'SHUTTLE_SWAP', serverSlot: sSlot });
+      this.social.sendHostSnapshot(this._buildOnlineSnapshot(), true);
+    }
+    return true;
+  }
+
   prepareServe() {
     if (this.isMatchOver || this.isMenuDemo) return;
     if (this.isOnlineMatch && this.onlineIsHost) {
@@ -6734,25 +6756,27 @@ class BadmintonGame {
         this.shuttlePos.set(starts.PLAYER.x - 0.16, 1.02, starts.PLAYER.z + 0.30);
         this.waitingPlayerServe = true;
         this.showBanner(en ? `2v2 YOUR SERVE • ${boxLbl} • DOUBLES SERVICE BOX (5.94m)` : `2v2 BẠN GIAO CẦU ${boxLbl} • Ô NGẮN ĐÔI (5.94m)!`, '#35f5c6');
+        this._broadcastServeReset();
       } else if (setup.server.id === 'PARTNER') {
         this.shuttlePos.set(starts.PARTNER.x - 0.16, 1.02, starts.PARTNER.z + 0.30);
         this.waitingPlayerServe = false;
         this.waitingPartnerServe = true;
         this.showBanner(en ? `PARTNER SERVING ${boxLbl} • COVER THE BACKCOURT!` : `ĐỒNG ĐỘI ĐANG GIAO CẦU ${boxLbl} • BẠN BỌC LÓT SÂN SAU!`, '#4ee6ff');
+        this._broadcastServeReset();
         const launchPartSrv = () => this.triggerDoublesAIServe(this.partnerActor, receiverActor, setup, -1);
         if (!this.partnerActor.isRemoteHuman) {
-          launchPartSrv();
+          this._triggerBotShuttleSwapIfNeeded(this.partnerActor, launchPartSrv);
         }
       } else {
         this.shuttlePos.set(serverActor.root.position.x + 0.16, 1.02, serverActor.root.position.z - 0.30);
         this.waitingPlayerServe = false;
         this.showBanner(en ? `OPPONENT 2v2 SERVING (${boxLbl})...` : `ĐỐI THỦ GIAO CẦU 2v2 (${boxLbl})...`, '#ffd65a');
+        this._broadcastServeReset();
         const launchOppSrv = () => this.triggerDoublesAIServe(serverActor, receiverActor, setup, 1);
         if (!serverActor.isRemoteHuman) {
-          launchOppSrv();
+          this._triggerBotShuttleSwapIfNeeded(serverActor, launchOppSrv);
         }
       }
-      this._broadcastServeReset();
       return;
     }
 
@@ -6781,6 +6805,7 @@ class BadmintonGame {
       this.waitingPlayerServe = false;
       this.opp1.setGrip('serve');
       this.showBanner(en ? 'OPPONENT SERVING...' : 'ĐỐI THỦ ĐANG GIAO CẦU...', '#ffd65a');
+      this._broadcastServeReset();
       const launchAIServe = () => {
         setTimeout(() => {
           if (this.isMatchOver || this.waitingPlayerServe || this.isMenuDemo || this.umpireToss) return;
@@ -6795,7 +6820,10 @@ class BadmintonGame {
           this.showBanner('', '#fff');
         }, 900);
       };
-      launchAIServe();
+      if (!this.opp1.isRemoteHuman) {
+        this._triggerBotShuttleSwapIfNeeded(this.opp1, launchAIServe);
+      }
+      return;
     }
     this._broadcastServeReset();
   }
@@ -9608,6 +9636,7 @@ class BadmintonGame {
       if (this.mode === 'Training' && !this.shuttleInFlight) {
         this.trainTimer -= dt;
         if (this.trainTimer <= 0) {
+          if (this._triggerBotShuttleSwapIfNeeded(this.opp1, () => { this.trainTimer = 0.6; })) return;
           this.trainTimer = 1.9;
           this.trainAttempts++;
           const fStart = new THREE.Vector3((Math.random() - 0.5) * 2.2, 1.75, 4.7);
